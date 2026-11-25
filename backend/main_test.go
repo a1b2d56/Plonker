@@ -15,13 +15,16 @@ import (
 
 	"github.com/a1b2d56/Plonker/backend/clock"
 	"github.com/a1b2d56/Plonker/backend/config"
+	"github.com/a1b2d56/Plonker/backend/party"
 	"github.com/a1b2d56/Plonker/backend/presence"
 	"github.com/a1b2d56/Plonker/backend/protocol"
 )
 
 func setupTestServer() *httptest.Server {
-	// Each test server starts with its own party-creation allowance.
+	// Each test server starts with its own party-creation allowance, and an
+	// empty store, so the per-address cap counts only this test's parties.
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
+	store = party.NewPartyStore()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handleRoot)
 	mux.HandleFunc("GET /healthz", handleHealthz)
@@ -548,5 +551,66 @@ func TestWebSocketTokenAsSubprotocol(t *testing.T) {
 	bad := websocket.Dialer{Subprotocols: []string{socketProtocol, socketTokenPrefix + "nottherighttoken"}}
 	if _, resp, err := bad.Dial(u.String(), nil); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for a wrong subprotocol token, got %v", err)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	t.Cleanup(func() {
+		config.TrustProxy = false
+		config.ClientIPHeader = ""
+		config.TrustedProxyHops = 1
+	})
+	r := httptest.NewRequest("GET", "/api/parties", nil)
+	r.RemoteAddr = "10.0.0.7:5555"
+	// As Render delivers it behind Cloudflare: the caller's own claim first,
+	// then the client as Cloudflare saw it, then Cloudflare's edge.
+	r.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.9, 104.22.17.40")
+	r.Header.Set("CF-Connecting-IP", "203.0.113.9")
+
+	if got := clientIP(r); got != "10.0.0.7" {
+		t.Errorf("without JAM_TRUST_PROXY: got %s, want the TCP peer", got)
+	}
+	config.TrustProxy = true
+	if got := clientIP(r); got != "104.22.17.40" {
+		t.Errorf("one hop: got %s, want the rightmost entry", got)
+	}
+	config.TrustedProxyHops = 2
+	if got := clientIP(r); got != "203.0.113.9" {
+		t.Errorf("two hops: got %s, want the entry Cloudflare appended", got)
+	}
+	config.TrustedProxyHops = 5
+	if got := clientIP(r); got != "6.6.6.6" {
+		t.Errorf("more hops than entries: got %s, want the leftmost", got)
+	}
+	config.TrustedProxyHops = 1
+	config.ClientIPHeader = "CF-Connecting-IP"
+	if got := clientIP(r); got != "203.0.113.9" {
+		t.Errorf("client IP header: got %s", got)
+	}
+	r.Header.Set("CF-Connecting-IP", "not an address")
+	if got := clientIP(r); got != "104.22.17.40" {
+		t.Errorf("a malformed header falls back to X-Forwarded-For: got %s", got)
+	}
+}
+
+func TestLookupsAreRateLimited(t *testing.T) {
+	saved := lookupLimiter
+	lookupLimiter = newIPRateLimiter(time.Minute, 3, 100)
+	t.Cleanup(func() { lookupLimiter = saved })
+
+	status := func() int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/api/parties/ZZZZZZ/preview", nil)
+		req.SetPathValue("code", "ZZZZZZ")
+		handlePreviewParty(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 3; i++ {
+		if got := status(); got != http.StatusNotFound {
+			t.Fatalf("lookup %d: got %d, want 404 for an unknown code", i+1, got)
+		}
+	}
+	if got := status(); got != http.StatusTooManyRequests {
+		t.Fatalf("fourth lookup in a minute: got %d, want 429", got)
 	}
 }

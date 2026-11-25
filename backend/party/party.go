@@ -536,6 +536,14 @@ type Party struct {
 	CreatedAtMs     int64
 	TouchedAtMs     int64
 	EmptySinceMs    *int64
+	// Claimed is set the first time any member's socket connects. A party
+	// nobody ever connected to is a create that went nowhere, or one made only
+	// to hold a slot, so IsExpired gives its slot back early.
+	Claimed bool
+	// Owner is the client address that made the party, for the per-address
+	// cap in CreateFor. Set before the party is stored and never changed, so
+	// the store reads it under its own lock.
+	Owner string
 }
 
 func NewParty(code string) *Party {
@@ -722,6 +730,9 @@ func (p *Party) SpendFrameBudget(member *Member) bool {
 func (p *Party) MarkConnected(member *Member, connected bool) {
 	member.Connected = connected
 	member.LastSeenMs = clock.NowMs()
+	if connected {
+		p.Claimed = true
+	}
 	p.Touch()
 	p.refreshEmptiness()
 }
@@ -754,6 +765,9 @@ func (p *Party) ExpiredMembers(now int64) []*Member {
 
 func (p *Party) IsExpired(now int64) bool {
 	if now-p.CreatedAtMs > config.PartyMaxAgeMs {
+		return true
+	}
+	if !p.Claimed && now-p.CreatedAtMs > config.UnclaimedPartyTTLMs {
 		return true
 	}
 	if p.EmptySinceMs != nil {
@@ -836,16 +850,35 @@ func (s *PartyStore) CreateWithLimit(maxParties int) (*Party, error) {
 }
 
 func (s *PartyStore) CreateWithLimits(maxParties, maxMembers int) (*Party, error) {
+	return s.CreateFor("", maxParties, 0, maxMembers)
+}
+
+// CreateFor is CreateWithLimits that also caps how many live parties one
+// owner, the creating client's address, holds at once. An empty owner or a
+// non-positive maxPerOwner means no cap.
+func (s *PartyStore) CreateFor(owner string, maxParties, maxPerOwner, maxMembers int) (*Party, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if maxParties > 0 && len(s.parties) >= maxParties {
 		return nil, NewPartyError(503, "server_full", "The party server is busy. Please try again in a few minutes.")
 	}
+	if owner != "" && maxPerOwner > 0 {
+		held := 0
+		for _, p := range s.parties {
+			if p.Owner == owner {
+				held++
+			}
+		}
+		if held >= maxPerOwner {
+			return nil, NewPartyError(429, "too_many_parties", "Too many parties are open from your network. End one, then try again.")
+		}
+	}
 
 	for i := 0; i < 12; i++ {
 		code := codes.NewCode()
 		if _, exists := s.parties[code]; !exists {
-		p := NewPartyWithMaxMembers(code, maxMembers)
+			p := NewPartyWithMaxMembers(code, maxMembers)
+			p.Owner = owner
 			s.parties[code] = p
 			return p, nil
 		}

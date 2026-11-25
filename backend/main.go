@@ -31,6 +31,10 @@ var (
 	store    = party.NewPartyStore()
 	hubInst  = hub.NewHub()
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
+	// Preview, join, get and the socket each tell a caller whether a code
+	// exists, so they share one budget per address: plenty for a person, far
+	// too little to walk the code space.
+	lookupLimiter = newIPRateLimiter(time.Minute, config.LookupRatePerMinute, config.RateLimitMaxEntries)
 	presenceTracker = presence.NewTracker(
 		time.Duration(config.PresenceIntervalSec+config.PresenceGraceSec)*time.Second,
 		config.PresenceMaxEntries,
@@ -163,10 +167,25 @@ func (l *ipRateLimiter) Allow(ip string) bool {
 	return true
 }
 
+// clientIP is the address the rate limits count against.
+//
+// Behind a proxy the TCP peer is the proxy, so the client has to come from a
+// header, and only from the part of it a proxy wrote. X-Forwarded-For arrives
+// holding whatever the caller put in it, and each proxy appends the address it
+// saw, so the client is JAM_TRUSTED_PROXY_HOPS entries from the right, never
+// the leftmost: trusting the leftmost let one machine pose as any number of
+// clients and get past every per-address limit. A header the proxy overwrites
+// is better still. Cloudflare's CF-Connecting-IP, in front of Render, is named
+// by JAM_CLIENT_IP_HEADER and read first.
 func clientIP(r *http.Request) string {
 	if config.TrustProxy {
-		if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); forwarded != "" {
-			return forwarded
+		if config.ClientIPHeader != "" {
+			if ip := strings.TrimSpace(r.Header.Get(config.ClientIPHeader)); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+		if ip := forwardedClient(r.Header.Values("X-Forwarded-For"), config.TrustedProxyHops); ip != "" {
+			return ip
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -174,6 +193,40 @@ func clientIP(r *http.Request) string {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+// forwardedClient is the entry hops places from the right of an
+// X-Forwarded-For chain, every header line joined in order, or the leftmost
+// entry when the chain is shorter than that.
+func forwardedClient(values []string, hops int) string {
+	var chain []string
+	for _, value := range values {
+		for _, entry := range strings.Split(value, ",") {
+			if entry = strings.TrimSpace(entry); entry != "" {
+				chain = append(chain, entry)
+			}
+		}
+	}
+	if len(chain) == 0 {
+		return ""
+	}
+	if hops < 1 {
+		hops = 1
+	}
+	if hops > len(chain) {
+		return chain[0]
+	}
+	return chain[len(chain)-hops]
+}
+
+// allowLookup spends one of the caller's lookups for this minute, and answers
+// 429 itself when none are left.
+func allowLookup(w http.ResponseWriter, r *http.Request) bool {
+	if lookupLimiter.Allow(clientIP(r)) {
+		return true
+	}
+	jsonError(w, http.StatusTooManyRequests, "lookup_rate_limited", "Too many party codes tried. Please wait a minute and try again.")
+	return false
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst interface{}) bool {
@@ -344,7 +397,8 @@ func handleLiveBadge(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleCreateParty(w http.ResponseWriter, r *http.Request) {
-	if !createLimiter.Allow(clientIP(r)) {
+	ip := clientIP(r)
+	if !createLimiter.Allow(ip) {
 		jsonError(w, http.StatusTooManyRequests, "create_rate_limited", "You can create up to two parties per minute. Please try again shortly.")
 		return
 	}
@@ -359,7 +413,7 @@ func handleCreateParty(w http.ResponseWriter, r *http.Request) {
 
 	maxMembers := 5
 	if req.MaxMembers != nil { maxMembers = *req.MaxMembers }
-	p, err := store.CreateWithLimits(config.MaxParties, maxMembers)
+	p, err := store.CreateFor(ip, config.MaxParties, config.MaxPartiesPerIP, maxMembers)
 	if err != nil {
 		if pe, ok := err.(*party.PartyError); ok {
 			jsonError(w, pe.Status, pe.Code, pe.Message)
@@ -401,6 +455,9 @@ func handleCreateParty(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleJoinParty(w http.ResponseWriter, r *http.Request) {
+	if !allowLookup(w, r) {
+		return
+	}
 	code := r.PathValue("code")
 	var req protocol.JoinRequest
 	if !decodeJSONBody(w, r, &req) {
@@ -456,9 +513,13 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 // can join. What it does not disclose is what the party is playing, its queue,
 // member or user ids, or anything that would let a caller act on the party.
 //
-// Not rate-limited beyond the service-wide limits: it takes no locks it does
-// not release, allocates a short slice, and creates nothing.
+// Limited per address together with join, get and the socket (allowLookup).
+// It is cheap to answer, but it tells a caller whether a code exists, and
+// without a limit a script could walk the code space until it found a party.
 func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
+	if !allowLookup(w, r) {
+		return
+	}
 	code := r.PathValue("code")
 	p, err := store.Get(code)
 	if err != nil {
@@ -507,6 +568,9 @@ func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleGetParty(w http.ResponseWriter, r *http.Request) {
+	if !allowLookup(w, r) {
+		return
+	}
 	code := r.PathValue("code")
 	token := parseBearerToken(r)
 	if token == "" {
@@ -858,6 +922,10 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 // WebSocket Handler
 
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	if !lookupLimiter.Allow(clientIP(r)) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
 	code := r.PathValue("code")
 	token := parseSocketToken(r)
 	if token == "" {

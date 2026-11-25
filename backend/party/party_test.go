@@ -484,3 +484,54 @@ func TestQueueIndexPrefersTheCopyAtTheNeedle(t *testing.T) {
 		t.Fatalf("expected b at 3 despite a stale index, got %d", ps.QueueIndex)
 	}
 }
+
+func TestUnclaimedPartyGivesItsSlotBackEarly(t *testing.T) {
+	p := NewParty("ABCDEF")
+	created := p.CreatedAtMs
+	if p.IsExpired(created + config.UnclaimedPartyTTLMs - 1) {
+		t.Fatal("expired before the unclaimed TTL ran out")
+	}
+	if !p.IsExpired(created + config.UnclaimedPartyTTLMs + 1) {
+		t.Fatal("a party nobody connected to should expire after the unclaimed TTL")
+	}
+
+	claimed := NewParty("GHJKLM")
+	m, err := claimed.Join("u1", "d1", "Host", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed.MarkConnected(m, true)
+	claimed.MarkConnected(m, false)
+	if claimed.IsExpired(claimed.CreatedAtMs + config.UnclaimedPartyTTLMs + 1) {
+		t.Fatal("a party someone connected to keeps the normal empty-party grace")
+	}
+}
+
+func TestCreateForCapsLivePartiesPerAddress(t *testing.T) {
+	s := NewPartyStore()
+	const home, other = "203.0.113.7", "198.51.100.2"
+	for i := 0; i < 3; i++ {
+		if _, err := s.CreateFor(home, 0, 3, 5); err != nil {
+			t.Fatalf("create %d from one address: %v", i+1, err)
+		}
+	}
+	_, err := s.CreateFor(home, 0, 3, 5)
+	if pe, ok := err.(*PartyError); !ok || pe.Code != "too_many_parties" || pe.Status != 429 {
+		t.Fatalf("fourth live party from one address: got %v, want too_many_parties", err)
+	}
+	if _, err := s.CreateFor(other, 0, 3, 5); err != nil {
+		t.Fatalf("another address is unaffected: %v", err)
+	}
+	if _, err := s.CreateFor("", 0, 3, 5); err != nil {
+		t.Fatalf("no owner means no cap: %v", err)
+	}
+	for _, p := range s.All() {
+		if p.Owner == home {
+			s.Drop(p.Code)
+			break
+		}
+	}
+	if _, err := s.CreateFor(home, 0, 3, 5); err != nil {
+		t.Fatalf("a slot comes back once one of its parties ends: %v", err)
+	}
+}
