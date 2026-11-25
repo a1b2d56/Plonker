@@ -8,7 +8,7 @@
 // Each zip holds a single folder (bitchord-extension-<browser> (<version>)/) rather than
 // loose files, so "Extract here" leaves one tidy folder to load unpacked.
 //
-//   corepack pnpm --dir web/extension package   (builds both, then runs this)
+//   corepack pnpm --dir web/extension package   (scripts/package-site.mjs builds both, then runs this)
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
