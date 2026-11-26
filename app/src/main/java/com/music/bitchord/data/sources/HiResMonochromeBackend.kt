@@ -4,9 +4,12 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import java.io.IOException
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -18,6 +21,8 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import kotlin.coroutines.coroutineContext
@@ -44,31 +49,136 @@ object HiResMonochromeBackend {
     private const val TAG = "BitChord"
     private const val PACK_PREFIX = "m:"
 
-    val DEFAULT_INSTANCES = listOf(
-        "https://tracks.monochrome.st",
-        "https://monochrome.tf",
-        "https://lossless.wtf",
-        "https://eu-central.monochrome.tf",
-        "https://us-west.monochrome.tf",
-    )
+    /**
+     * Hosts that serve this API: only the one.
+     *
+     * This list used to carry `monochrome.tf`, its `eu-central` and `us-west`
+     * subdomains, and `lossless.wtf`. None of them resolves any more (SERVFAIL,
+     * no A record, NXDOMAIN), and when they did they spoke the hifi-api shape
+     * — `/search/?s=`, `/track/?id=` — not this one. Every miss on the main
+     * host walked all four for nothing, and the upgrade path, which waits for
+     * every source, waited on that walk before it could swap a FLAC in.
+     */
+    val DEFAULT_INSTANCES = listOf(BASE)
+
+    /**
+     * Host families known not to speak this API. Dropped from saved lists too,
+     * because the mirror editor used to pre-fill and save them.
+     */
+    private val INCOMPATIBLE_HOSTS = listOf("monochrome.tf", "lossless.wtf")
 
     @Volatile
     private var activeBase: String = BASE
 
     /** Test hook: point the backend at a MockWebServer; reset after each case. */
     internal var baseOverride: String? = null
-    private val base: String get() = baseOverride?.trimEnd('/') ?: activeBase
+
+    /** Test hook: several hosts, in order, standing in for the saved and built-in ones. */
+    internal var basesOverride: List<String>? = null
+
+    /** Test hook: the clock the failure memories below read. */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    /**
+     * Saved mirrors as usable base URLs: trimmed, given `https://` when typed
+     * bare, checked as URLs, with known-incompatible hosts and duplicates
+     * dropped. A malformed entry would otherwise throw out of the request
+     * builder partway through a walk and end it.
+     */
+    fun normalizeServers(raw: List<String>): List<String> = raw.asSequence()
+        .map { it.trim().trimEnd('/') }
+        .filter { it.isNotEmpty() }
+        .map { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
+        .mapNotNull { url -> url.toHttpUrlOrNull()?.let { url to it.host } }
+        .filterNot { (_, host) -> INCOMPATIBLE_HOSTS.any { host == it || host.endsWith(".$it") } }
+        .map { it.first }
+        .distinct()
+        .toList()
 
     fun getCandidateBases(): List<String> {
-        baseOverride?.let { return listOf(it.trimEnd('/')) }
-        val userServers = com.music.bitchord.data.settings.AppSettings.monochromeServers.value
-            .map { it.trimEnd('/') }
-            .filter { it.isNotBlank() }
-        return (listOf(activeBase) + userServers + DEFAULT_INSTANCES).distinct()
+        val known = basesOverride?.map { it.trimEnd('/') }
+            ?: baseOverride?.let { listOf(it.trimEnd('/')) }
+            ?: (normalizeServers(com.music.bitchord.data.settings.AppSettings.monochromeServers.value) + DEFAULT_INSTANCES)
+        // A host that has left the list (removed in the editor, or filtered
+        // as incompatible) must not stay first just because it once answered.
+        val active = activeBase.takeIf { it in known }
+            ?: (if (BASE in known) BASE else known.first()).also { activeBase = it }
+        val ordered = (listOf(active) + known).distinct()
+        // A host that failed lately waits its turn — unless every host has,
+        // and then all of them are tried, since one of them is all there is.
+        return ordered.filterNot(::isDown).ifEmpty { ordered }
+    }
+
+    // ── What failed lately ────────────────────────────────────────────
+    // Two in-process memories. A host that failed is passed over for a while,
+    // so a dead mirror costs one track its timeout rather than every track.
+    // A file a host refused — not there, not a FLAC, under the lossless floor
+    // — is not asked for again on that host for a while, so the resolver's
+    // walk across rows, and every replay of the track, skip it at once.
+
+    /** How long a host that failed is passed over. */
+    private const val DOWN_RETRY_MS = 10L * 60 * 1000
+
+    /** How long a file a host refused stays refused there. */
+    private const val MISS_MEMORY_MS = 30L * 60 * 1000
+
+    private val downSince = ConcurrentHashMap<String, Long>()
+
+    private val misses = Collections.synchronizedMap(
+        object : LinkedHashMap<String, Long>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, Long>) = size > 256
+        },
+    )
+
+    private fun markDown(base: String, reason: String?) {
+        if (downSince.put(base, clock()) == null) {
+            TrackLog.d(TAG, "  ✗ hires direct passing over $base for ${DOWN_RETRY_MS / 60_000} min: $reason")
+        }
+    }
+
+    private fun clearDown(base: String) {
+        downSince.remove(base)
+    }
+
+    /** Whether [base] failed within the last [DOWN_RETRY_MS]. */
+    internal fun isDown(base: String): Boolean {
+        val at = downSince[base] ?: return false
+        return clock() - at < DOWN_RETRY_MS
+    }
+
+    private fun isKnownMiss(base: String, id: String): Boolean {
+        val key = "$base|$id"
+        val at = misses[key] ?: return false
+        if (clock() - at < MISS_MEMORY_MS) return true
+        misses.remove(key)
+        return false
+    }
+
+    private fun markMiss(base: String, id: String) {
+        misses["$base|$id"] = clock()
     }
 
     /** 5xx backoff: one unreachable origin is routinely gone on retry. */
-    private val RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L)
+    private val RETRY_DELAYS_MS = listOf(500L, 1_000L)
+
+    /**
+     * Total time a walk across hosts may take, checked between hosts and
+     * before each retry (a single call is bounded by the client's own
+     * timeout). Under [com.music.bitchord.playback.DirectSourceGate.LOOKUP_TIMEOUT_MS],
+     * so a walk that finds nothing still ends before playback gives up on it.
+     */
+    private const val RESOLVE_BUDGET_MS = 12_000L
+    private const val SEARCH_BUDGET_MS = 10_000L
+
+    /** `fLaC` (4) + metadata block header (4) + STREAMINFO (34). */
+    private const val HEADER_PROBE_BYTES = 42
+
+    /**
+     * How far into a file the probe will download to step over an ID3 tag on
+     * a server that ignores `Range`. A tag with embedded art runs to a few
+     * hundred KB; past this it is not worth fetching to read 42 bytes.
+     */
+    private const val MAX_ID3_SKIP_BYTES = 2L * 1024 * 1024
 
     /**
      * Uncompressed stereo PCM floors: a FLAC never averages above the PCM it
@@ -90,14 +200,19 @@ object HiResMonochromeBackend {
 
     private val client: OkHttpClient by lazy {
         Http.client.newBuilder()
-            .callTimeout(20, TimeUnit.SECONDS)
-            .connectTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
             .build()
     }
 
     @Serializable
     data class SearchResponse(
-        @SerialName("tracks") val tracks: List<MonoTrack> = emptyList(),
+        /**
+         * Null when the key is missing: a 200 that is not this catalogue, such
+         * as another API's JSON. Read as an empty result, it used to end a
+         * walk and make that host the active one.
+         */
+        @SerialName("tracks") val tracks: List<MonoTrack>? = null,
     )
 
     /**
@@ -146,8 +261,14 @@ object HiResMonochromeBackend {
                 ?: releaseTitle?.takeIf { it.isNotBlank() }
     }
 
-    /** What a Hi-Res search row needs later at queue time, by its packed id. */
-    data class Origin(val id: String, val durationMs: Long?)
+    /**
+     * What a Hi-Res search row needs later at queue time, by its packed id.
+     *
+     * [alternates] are the ids of other releases of the same recording from
+     * the same search answer ([sameRecording]), tried when this row's own
+     * file is refused.
+     */
+    data class Origin(val id: String, val durationMs: Long?, val alternates: List<String> = emptyList())
 
     private val origins = Collections.synchronizedMap(
         object : LinkedHashMap<String, Origin>(64, 0.75f, true) {
@@ -178,8 +299,12 @@ object HiResMonochromeBackend {
 
     internal fun resetForTests() {
         baseOverride = null
+        basesOverride = null
+        clock = { System.currentTimeMillis() }
         activeBase = BASE
         origins.clear()
+        downSince.clear()
+        misses.clear()
     }
 
     /** A verified file: its URL, measured bitrate, and implied resolution. */
@@ -192,13 +317,25 @@ object HiResMonochromeBackend {
 
     data class FlacInfo(val bitDepth: Int, val sampleRateHz: Int)
 
+    /**
+     * STREAMINFO as the file states it, or null when [bytes] do not open a
+     * FLAC: no `fLaC` marker, a first metadata block that is not STREAMINFO,
+     * too few bytes to reach the figures, or figures no encoder writes.
+     *
+     * Null is a verdict, not "unknown": the resolver refuses a file this
+     * cannot read. It used to answer a short header with an invented
+     * 16/44.1, and an unreadable one with nothing that anyone checked, so an
+     * HTML page from a host that answers every path went through as a FLAC.
+     */
     fun parseFlacStreamInfo(bytes: ByteArray): FlacInfo? {
-        if (bytes.size < 4) return null
+        if (bytes.size < 22) return null
         if (bytes[0] != 0x66.toByte() || bytes[1] != 0x4C.toByte() ||
             bytes[2] != 0x61.toByte() || bytes[3] != 0x43.toByte()) {
             return null
         }
-        if (bytes.size < 26) return FlacInfo(16, 44_100)
+        // Block type in the low seven bits of byte 4; STREAMINFO is type 0
+        // and the format requires it first.
+        if ((bytes[4].toInt() and 0x7F) != 0) return null
         val b18 = bytes[18].toInt() and 0xFF
         val b19 = bytes[19].toInt() and 0xFF
         val b20 = bytes[20].toInt() and 0xFF
@@ -207,127 +344,287 @@ object HiResMonochromeBackend {
         val sampleRate = (b18 shl 12) or (b19 shl 4) or (b20 shr 4)
         val bitsPerSample = (((b20 and 0x01) shl 4) or (b21 shr 4)) + 1
 
-        val validRate = if (sampleRate in 8_000..768_000) sampleRate else 44_100
-        val validBits = if (bitsPerSample in 8..32) bitsPerSample else 16
-        return FlacInfo(validBits, validRate)
+        if (sampleRate !in 8_000..768_000 || bitsPerSample !in 4..32) return null
+        return FlacInfo(bitsPerSample, sampleRate)
     }
 
-    /** Checks whether a specific host answers a search. Swallows, never throws. */
-    suspend fun probeHost(host: String): Boolean {
-        val base = if (host.startsWith("http://") || host.startsWith("https://")) host.trimEnd('/') else "https://$host"
-        return try {
-            get("$base/search/tracks?q=a&limit=1")
+    /**
+     * Where the audio starts behind a leading ID3v2 tag, or null when there is
+     * none: a ten-byte header, a 28-bit syncsafe size, and ten more bytes when
+     * the footer flag is set.
+     */
+    internal fun id3TagLength(bytes: ByteArray): Long? {
+        if (bytes.size < 10) return null
+        if (bytes[0] != 'I'.code.toByte() || bytes[1] != 'D'.code.toByte() || bytes[2] != '3'.code.toByte()) {
+            return null
+        }
+        val sizeBytes = (6..9).map { bytes[it].toInt() and 0xFF }
+        if (sizeBytes.any { (it and 0x80) != 0 }) return null
+        val size = sizeBytes.fold(0L) { acc, b -> (acc shl 7) or b.toLong() }
+        val footer = if ((bytes[5].toInt() and 0x10) != 0) 10L else 0L
+        return 10L + size + footer
+    }
+
+    /**
+     * The catalogue's tracks from a search body, or an [IOException] when the
+     * body is some other server's answer. Shape-checked, because a host that
+     * answers every path with 200 would otherwise pass as this catalogue.
+     */
+    private fun catalogueTracks(body: String): List<MonoTrack> {
+        val decoded = try {
+            json.decodeFromString<SearchResponse>(body)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("not a catalogue response", e)
+        }
+        return decoded.tracks ?: throw IOException("not a catalogue response")
+    }
+
+    /**
+     * Whether [host] answers a search in this catalogue's shape. Used by the
+     * mirror editor's Test button, so a host that speaks another API, or none,
+     * fails the test instead of being saved. Swallows, never throws.
+     */
+    suspend fun probeHost(host: String): Boolean = withContext(Dispatchers.IO) {
+        val target = normalizeServers(listOf(host)).firstOrNull() ?: return@withContext false
+        try {
+            catalogueTracks(get("$target/search/tracks?q=a&limit=1"))
             true
         } catch (e: Exception) {
-            kotlin.coroutines.coroutineContext.ensureActive()
+            ensureActive()
+            TrackLog.d(TAG, "  ✗ probeHost on $target failed: ${e.message}")
             false
         }
     }
 
-    /** True when any candidate host answers a shape-checked search. Swallows, never throws. */
-    suspend fun probe(): Boolean {
+    /**
+     * True when any candidate host answers a search in this catalogue's shape.
+     * Swallows, never throws.
+     *
+     * Does not move [activeBase]. A health check proves a host answers, not
+     * that it serves files, and letting it choose the host is how one page
+     * that answers every path could stand in front of every later resolve.
+     */
+    suspend fun probe(): Boolean = withContext(Dispatchers.IO) {
         for (candidate in getCandidateBases()) {
+            ensureActive()
             val ok = try {
-                get("$candidate/search/tracks?q=a&limit=1")
-                activeBase = candidate
+                catalogueTracks(get("$candidate/search/tracks?q=a&limit=1"))
+                clearDown(candidate)
                 true
-            } catch (e: IOException) {
-                coroutineContext.ensureActive()
+            } catch (e: Exception) {
+                ensureActive()
+                markDown(candidate, e.message)
                 false
             }
-            if (ok) return true
+            if (ok) return@withContext true
         }
-        return false
+        false
     }
 
-    suspend fun searchTracks(query: String, limit: Int = 25): List<MonoTrack> {
-        val q = query.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
-        for (candidate in getCandidateBases()) {
+    suspend fun searchTracks(query: String, limit: Int = 25): List<MonoTrack> = withContext(Dispatchers.IO) {
+        val q = query.trim().takeIf { it.isNotEmpty() } ?: return@withContext emptyList()
+        val deadline = deadlineAfter(SEARCH_BUDGET_MS)
+        for ((index, candidate) in getCandidateBases().withIndex()) {
+            ensureActive()
+            if (index > 0 && System.nanoTime() >= deadline) {
+                TrackLog.d(TAG, "  ✗ hires direct catalogue search out of time before $candidate")
+                break
+            }
             val result = try {
                 val body = get("$candidate/search/tracks?q=${encode(q)}&limit=${limit.coerceIn(1, 50)}")
-                val tracks = json.decodeFromString<SearchResponse>(body).tracks
+                val tracks = catalogueTracks(body)
                     .filter { it.playable != false && it.id.isNotBlank() }
+                clearDown(candidate)
                 activeBase = candidate
                 tracks
             } catch (e: Exception) {
-                coroutineContext.ensureActive()
+                ensureActive()
                 TrackLog.d(TAG, "  ✗ hires direct catalogue search on $candidate failed: ${e.message}")
+                markDown(candidate, e.message)
                 null
             }
-            if (result != null) return result
+            if (result != null) return@withContext result
         }
-        return emptyList()
+        emptyList()
     }
 
     /**
-     * Verifies the file answers and measures it, following 5xx backoff. Null
-     * when the host lacks the file (4xx), stays down, or hands over a
-     * below-lossless file in a FLAC container: all are misses to walk past.
+     * Verifies the file answers, is a FLAC, and measures it, following 5xx
+     * backoff. Null when the host lacks the file (4xx), stays down, answers
+     * with something that is not a FLAC, or hands over a below-lossless file
+     * in a FLAC container: all are misses to walk past.
+     *
+     * Only a verified file makes its host the active one.
+     *
+     * [alternates] are other releases of the same recording ([sameRecording]),
+     * tried in order once [id] is refused everywhere: the catalogue serves
+     * some releases as AAC in MP4 and others of the same recording as FLAC.
+     * One [RESOLVE_BUDGET_MS] covers all of them, so the extra tries never
+     * outlast the playback gate.
      */
-    suspend fun resolveFile(id: String, durationMs: Long?): ResolvedFile? {
+    suspend fun resolveFile(
+        id: String,
+        durationMs: Long?,
+        alternates: List<String> = emptyList(),
+    ): ResolvedFile? = withContext(Dispatchers.IO) {
         val duration = normalizeDurationMs(durationMs)
-        for (candidate in getCandidateBases()) {
-            val url = "$candidate/track/$id"
-            val res = resolveFileOn(url, duration)
-            if (res != null) {
-                activeBase = candidate
-                return res
+        val deadline = deadlineAfter(RESOLVE_BUDGET_MS)
+        val ids = (listOf(id) + alternates.take(MAX_ALTERNATES)).filter { it.isNotBlank() }.distinct()
+        // A host that failed in this lookup is not asked again in it, even when
+        // every host is down and the candidate list falls back to all of them.
+        val failedHere = mutableSetOf<String>()
+        var attempts = 0
+        for (fileId in ids) {
+            for (candidate in getCandidateBases()) {
+                ensureActive()
+                if (candidate in failedHere) continue
+                if (isKnownMiss(candidate, fileId)) {
+                    TrackLog.d(TAG, "  ✗ hires direct $fileId was refused on $candidate lately; skipping")
+                    continue
+                }
+                if (attempts > 0 && System.nanoTime() >= deadline) {
+                    TrackLog.d(TAG, "  ✗ hires direct resolve out of time before $candidate")
+                    return@withContext null
+                }
+                attempts++
+                when (val verdict = resolveFileOn("$candidate/track/$fileId", duration, deadline)) {
+                    is FileVerdict.Found -> {
+                        clearDown(candidate)
+                        activeBase = candidate
+                        if (fileId != id) {
+                            TrackLog.d(TAG, "  ✓ hires direct another release of the recording ($fileId) is a FLAC")
+                        }
+                        return@withContext verdict.file
+                    }
+                    FileVerdict.Refused -> {
+                        clearDown(candidate)
+                        markMiss(candidate, fileId)
+                    }
+                    is FileVerdict.Failed -> {
+                        failedHere += candidate
+                        markDown(candidate, verdict.reason)
+                    }
+                }
             }
         }
-        return null
+        null
     }
 
-    private suspend fun resolveFileOn(url: String, duration: Long?): ResolvedFile? {
+    /** What one host said about one file. */
+    private sealed interface FileVerdict {
+        data class Found(val file: ResolvedFile) : FileVerdict
+
+        /** The host answered, and the answer is no: not there, not a FLAC, or under the floor. */
+        data object Refused : FileVerdict
+
+        /** No answer worth believing: unreachable, overloaded, or turning this client away. */
+        data class Failed(val reason: String) : FileVerdict
+    }
+
+    private suspend fun resolveFileOn(url: String, duration: Long?, deadline: Long): FileVerdict {
         repeat(RETRY_DELAYS_MS.size + 1) { attempt ->
             coroutineContext.ensureActive()
             val probe = try {
                 probeStream(url)
             } catch (e: IOException) {
                 coroutineContext.ensureActive()
-                return null
+                TrackLog.d(TAG, "  ✗ hires direct probe failed on $url: ${e.message}")
+                return FileVerdict.Failed(e.message ?: "no answer")
             }
             if (probe.code == 200 || probe.code == 206) {
+                if (probe.flacInfo == null) {
+                    TrackLog.w(TAG, "  ✗ hires direct $url did not answer with a FLAC; refusing")
+                    return FileVerdict.Refused
+                }
                 val measured = measuredKbps(probe.lengthBytes, duration)
                 if (measured != null && measured < MIN_GENUINE_KBPS) {
                     TrackLog.w(TAG, "  ✗ hires direct file below lossless floor; refusing")
-                    return null
+                    return FileVerdict.Refused
                 }
-                return fileFrom(url, probe.lengthBytes, duration, probe.flacInfo)
+                return FileVerdict.Found(fileFrom(url, probe.lengthBytes, duration, probe.flacInfo))
             }
-            if (probe.code < 500 || attempt >= RETRY_DELAYS_MS.size) return null
-            delay(RETRY_DELAYS_MS[attempt])
+            // Not there is about the file; any other 4xx (403, 429) is about
+            // this client, and no other file on the host will fare better.
+            if (probe.code == 404 || probe.code == 410) return FileVerdict.Refused
+            if (probe.code < 500 || attempt >= RETRY_DELAYS_MS.size) return FileVerdict.Failed("HTTP ${probe.code}")
+            val wait = RETRY_DELAYS_MS[attempt]
+            if (System.nanoTime() + wait * 1_000_000 >= deadline) return FileVerdict.Failed("HTTP ${probe.code}")
+            delay(wait)
         }
-        return null
+        return FileVerdict.Failed("no answer")
     }
+
+    private fun deadlineAfter(budgetMs: Long): Long = System.nanoTime() + budgetMs * 1_000_000
 
     private data class StreamProbe(val code: Int, val lengthBytes: Long, val flacInfo: FlacInfo? = null)
 
+    /**
+     * The file's opening bytes, parsed, and its total size.
+     *
+     * Never downloads more than [HEADER_PROBE_BYTES] of audio, whatever the
+     * server sends: a host that ignores `Range` answers 200 with the whole
+     * file, and reading that body whole put a hi-res FLAC in one byte array.
+     *
+     * The size is the `Content-Range` total. Falling back to the partial
+     * answer's own `Content-Length` measured 42 bytes and refused every real
+     * file as a transcode, so a total that is withheld (`bytes 0-41/…` with
+     * `*`) is asked for with a HEAD instead.
+     *
+     * A leading ID3v2 tag is stepped over with a second ranged read, so a
+     * tagged FLAC still shows its STREAMINFO.
+     */
     private fun probeStream(url: String): StreamProbe {
-        val rangeReq = Request.Builder().url(url)
-            .header("User-Agent", BROWSER_UA)
-            .header("Range", "bytes=0-41")
-            .build()
-        try {
-            client.newCall(rangeReq).execute().use { response ->
-                if (response.code == 206 || response.code == 200) {
-                    val cr = response.header("Content-Range")
-                    val total = cr?.substringAfterLast('/')?.toLongOrNull()
-                        ?: response.header("Content-Length")?.toLongOrNull()
-                        ?: 0L
-                    val bytes = response.body?.bytes() ?: ByteArray(0)
-                    val flac = parseFlacStreamInfo(bytes)
-                    return StreamProbe(response.code, total, flac)
-                }
-            }
-        } catch (_: Exception) {}
-
-        val headReq = Request.Builder().url(url).head()
-            .header("User-Agent", BROWSER_UA)
-            .build()
-        client.newCall(headReq).execute().use { response ->
-            val length = response.header("Content-Length")?.toLongOrNull() ?: 0L
-            return StreamProbe(response.code, length, null)
+        val first = readRange(url, from = 0)
+        if (first.code != 200 && first.code != 206) return StreamProbe(first.code, 0L)
+        var header = first.bytes
+        id3TagLength(header)?.let { offset ->
+            val behindTag = readRange(url, from = offset)
+            header = if (behindTag.code == 200 || behindTag.code == 206) behindTag.bytes else ByteArray(0)
         }
+        val total = first.totalBytes ?: headLength(url)
+        return StreamProbe(first.code, total, parseFlacStreamInfo(header))
+    }
+
+    private class RangeRead(val code: Int, val totalBytes: Long?, val bytes: ByteArray)
+
+    private fun readRange(url: String, from: Long): RangeRead {
+        val request = Request.Builder().url(url)
+            .header("User-Agent", BROWSER_UA)
+            .header("Range", "bytes=$from-${from + HEADER_PROBE_BYTES - 1}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            val code = response.code
+            if (code != 200 && code != 206) return RangeRead(code, null, ByteArray(0))
+            val total = if (code == 206) {
+                response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+            } else {
+                // Range ignored: the whole file is coming, so its length is the file's.
+                response.header("Content-Length")?.toLongOrNull()
+            }?.takeIf { it > 0 }
+            val source = response.body.source()
+            if (code == 200 && from > 0) {
+                // Range ignored on a read past a tag: reaching the offset means
+                // downloading up to it, which is only worth it for a tag's worth.
+                if (from > MAX_ID3_SKIP_BYTES) return RangeRead(code, total, ByteArray(0))
+                source.skip(from)
+            }
+            source.request(HEADER_PROBE_BYTES.toLong())
+            val available = minOf(HEADER_PROBE_BYTES.toLong(), source.buffer.size)
+            return RangeRead(code, total, source.readByteArray(available))
+        }
+    }
+
+    /** The file's size from a HEAD, for a server that withheld it from the ranged answer. 0 when unknown. */
+    private fun headLength(url: String): Long = try {
+        val request = Request.Builder().url(url).head()
+            .header("User-Agent", BROWSER_UA)
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) 0L
+            else response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
+        }
+    } catch (e: IOException) {
+        0L
     }
 
     /** Seconds and milliseconds arrive interchangeably; milliseconds win. */
@@ -462,6 +759,131 @@ object HiResMonochromeBackend {
                 val simplified = simplify(credit)
                 simplified.isNotEmpty() && wanted.any { simplified.contains(it) || it.contains(simplified) }
             }
+        }
+    }
+
+    /** Most other releases of one recording a lookup tries after the row it was given. */
+    const val MAX_ALTERNATES = 2
+
+    /** Two rows this close in length, with one ISRC, are one recording. */
+    private const val SAME_RECORDING_MS = 3_000L
+
+    /**
+     * Ids of other rows in [rows] holding the same recording as [row]: the
+     * same ISRC, and the same length within [SAME_RECORDING_MS] when both
+     * rows state one. The catalogue lists a recording once per release it is
+     * on, and one release's file can be AAC where another's is a FLAC, so a
+     * refused row has somewhere to go before this catalogue gives up on it.
+     * Empty for a row with no ISRC: a title alone does not name a recording.
+     */
+    fun sameRecording(row: MonoTrack, rows: List<MonoTrack>): List<String> {
+        val isrc = row.isrc?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val length = normalizeDurationMs(row.durationMs)
+        return rows.asSequence()
+            .filter { it.id.isNotBlank() && it.id != row.id && it.playable != false }
+            .filter { it.isrc?.trim()?.uppercase() == isrc }
+            .filter { other ->
+                val otherLength = normalizeDurationMs(other.durationMs)
+                length == null || otherLength == null || abs(length - otherLength) <= SAME_RECORDING_MS
+            }
+            .map { it.id }
+            .distinct()
+            .take(MAX_ALTERNATES)
+            .toList()
+    }
+
+    // ── A server from a site's link ───────────────────────────────────
+    // People pass around a Monochrome site's address, not its server's, and
+    // a site names its server in its own scripts (monochrome.st's bundle
+    // names tracks.monochrome.st). So a pasted link that is not a server
+    // itself is read for one.
+
+    private const val MAX_SCRIPTS = 4
+    private const val MAX_SERVER_CANDIDATES = 8
+    private const val MAX_PAGE_BYTES = 512L * 1024
+    private const val MAX_SCRIPT_BYTES = 4L * 1024 * 1024
+    private val SCRIPT_SRC = Regex("""<script[^>]+src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val SERVER_LINK = Regex("""https://[a-z0-9-]+(?:\.[a-z0-9-]+)+""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The catalogue server behind [link], or null when none answers: the link
+     * itself or its site's root when either answers a search in this
+     * catalogue's shape, else the first `tracks.` server named in the site's
+     * own scripts that does. Network, bounded: one page, [MAX_SCRIPTS]
+     * same-site scripts, [MAX_SERVER_CANDIDATES] probes.
+     */
+    suspend fun discoverServer(link: String): String? = discoverServer(link) { probeHost(it) }
+
+    internal suspend fun discoverServer(
+        link: String,
+        answers: suspend (String) -> Boolean,
+    ): String? = withContext(Dispatchers.IO) {
+        val base = normalizeServers(listOf(link)).firstOrNull() ?: return@withContext null
+        val site = base.toHttpUrlOrNull()?.newBuilder()?.encodedPath("/")?.query(null)?.fragment(null)?.build()
+            ?: return@withContext null
+        val siteRoot = site.toString().trimEnd('/')
+        val tried = mutableSetOf<String>()
+        for (direct in listOf(base, siteRoot)) {
+            if (tried.add(direct) && answers(direct)) return@withContext direct
+        }
+        val page = fetchText(site.toString(), "text/html,*/*", MAX_PAGE_BYTES) ?: return@withContext null
+        var probes = 0
+        for (script in scriptSources(page, site)) {
+            ensureActive()
+            val body = fetchText(script, "*/*", MAX_SCRIPT_BYTES) ?: continue
+            for (candidate in serverLinksIn(body)) {
+                if (!tried.add(candidate)) continue
+                if (probes++ >= MAX_SERVER_CANDIDATES) return@withContext null
+                if (answers(candidate)) return@withContext candidate
+            }
+        }
+        null
+    }
+
+    /**
+     * Saved lines as servers: a site link becomes the server its scripts
+     * name, and a line nothing answers for stays as typed, so saving while
+     * offline loses nothing — that host is only passed over until it answers.
+     */
+    suspend fun resolveServerLinks(raw: List<String>): List<String> =
+        normalizeServers(normalizeServers(raw).map { discoverServer(it) ?: it })
+
+    /** The page's own scripts, resolved against [site]: other sites' scripts are not read. */
+    internal fun scriptSources(html: String, site: HttpUrl): List<String> = SCRIPT_SRC.findAll(html)
+        .mapNotNull { site.resolve(it.groupValues[1].trim()) }
+        .filter { it.scheme == site.scheme && it.host == site.host && it.port == site.port }
+        .map { it.toString() }
+        .distinct()
+        .take(MAX_SCRIPTS)
+        .toList()
+
+    /** `tracks.` servers named in a script, minus the known-incompatible hosts. */
+    internal fun serverLinksIn(script: String): List<String> = normalizeServers(
+        SERVER_LINK.findAll(script)
+            .map { it.value.lowercase() }
+            .filter { it.toHttpUrlOrNull()?.host?.startsWith("tracks.") == true }
+            .toList(),
+    )
+
+    /** At most [maxBytes] of a text body, or null on any failure. */
+    private fun fetchText(url: String, accept: String, maxBytes: Long): String? {
+        val request = try {
+            Request.Builder().url(url)
+                .header("Accept", accept)
+                .header("User-Agent", BROWSER_UA)
+                .build()
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val source = response.body.source()
+                source.request(maxBytes)
+                source.buffer.readUtf8(minOf(maxBytes, source.buffer.size))
+            }
+        } catch (e: IOException) {
+            null
         }
     }
 
