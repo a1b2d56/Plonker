@@ -977,11 +977,18 @@ internal class StreamRecoveryCoordinator(
             ) {
                 return@launch
             }
-            val better = withContext(Dispatchers.IO) {
-                QualityUpgrade.lookAgain(mediaId, playingSeconds)
-            } ?: return@launch
+            val candidates = withContext(Dispatchers.IO) {
+                QualityUpgrade.lookAgainCandidates(mediaId, playingSeconds)
+            }
+            if (candidates.isEmpty()) return@launch
             try {
-                swapIn(mediaId, better)
+                for (candidate in candidates) {
+                    val swapped = swapIn(mediaId, candidate)
+                    if (swapped) {
+                        QualityUpgrade.recordLossyUpgrade(mediaId, candidate, uri?.let(SourceResolver::targetIn))
+                        break
+                    }
+                }
             } finally {
                 // The badge comes down when the upgrade is done, not when the
                 // search that found it was — including the deliberate wait in
@@ -1178,18 +1185,18 @@ internal class StreamRecoveryCoordinator(
      * playback URI differs, so an item rebuilt identically would be accepted
      * and quietly keep playing the old stream.
      */
-    private suspend fun swapIn(mediaId: String, stream: SourceStream) {
+    private suspend fun swapIn(mediaId: String, stream: SourceStream): Boolean {
         // A search or a shelved proof can outlive the ceiling it was made
         // under — see [onCeilingLowered]. Asked again here, where it decides
         // whether the audio is cut, rather than only where it was found.
         if (!SourceRegistry.permitsForPlayback(stream.sourceConfigId)) {
             TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
-            return
+            return false
         }
-        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return
+        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return false
         if (at.duration > 0 && at.duration - at.position < UPGRADE_MIN_REMAINING_MS) {
             TrackLog.d("BitChord", "upgrade abandoned: only ${at.duration - at.position}ms of the track left")
-            return
+            return false
         }
 
         val upgradedUri = QualityUpgrade.upgradedUri(at.uri)
@@ -1218,7 +1225,7 @@ internal class StreamRecoveryCoordinator(
             // to prove itself.
             QualityUpgrade.forget(mediaId)
             withContext(Dispatchers.IO) { AudioCache.discardRendition(Uri.parse(upgradedUri)) }
-            return
+            return false
         }
 
         // There used to be an unconditional five-second hold here, keyed off the
@@ -1287,7 +1294,7 @@ internal class StreamRecoveryCoordinator(
             }
         }
 
-        withContext(Dispatchers.Main) {
+        return withContext(Dispatchers.Main) {
             val now = swapPointFor(mediaId)
             if (crossfade()?.isTransitioning() == true) {
                 // Caught right before the swap that would have broken it —
@@ -1296,7 +1303,7 @@ internal class StreamRecoveryCoordinator(
                 // "queue moved on" case just below.
                 QualityUpgrade.shelve(mediaId, stream)
                 TrackLog.d("BitChord", "upgrade for $mediaId shelved: a crossfade was still running")
-                return@withContext
+                return@withContext true
             }
             if (now == null) {
                 // The queue moved on between the upgrade being proved and the
@@ -1308,13 +1315,13 @@ internal class StreamRecoveryCoordinator(
                 // was indistinguishable from never having looked.
                 QualityUpgrade.shelve(mediaId, stream)
                 TrackLog.d("BitChord", "upgrade for $mediaId proved but the queue moved on; shelved")
-                return@withContext
+                return@withContext true
             }
-            val player = currentPlayer() ?: return@withContext
+            val player = currentPlayer() ?: return@withContext false
             if (now.duration > 0 && now.duration - now.position < UPGRADE_MIN_REMAINING_MS) {
                 TrackLog.d("BitChord", "upgrade abandoned: only ${now.duration - now.position}ms of the track left")
                 QualityUpgrade.forget(mediaId)
-                return@withContext
+                return@withContext false
             }
             // The parked stream can be taken away underneath a swap in flight:
             // a playback failure on the *old* stream runs [recoverFrom], which
@@ -1325,7 +1332,7 @@ internal class StreamRecoveryCoordinator(
             // one key, which is the corruption the audition exists to avoid.
             if (QualityUpgrade.forcedStream(Uri.parse(upgradedUri)) == null) {
                 TrackLog.d("BitChord", "upgrade abandoned: its stream was dropped while it was being proved")
-                return@withContext
+                return@withContext false
             }
             // Not fatal, just slower than intended, and worth being able to see
             // in a log: the audition buffers ahead of a moving target and can
@@ -1405,6 +1412,7 @@ internal class StreamRecoveryCoordinator(
                     AudioCache.warmRange(Uri.parse(upgradedUri), 0, ANALYSIS_HEAD_BYTES)
                 }
             }
+            true
         }
     }
 
@@ -2141,7 +2149,7 @@ internal class StreamRecoveryCoordinator(
          * put the swap point back on the network. Twelve seconds is comfortably
          * more than either.
          */
-        const val UPGRADE_PREBUFFER_MS = 12_000L
+        const val UPGRADE_PREBUFFER_MS = 6_000L
 
         /**
          * How much of the upgraded file's opening is fetched before the

@@ -134,7 +134,7 @@ enum class SourceKind(
         needsServer = false,
         canServeLossless = false,
         worthPrefetching = true,
-        rank = 2,
+        rank = 1,
     ),
 
     /**
@@ -152,7 +152,7 @@ enum class SourceKind(
         needsServer = false,
         canServeLossless = true,
         worthPrefetching = true,
-        rank = 1,
+        rank = 2,
     ),
 
     /**
