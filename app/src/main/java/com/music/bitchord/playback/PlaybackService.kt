@@ -1996,6 +1996,8 @@ class PlaybackService : MediaLibraryService() {
         newActive.shuffleModeEnabled = shuffleMode
         pipeline.applyEqualizer()
         pipeline.applySpatialAudioEnabled()
+        pipeline.applyEightD()
+        pipeline.applyReverb()
         if (items.isNotEmpty()) {
             newActive.setMediaItems(items, index.coerceIn(items.indices), position)
             // By hand, because the listener is attached below this: the
@@ -2107,9 +2109,58 @@ class PlaybackService : MediaLibraryService() {
             // raw value over it would drop the incoming track back to its own
             // tempo halfway through a blend. The controller re-reads the setting
             // when it restores the rate, so the change still lands.
-            AppSettings.playbackSpeed.collect { speed ->
+            combine(
+                AppSettings.playbackSpeed,
+                AppSettings.playbackPreservePitch,
+                AppSettings.playbackPitchSemitones,
+            ) { speed, preservePitch, semitones ->
+                val pitch = if (preservePitch) {
+                    Math.pow(2.0, semitones.toDouble() / 12.0).toFloat()
+                } else {
+                    speed
+                }
+                speed to pitch
+            }.distinctUntilChanged().collect { (speed, pitch) ->
                 if (crossfade?.isTransitioning() == true) return@collect
-                crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+                val params = androidx.media3.common.PlaybackParameters(speed, pitch)
+                eachPlayer { it.playbackParameters = params }
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.eightDEnabled,
+                AppSettings.eightDRotationSpeed,
+                AppSettings.eightDDepth,
+                AppSettings.eightDReverbLevel,
+            ) { enabled, speed, depth, reverb ->
+                enabled
+            }.collect {
+                pipeline.applyEightD()
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.reverbEnabled,
+                AppSettings.reverbMix,
+                AppSettings.reverbRoomSize,
+                AppSettings.reverbDamping,
+            ) { enabled, mix, roomSize, damping ->
+                enabled
+            }.collect {
+                pipeline.applyReverb()
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.reverbWet,
+                AppSettings.reverbDry,
+                AppSettings.reverbWidth,
+                AppSettings.reverbPreDelayMs,
+                AppSettings.reverbLowCutHz,
+            ) { w, d, wi, p, l ->
+                w
+            }.collect {
+                pipeline.applyReverb()
             }
         }
         scope.launch {

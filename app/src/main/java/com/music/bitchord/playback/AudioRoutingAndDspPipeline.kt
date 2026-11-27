@@ -25,6 +25,8 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.playback.EightDAudioProcessor
+import com.music.bitchord.playback.ReverbAudioProcessor
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.DspChain
 import com.music.bitchord.playback.audio.OutputNegotiator
@@ -77,6 +79,8 @@ internal class AudioRoutingAndDspPipeline(
     class Deck(
         val sing: VocalCutProcessor,
         val spatial: SpatialAudioProcessor,
+        val eightD: EightDAudioProcessor,
+        val reverb: ReverbAudioProcessor,
         val equalizer: EqualizerProcessor,
         val filter: TransitionFilterProcessor,
     )
@@ -124,8 +128,8 @@ internal class AudioRoutingAndDspPipeline(
      * [spareFilter] are the *roles*, and they trade places at every handoff
      * along with the players. Everything downstream talks in roles.
      */
-    val a = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
-    val b = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
+    val a = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EightDAudioProcessor(), ReverbAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
+    val b = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EightDAudioProcessor(), ReverbAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
 
     /** The platform audio session currently advertised to system audio tools. */
     private var advertisedAudioEffectSessionId: Int = C.AUDIO_SESSION_ID_UNSET
@@ -343,7 +347,7 @@ internal class AudioRoutingAndDspPipeline(
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(deck.sing, deck.spatial, deck.equalizer, deck.filter, loudness)
+            val dspChain = DspChain(deck.sing, deck.spatial, deck.eightD, deck.reverb, deck.equalizer, deck.filter, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -642,6 +646,78 @@ internal class AudioRoutingAndDspPipeline(
         val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
         a.spatial.enabled = enabled
         b.spatial.enabled = enabled
+    }
+
+    fun applyEightD() {
+        val enabled = AppSettings.eightDEnabled.value
+        val speed = AppSettings.eightDRotationSpeed.value
+        val depth = AppSettings.eightDDepth.value
+        a.eightD.enabled = enabled
+        a.eightD.rotationSpeedHz = speed
+        a.eightD.depth = depth
+
+        b.eightD.enabled = enabled
+        b.eightD.rotationSpeedHz = speed
+        b.eightD.depth = depth
+
+        // If 8D is on and standalone reverb is off, 8D's room reverb drives the processor
+        if (enabled && !AppSettings.reverbEnabled.value) {
+            val rLevel = AppSettings.eightDReverbLevel.value
+            val rEnabled = rLevel > 0.01f
+            a.reverb.enabled = rEnabled
+            a.reverb.mix = rLevel * 0.45f
+            a.reverb.roomSize = 0.55f
+            a.reverb.damping = 0.4f
+            b.reverb.enabled = rEnabled
+            b.reverb.mix = rLevel * 0.45f
+            b.reverb.roomSize = 0.55f
+            b.reverb.damping = 0.4f
+        } else if (!AppSettings.reverbEnabled.value) {
+            a.reverb.enabled = false
+            b.reverb.enabled = false
+        }
+    }
+
+    fun applyReverb() {
+        if (!AppSettings.reverbEnabled.value) {
+            if (AppSettings.eightDEnabled.value) {
+                applyEightD()
+            } else {
+                a.reverb.enabled = false
+                b.reverb.enabled = false
+            }
+            return
+        }
+
+        val enabled = AppSettings.reverbEnabled.value
+        val mix = AppSettings.reverbMix.value
+        val roomSize = AppSettings.reverbRoomSize.value
+        val damping = AppSettings.reverbDamping.value
+        val wet = AppSettings.reverbWet.value
+        val dry = AppSettings.reverbDry.value
+        val width = AppSettings.reverbWidth.value
+        val preDelay = AppSettings.reverbPreDelayMs.value
+        val lowCut = AppSettings.reverbLowCutHz.value
+
+        a.reverb.enabled = enabled
+        a.reverb.mix = mix
+        a.reverb.roomSize = roomSize
+        a.reverb.damping = damping
+        a.reverb.wet = wet
+        a.reverb.dry = dry
+        a.reverb.width = width
+        a.reverb.preDelayMs = preDelay
+        a.reverb.lowCutHz = lowCut
+
+        b.reverb.enabled = enabled
+        b.reverb.mix = mix
+        b.reverb.roomSize = roomSize
+        b.reverb.damping = damping
+        b.reverb.wet = wet
+        b.reverb.dry = dry
+        b.reverb.width = width
+        b.reverb.preDelayMs = preDelay
+        b.reverb.lowCutHz = lowCut
     }
 
     companion object {

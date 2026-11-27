@@ -2,8 +2,10 @@ package com.music.bitchord.playback.audio
 
 import android.util.Log
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.playback.EightDAudioProcessor
 import com.music.bitchord.playback.EqualizerProcessor
 import com.music.bitchord.playback.LoudnessProcessor
+import com.music.bitchord.playback.ReverbAudioProcessor
 import com.music.bitchord.playback.SpatialAudioProcessor
 import com.music.bitchord.playback.TransitionFilterProcessor
 import com.music.bitchord.playback.VocalCutProcessor
@@ -38,6 +40,8 @@ import com.music.bitchord.playback.VocalCutProcessor
 class DspChain(
     val sing: VocalCutProcessor = VocalCutProcessor(),
     val spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
+    val eightD: EightDAudioProcessor = EightDAudioProcessor(),
+    val reverb: ReverbAudioProcessor = ReverbAudioProcessor(),
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
@@ -50,6 +54,8 @@ class DspChain(
         this.currentSampleRate = sampleRate
         sing.configure(sampleRate, channelCount)
         spatial.configure(sampleRate, channelCount)
+        eightD.configure(sampleRate, channelCount)
+        reverb.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
@@ -71,12 +77,14 @@ class DspChain(
                     val frames = block.frameCount
                     val sr = currentSampleRate
                     val spatialOn = spatial.enabled
+                    val eightDOn = eightD.enabled
+                    val reverbOn = reverb.enabled
                     val eqOn = equalizer.isEnabled
                     val transitionOn = transition.isFiltering
                     Log.d(
                         TAG,
                         "process() #$count frames=$frames sr=$sr " +
-                            "sing=${sing.level} spatial=$spatialOn eq=$eqOn transition=$transitionOn",
+                            "sing=${sing.level} spatial=$spatialOn eightD=$eightDOn reverb=$reverbOn eq=$eqOn transition=$transitionOn",
                     )
                 } catch (_: Throwable) {
                 }
@@ -85,6 +93,8 @@ class DspChain(
 
         sing.process(block)
         spatial.process(block)
+        eightD.process(block)
+        reverb.process(block)
         equalizer.process(block)
         transition.process(block)
         // The equaliser leaves its overs in place for the stages after it to
@@ -97,6 +107,8 @@ class DspChain(
     override fun flush() {
         sing.flush()
         spatial.flush()
+        eightD.flush()
+        reverb.flush()
         equalizer.flush()
         transition.flush()
         loudness.flush()
@@ -106,6 +118,8 @@ class DspChain(
         processCounter = 0L
         sing.reset()
         spatial.reset()
+        eightD.reset()
+        reverb.reset()
         equalizer.reset()
         transition.reset()
         loudness.reset()

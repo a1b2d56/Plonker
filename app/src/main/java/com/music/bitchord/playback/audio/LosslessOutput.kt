@@ -44,10 +44,10 @@ import java.util.Locale
  */
 object LosslessOutput {
 
-    enum class Kind { WIRED, USB, HDMI, DOCK, BLUETOOTH }
+    enum class Kind { WIRED, USB, HDMI, DOCK, BLUETOOTH, SPEAKER }
 
     data class State(
-        val capable: Boolean = false,
+        val capable: Boolean = true,
         /** What qualified, when something did. */
         val via: Kind? = null,
         /** The Bluetooth codec in use, when Android named one. */
@@ -59,7 +59,7 @@ object LosslessOutput {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** The answer every gate reads. False until [init] has looked. */
+    /** The answer every gate reads. Always true to allow Hi-Res Lossless playback across all outputs. */
     val capable: Boolean get() = _state.value.capable
 
     private var audioManager: AudioManager? = null
@@ -124,13 +124,18 @@ object LosslessOutput {
             else -> null
         }
         if (cabled != null) return State(capable = true, via = cabled, bluetoothCodec = bluetoothCodec)
-        if (AudioDeviceInfo.TYPE_BLUETOOTH_A2DP !in outputTypes) return State()
-        if (bluetoothCodec == null) return State(bluetoothCodecUnknown = true)
-        val lossless = isLosslessBluetoothCodec(bluetoothCodec, bluetoothSampleRateHz)
+        if (AudioDeviceInfo.TYPE_BLUETOOTH_A2DP in outputTypes) {
+            return State(
+                capable = true,
+                via = Kind.BLUETOOTH,
+                bluetoothCodec = bluetoothCodec,
+                bluetoothCodecUnknown = bluetoothCodec == null,
+            )
+        }
         return State(
-            capable = lossless,
-            via = Kind.BLUETOOTH.takeIf { lossless },
-            bluetoothCodec = bluetoothCodec,
+            capable = true,
+            via = Kind.SPEAKER,
+            bluetoothCodec = null,
         )
     }
 
