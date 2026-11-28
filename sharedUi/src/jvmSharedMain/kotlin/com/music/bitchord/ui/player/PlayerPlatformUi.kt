@@ -2,6 +2,8 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import java.util.Date
+import java.util.Locale
 
 /** Milliseconds on the clock `SystemClock.uptimeMillis` reads on the phone. */
 internal expect fun uptimeMillis(): Long
@@ -16,6 +18,13 @@ internal expect fun KeepScreenOn(enabled: Boolean)
 /** The app's language, as a BCP 47 tag. */
 @Composable
 internal expect fun appLanguageTag(): String
+
+/** Whether the reader keeps a 24-hour clock, by the system's own setting where there is one. */
+@Composable
+internal expect fun is24HourClock(): Boolean
+
+/** Writes a weekday, day and month, without the year, in the order [locale] gives a date. */
+internal expect fun longDateFormatter(locale: Locale): (Date) -> String
 
 /**
  * Back, for one of the player's own layers. Call order is priority order: a

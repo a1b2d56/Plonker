@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.round
@@ -32,6 +33,16 @@ internal actual fun KeepScreenOn(enabled: Boolean) = Unit
 
 @Composable
 internal actual fun appLanguageTag(): String = Locale.getDefault().toLanguageTag()
+
+// A desktop has no one clock setting to read; the bedside clock keeps to 24
+// hours there, as it always has.
+@Composable
+internal actual fun is24HourClock(): Boolean = true
+
+internal actual fun longDateFormatter(locale: Locale): (Date) -> String {
+    val format = java.text.SimpleDateFormat("EEEE, MMMM d", locale)
+    return { date -> format.format(date) }
+}
 
 @Composable
 actual fun PlayerBackHandler(enabled: Boolean, onBack: () -> Unit) {

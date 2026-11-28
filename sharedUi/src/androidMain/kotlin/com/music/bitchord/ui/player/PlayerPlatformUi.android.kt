@@ -15,6 +15,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.platform.LocalContext
+import java.util.Date
+import java.util.Locale
+import java.util.WeakHashMap
 
 internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 
@@ -22,12 +25,25 @@ internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 internal actual val renderEffectBlurSupported: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+/**
+ * How many [KeepScreenOn] holds each view has, so that one letting go doesn't
+ * drop another's: the bedside clock and the lyrics can both be holding the
+ * same window. Only touched from effects, which run on the main thread.
+ */
+private val screenOnHolds = WeakHashMap<View, Int>()
+
 @Composable
 internal actual fun KeepScreenOn(enabled: Boolean) {
     val view = LocalView.current
     DisposableEffect(view, enabled) {
-        view.keepScreenOn = enabled
-        onDispose { view.keepScreenOn = false }
+        if (!enabled) return@DisposableEffect onDispose { }
+        screenOnHolds[view] = (screenOnHolds[view] ?: 0) + 1
+        view.keepScreenOn = true
+        onDispose {
+            val left = (screenOnHolds[view] ?: 1) - 1
+            if (left > 0) screenOnHolds[view] = left else screenOnHolds.remove(view)
+            view.keepScreenOn = left > 0
+        }
     }
 }
 
@@ -37,6 +53,17 @@ internal actual fun appLanguageTag(): String {
     return AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
         ?.takeIf { it.isNotBlank() }
         ?: context.resources.configuration.locales.get(0).toLanguageTag()
+}
+
+@Composable
+internal actual fun is24HourClock(): Boolean =
+    android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+
+internal actual fun longDateFormatter(locale: Locale): (Date) -> String {
+    // ICU's skeleton gives the locale's own order: "Sunday, November 29",
+    // "Sonntag, 29. November", "11月29日星期日".
+    val format = android.icu.text.DateFormat.getInstanceForSkeleton("EEEEMMMMd", locale)
+    return { date -> format.format(date) }
 }
 
 /**

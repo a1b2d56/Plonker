@@ -1928,6 +1928,20 @@ private fun ShimmerText(
     baseAlpha: Float = 0.55f,
 ) {
     val ink = LocalPlayerInk.current
+    // Reduce animation stops the sweep, which otherwise crosses the line every
+    // 3 s for the whole of a lossless track, and leaves it in its bright tint.
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    if (reduceAnimation) {
+        Text(
+            text = text,
+            style = style,
+            color = ink.copy(alpha = if (LocalPlayerChrome.current) CHROME_FULL_ALPHA else 1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
+        )
+        return
+    }
     val transition = rememberInfiniteTransition(label = "lossless-shimmer")
     val progress = transition.animateFloat(
         initialValue = 0f,
