@@ -58,12 +58,19 @@
             <action android:name="com.miui.audioeffect.action.EFFECT_PANEL" />
         </intent>
         <intent>
+            <action android:name="miui.intent.action.SOUND_EFFECT_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="miui.intent.action.HEADSET_SETTINGS" />
+        </intent>
+        <intent>
             <action android:name="android.media.action.DOLBY_AUDIO_EFFECT" />
         </intent>
         <package android:name="com.android.settings" />
         <package android:name="com.android.musicfx" />
         <package android:name="com.sec.android.app.soundalive" />
         <package android:name="com.miui.audioeffect" />
+        <package android:name="com.miui.misound" />
     </queries>
 
     <application

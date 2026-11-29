@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.os.Build
 import androidx.annotation.StringRes
@@ -136,60 +137,140 @@ internal fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
 
 private const val MUSICFX_PACKAGE = "com.android.musicfx"
 
+private fun systemProperty(key: String): String? = try {
+    Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as? String
+} catch (_: Exception) {
+    null
+}
+
+private fun isXiaomiOrMiui(): Boolean {
+    val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
+    val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
+    if (manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco") ||
+        brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")
+    ) {
+        return true
+    }
+    val miui = systemProperty("ro.miui.ui.version.name")
+    val hyperOs = systemProperty("ro.mi.os.version.name")
+    return !miui.isNullOrBlank() || !hyperOs.isNullOrBlank()
+}
+
+private fun isOplusDevice(): Boolean {
+    val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
+    val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
+    return manufacturer.contains("oneplus") || manufacturer.contains("oppo") || manufacturer.contains("realme") ||
+        brand.contains("oneplus") || brand.contains("oppo") || brand.contains("realme")
+}
+
+private fun isSamsungDevice(): Boolean {
+    val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
+    val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
+    return manufacturer.contains("samsung") || brand.contains("samsung")
+}
+
 /**
  * Hands the device's own effect panel this app's audio session.
  *
- * Resolves standard Android AudioEffect panels (MusicFX), vendor Dolby Atmos panels
- * (OnePlus, Oppo, Realme, Samsung, Xiaomi), or falls back to system sound settings.
+ * Resolves standard Android AudioEffect panels (MusicFX), vendor sound-effect and Dolby Atmos panels
+ * (Xiaomi/HyperOS, OnePlus/Oppo/Realme, Samsung), or falls back to system sound settings.
  *
- * The standard panel normally goes first, because it is the only one handed the
- * session and so the only one that can attach to this app's audio alone. The
- * exception is a ROM that ships AOSP MusicFX *and* its own Dolby or sound-effects
- * panel — ColorOS and OxygenOS do — where MusicFX answers the standard action at top
- * priority. Following it there lands the listener in a plain equaliser that has
- * nothing to do with the Dolby processing actually shaping the phone's sound, while
- * the panel that does is one intent further down. So when the standard action
- * resolves to MusicFX and a vendor panel is present, the vendor panel leads.
- * Anywhere else — an OEM panel answering the standard action, or MusicFX being all
- * there is — the order is unchanged.
+ * On vendor ROMs with customized audio frameworks (such as HyperOS/MIUI or ColorOS/OxygenOS),
+ * vendor-specific panels take precedence over standard MusicFX or AOSP stubs so listeners reach
+ * their phone's actual sound effects instead of a generic stub or a silent failure.
  */
 fun openEqualizer(context: Context, sessionId: Int) {
     val pm = context.packageManager
-    // Standard Android AudioEffect panel
-    val standardPanel = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-        if (sessionId != 0) {
-            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+    val effectiveSessionId = if (sessionId > 0) {
+        sessionId
+    } else {
+        runCatching {
+            (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.generateAudioSessionId() ?: 0
+        }.getOrDefault(0)
+    }
+
+    if (effectiveSessionId > 0) {
+        runCatching {
+            context.sendBroadcast(
+                Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply {
+                    putExtra(AudioEffect.EXTRA_AUDIO_SESSION, effectiveSessionId)
+                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                    putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                },
+            )
+        }
+    }
+
+    fun applySessionExtras(intent: Intent): Intent = intent.apply {
+        if (effectiveSessionId > 0) {
+            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, effectiveSessionId)
         }
         putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
         putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
     }
-    val vendorPanels = listOf(
-        // OnePlus / Oppo / Realme (ColorOS / OxygenOS) Dolby Atmos panels
-        Intent("oplus.intent.action.settings.DOLBY_MAIN"),
-        Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.DolbyMainActivity")),
-        Intent("oplus.intent.action.settings.SOUND_EFFECTS_MAIN"),
-        Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.DolbyToSoundEffectsActivity")),
-        // Samsung SoundAlive / Dolby Atmos
-        Intent().setComponent(ComponentName("com.sec.android.app.soundalive", "com.sec.android.app.soundalive.activity.SoundAliveMainActivity")),
-        // Xiaomi / MIUI / HyperOS Audio Effects
-        Intent("com.miui.audioeffect.action.EFFECT_PANEL"),
-        Intent().setComponent(ComponentName("com.miui.audioeffect", "com.miui.audioeffect.AudioEffectTabActivity")),
-        // Generic Dolby Audio Effect
-        Intent("android.media.action.DOLBY_AUDIO_EFFECT"),
+
+    // Standard Android AudioEffect panel
+    val standardPanel = applySessionExtras(Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL))
+
+    // Xiaomi / MIUI / HyperOS Audio Effects & Sound Enhancer (MiSound)
+    val xiaomiPanels = listOf(
+        applySessionExtras(Intent("miui.intent.action.SOUND_EFFECT_SETTINGS")),
+        applySessionExtras(Intent("miui.intent.action.HEADSET_SETTINGS")),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.misound", "com.miui.misound.HeadsetSettingsActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.misound", "com.miui.misound.DiracEqualizer"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.misound", "com.miui.misound.SoundEffectActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.misound", "com.miui.misound.SoundEffectsActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.misound", "com.miui.misound.MainActivity"))),
+        applySessionExtras(Intent("com.miui.audioeffect.action.EFFECT_PANEL")),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.audioeffect", "com.miui.audioeffect.AudioEffectTabActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.miui.audioeffect", "com.miui.audioeffect.AudioEffectActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.Settings\$AudioEffectSettingsActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.sound.SoundEffectActivity"))),
+        applySessionExtras(Intent("android.intent.action.MAIN").setComponent(ComponentName("com.android.settings", "com.android.settings.SubSettings")).putExtra(":settings:show_fragment", "com.android.settings.sound.AudioEffectSettings")),
+        applySessionExtras(Intent("android.intent.action.MAIN").setComponent(ComponentName("com.android.settings", "com.android.settings.SubSettings")).putExtra(":settings:show_fragment", "com.android.settings.sound.SoundEffectSettings")),
     )
+
+    // OnePlus / Oppo / Realme (ColorOS / OxygenOS) Dolby Atmos panels
+    val oplusPanels = listOf(
+        applySessionExtras(Intent("oplus.intent.action.settings.DOLBY_MAIN")),
+        applySessionExtras(Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.DolbyMainActivity"))),
+        applySessionExtras(Intent("oplus.intent.action.settings.SOUND_EFFECTS_MAIN")),
+        applySessionExtras(Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.DolbyToSoundEffectsActivity"))),
+    )
+
+    // Samsung SoundAlive / Dolby Atmos
+    val samsungPanels = listOf(
+        applySessionExtras(Intent("com.sec.android.app.soundalive.EQUALIZER")),
+        applySessionExtras(Intent().setComponent(ComponentName("com.sec.android.app.soundalive", "com.sec.android.app.soundalive.activity.SoundAliveMainActivity"))),
+        applySessionExtras(Intent().setComponent(ComponentName("com.sec.android.app.soundalive", "com.sec.android.app.soundalive.activity.EqualizerActivity"))),
+    )
+
+    // Generic Dolby Audio Effect
+    val genericDolbyPanels = listOf(
+        applySessionExtras(Intent("android.media.action.DOLBY_AUDIO_EFFECT")),
+    )
+
     // System Sound Settings fallback
     val soundSettings = Intent(Settings.ACTION_SOUND_SETTINGS)
 
     val standardIsMusicFx = runCatching {
         standardPanel.resolveActivity(pm)?.packageName == MUSICFX_PACKAGE
     }.getOrDefault(false)
-    val vendorPanelPresent = vendorPanels.any { panel ->
-        runCatching { panel.resolveActivity(pm) != null }.getOrDefault(false)
-    }
-    val candidates = if (standardIsMusicFx && vendorPanelPresent) {
-        vendorPanels + standardPanel + soundSettings
-    } else {
-        listOf(standardPanel) + vendorPanels + soundSettings
+
+    val isXiaomi = isXiaomiOrMiui()
+    val isOplus = isOplusDevice()
+    val isSamsung = isSamsungDevice()
+
+    val candidates = when {
+        isXiaomi -> xiaomiPanels + standardPanel + genericDolbyPanels + oplusPanels + samsungPanels + soundSettings
+        isOplus || (standardIsMusicFx && oplusPanels.any { runCatching { it.resolveActivity(pm) != null }.getOrDefault(false) }) ->
+            oplusPanels + standardPanel + genericDolbyPanels + xiaomiPanels + samsungPanels + soundSettings
+        isSamsung || (standardIsMusicFx && samsungPanels.any { runCatching { it.resolveActivity(pm) != null }.getOrDefault(false) }) ->
+            samsungPanels + standardPanel + genericDolbyPanels + xiaomiPanels + oplusPanels + soundSettings
+        standardIsMusicFx ->
+            genericDolbyPanels + xiaomiPanels + oplusPanels + samsungPanels + standardPanel + soundSettings
+        else ->
+            listOf(standardPanel) + xiaomiPanels + oplusPanels + samsungPanels + genericDolbyPanels + soundSettings
     }
 
     for (candidate in candidates) {
@@ -214,7 +295,7 @@ fun openEqualizer(context: Context, sessionId: Int) {
         }
     }
 
-    Toast.makeText(context, R.string.dolby_atmos_open_failed, Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, R.string.no_equalizer, Toast.LENGTH_SHORT).show()
 }
 
 internal fun formatCacheSize(mb: Int): String {
