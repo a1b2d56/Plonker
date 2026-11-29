@@ -132,23 +132,36 @@ internal fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
     },
 )
 
+private const val MUSICFX_PACKAGE = "com.android.musicfx"
+
 /**
  * Hands the device's own effect panel this app's audio session.
  *
  * Resolves standard Android AudioEffect panels (MusicFX), vendor Dolby Atmos panels
  * (OnePlus, Oppo, Realme, Samsung, Xiaomi), or falls back to system sound settings.
+ *
+ * The standard panel normally goes first, because it is the only one handed the
+ * session and so the only one that can attach to this app's audio alone. The
+ * exception is a ROM that ships AOSP MusicFX *and* its own Dolby or sound-effects
+ * panel — ColorOS and OxygenOS do — where MusicFX answers the standard action at top
+ * priority. Following it there lands the listener in a plain equaliser that has
+ * nothing to do with the Dolby processing actually shaping the phone's sound, while
+ * the panel that does is one intent further down. So when the standard action
+ * resolves to MusicFX and a vendor panel is present, the vendor panel leads.
+ * Anywhere else — an OEM panel answering the standard action, or MusicFX being all
+ * there is — the order is unchanged.
  */
 fun openEqualizer(context: Context, sessionId: Int) {
     val pm = context.packageManager
-    val candidates = listOf(
-        // Standard Android AudioEffect panel
-        Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-            if (sessionId != 0) {
-                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
-            }
-            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-            putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-        },
+    // Standard Android AudioEffect panel
+    val standardPanel = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+        if (sessionId != 0) {
+            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+        }
+        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+    }
+    val vendorPanels = listOf(
         // OnePlus / Oppo / Realme (ColorOS / OxygenOS) Dolby Atmos panels
         Intent("oplus.intent.action.settings.DOLBY_MAIN"),
         Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.DolbyMainActivity")),
@@ -161,9 +174,21 @@ fun openEqualizer(context: Context, sessionId: Int) {
         Intent().setComponent(ComponentName("com.miui.audioeffect", "com.miui.audioeffect.AudioEffectTabActivity")),
         // Generic Dolby Audio Effect
         Intent("android.media.action.DOLBY_AUDIO_EFFECT"),
-        // System Sound Settings fallback
-        Intent(Settings.ACTION_SOUND_SETTINGS),
     )
+    // System Sound Settings fallback
+    val soundSettings = Intent(Settings.ACTION_SOUND_SETTINGS)
+
+    val standardIsMusicFx = runCatching {
+        standardPanel.resolveActivity(pm)?.packageName == MUSICFX_PACKAGE
+    }.getOrDefault(false)
+    val vendorPanelPresent = vendorPanels.any { panel ->
+        runCatching { panel.resolveActivity(pm) != null }.getOrDefault(false)
+    }
+    val candidates = if (standardIsMusicFx && vendorPanelPresent) {
+        vendorPanels + standardPanel + soundSettings
+    } else {
+        listOf(standardPanel) + vendorPanels + soundSettings
+    }
 
     for (candidate in candidates) {
         candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
