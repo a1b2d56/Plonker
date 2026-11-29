@@ -93,6 +93,14 @@
             android:exported="false" />
 
         <!--
+          The installer's answer for an in-app update. Reached only through the
+          install session's own PendingIntent; see AppUpdateChecker.installApk.
+        -->
+        <receiver
+            android:name="com.music.bitchord.data.UpdateInstallReceiver"
+            android:exported="false" />
+
+        <!--
           TV-only hooks into shared code, in place before any component starts.
           WorkManager comes up on first use instead of at every launch, since the
           one thing using it is a setting that is off by default.
@@ -383,10 +391,6 @@
           Not exported, and grantUriPermissions is the whole mechanism: the
           receiving app gets a read grant that arrives with the intent, covers
           one file (see @xml/file_paths) and expires with it.
-
-          Also serves the downloaded update APK to the system installer
-          without it needing broad storage access — its own cache-only scope,
-          nothing else shared through it.
         -->
         <provider
             android:name="androidx.core.content.FileProvider"

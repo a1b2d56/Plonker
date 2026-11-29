@@ -611,6 +611,10 @@ fun SettingsScreen(
             LanguageSettingsGroup(search = search, onAppLanguage = onAppLanguage)
         }
 
+        if (shows(SettingsCategory.SOFTWARE_UPDATE)) {
+            SoftwareUpdateSettingsGroup(search = search)
+        }
+
         // Read after every group above has had its turn at the query, which is
         // what makes this an accurate "nothing here" rather than a guess.
         if (searching && !search.anyMatch) {

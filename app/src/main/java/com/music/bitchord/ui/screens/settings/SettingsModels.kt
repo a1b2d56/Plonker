@@ -40,6 +40,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     YOUR_DATA(R.string.your_data),
     MISCELLANEOUS(R.string.miscellaneous),
     LANGUAGE(R.string.language),
+    SOFTWARE_UPDATE(R.string.software_update),
     ;
 
     val icon: ImageVector
@@ -55,6 +56,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             YOUR_DATA -> SfIcons.YourData
             MISCELLANEOUS -> SfIcons.Miscellaneous
             LANGUAGE -> SfIcons.Language
+            SOFTWARE_UPDATE -> SfIcons.Upload
         }
 }
 
