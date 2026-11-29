@@ -200,6 +200,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onAccountScrobbling: () -> Unit,
     onEqualizer: () -> Unit,
+    onSoundFx: () -> Unit = onEqualizer,
     onOpenReplay: () -> Unit,
     onLyricsSources: () -> Unit,
     onTranslationLanguage: () -> Unit,
@@ -531,6 +532,7 @@ fun SettingsScreen(
                 search = search,
                 onOpenChoice = onOpenChoice,
                 onEqualizer = onEqualizer,
+                onSoundFx = onSoundFx,
                 onConfirmFixedVolume = onConfirmFixedVolume,
             )
         }

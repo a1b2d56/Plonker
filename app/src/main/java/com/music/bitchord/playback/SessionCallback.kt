@@ -1,7 +1,9 @@
 package com.music.bitchord.playback
 
 import android.os.Bundle
+import android.os.Process
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -18,6 +20,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.withContext
+
+/**
+ * What an app the system doesn't vouch for may do: play, pause, skip and seek,
+ * and read what is playing. Not replace or add to the queue, which would be
+ * the library by another door.
+ */
+private val UNTRUSTED_PLAYER_COMMANDS: Player.Commands =
+    MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+        .removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
+        .build()
 
 /**
  * The session's callback: who may connect, the app's own commands
@@ -37,12 +49,34 @@ internal class SessionCallback(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
+        // The app's own commands and the library are only for controllers the
+        // system vouches for. Any other app on the phone gets the transport and
+        // what is playing, and nothing that browses, searches, likes or queues.
+        if (!isTrusted(session, controller)) {
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailablePlayerCommands(UNTRUSTED_PLAYER_COMMANDS)
+                .setAvailableSessionCommands(androidx.media3.session.SessionCommands.EMPTY)
+                .build()
+        }
         val sessionCommands = SessionCommands.available()
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
             .setAvailableSessionCommands(sessionCommands)
             .build()
     }
+
+    /**
+     * This app and its widget, the media notification, Android Auto and
+     * Automotive, and what Media3 calls trusted: holders of
+     * MEDIA_CONTENT_CONTROL (System UI, Bluetooth, the Google app) and apps
+     * the user let read notifications (Wear's companion among them).
+     */
+    private fun isTrusted(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean =
+        controller.uid == Process.myUid() ||
+            controller.isTrusted ||
+            session.isMediaNotificationController(controller) ||
+            session.isAutoCompanionController(controller) ||
+            session.isAutomotiveController(controller)
 
     override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
         buttons.onConnected(session, controller)

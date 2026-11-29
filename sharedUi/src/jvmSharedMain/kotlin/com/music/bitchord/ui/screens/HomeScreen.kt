@@ -338,7 +338,9 @@ private fun RecentShelf(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 snap = ShelfSnap.OneItemPerFling,
             ) {
-                items(columns, key = { column -> column.firstOrNull()?.let { it.videoId ?: it.browseId } ?: column.hashCode() }) { column ->
+                // Index-suffixed, like the other shelves here: the same track can
+                // head two columns, and a repeated key crashes the row.
+                itemsIndexed(columns, key = { index, column -> "${column.firstOrNull()?.let { it.videoId ?: it.browseId }}_$index" }) { _, column ->
                     Column(Modifier.width(columnWidth)) {
                         column.forEach { item ->
                             RecentTrackRow(

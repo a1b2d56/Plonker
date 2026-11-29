@@ -22,6 +22,7 @@ sealed interface AppRoute {
     data object ListenTogether : AppRoute
     data object WearOs : AppRoute
     data object Equalizer : AppRoute
+    data object SoundFx : AppRoute
     data object Replay : AppRoute
     data object History : AppRoute
     data object Discord : AppRoute
@@ -50,6 +51,9 @@ sealed interface AppRoute {
 
     /** The Equalizer's list of preset curves. */
     data object EqualizerPresets : AppRoute
+
+    /** The Equalizer's headphone search: AutoEQ corrections by model. */
+    data object EqualizerHeadphones : AppRoute
 }
 
 /**

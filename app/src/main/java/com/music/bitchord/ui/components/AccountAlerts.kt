@@ -365,6 +365,12 @@ fun ServerEditorAlert(
     onRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
+    /**
+     * A standing warning about what is typed in, such as a password about to go
+     * over plain http://. Shown under the status in the error colour, and kept up
+     * after a test passes, since a working connection doesn't make it safe.
+     */
+    caution: String? = null,
 ) {
     AlertScaffold(hazeState = hazeState, onDismiss = { if (!testing) onDismiss() }, animatedScope = animatedScope) {
         Column(
@@ -381,7 +387,7 @@ fun ServerEditorAlert(
             )
             Text(
                 text = status ?: description,
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = if (caution == null) 14.dp else 6.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = when {
                     status == null -> MaterialTheme.colorScheme.onSurface
@@ -390,6 +396,15 @@ fun ServerEditorAlert(
                 },
                 textAlign = TextAlign.Center,
             )
+            if (caution != null) {
+                Text(
+                    text = caution,
+                    modifier = Modifier.padding(bottom = 14.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
             fields.forEachIndexed { index, field ->
                 if (index > 0) Spacer(Modifier.height(8.dp))
                 PillTextField(
@@ -481,6 +496,8 @@ fun ServerEditorHost(
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
+    /** A standing warning for the values as typed, or null. See [ServerEditorAlert]. */
+    caution: (List<String>) -> String? = { null },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -529,6 +546,7 @@ fun ServerEditorHost(
         },
         onSave = { onSave(values) },
         onDismiss = onDismiss,
+        caution = caution(values),
     )
 }
 

@@ -161,19 +161,9 @@ fun AudioPipelineDialog(
 
     val context = LocalContext.current
     val density = LocalDensity.current
-    val isReducedMotion = remember(context) {
-        try {
-            val resolver = context.contentResolver
-            val animScale = Settings.Global.getFloat(
-                resolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1.0f,
-            )
-            animScale == 0f
-        } catch (_: Exception) {
-            false
-        }
-    }
+    // The app's Reduce animation as well as the system's Remove animations,
+    // which was all this used to read: see ReduceMotion.
+    val isReducedMotion by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
 
     val isSignalActive = isPlaying && !isReducedMotion
 

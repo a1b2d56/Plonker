@@ -247,8 +247,10 @@ private fun BrowseMenuBody(
             // As on a release page: shuffle goes on before the queue
             // is built, so it is built shuffled rather than played
             // out of order.
-            QueueShuffle.enableForNextQueue()
-            actions.play(songs, songs.indices.random())
+            if (songs.isNotEmpty()) {
+                QueueShuffle.enableForNextQueue()
+                actions.play(songs, songs.indices.random())
+            }
         }.takeIf { target.fromCard },
         onOpen = target.browseId
             ?.takeIf { target.fromCard }
@@ -312,6 +314,19 @@ private fun BrowseMenuBody(
                     }
                     context.startActivity(Intent.createChooser(sendIntent, target.title))
                     state.target = null
+                }
+            },
+        // A playlist kept on this device, as an .m3u another player can open.
+        onExportM3u = target.browseId
+            ?.let { com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(it) }
+            ?.let { local ->
+                {
+                    state.target = null
+                    scope.launch {
+                        if (!shareM3u(context, local)) {
+                            Toast.makeText(context, context.getString(R.string.m3u_export_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             },
         isPinned = pinnableId != null && pinnableId in pinnedPlaylists,

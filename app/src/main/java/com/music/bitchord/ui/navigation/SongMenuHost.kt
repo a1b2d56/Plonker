@@ -388,9 +388,12 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
         } else {
             null
         },
+        // The player is a sheet in its own window, above everything the activity
+        // draws, Bedside mode included: left up, it hid the page just asked for.
         onBedsideMode = if (fromPlayer) {
             {
                 env.close()
+                env.closePlayer()
                 env.openBedsideMode()
             }
         } else {

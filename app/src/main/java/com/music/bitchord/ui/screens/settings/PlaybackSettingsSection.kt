@@ -86,6 +86,7 @@ internal fun PlaybackSettingsGroup(
     search: SettingsSearch,
     onOpenChoice: (SettingsChoiceKind) -> Unit,
     onEqualizer: () -> Unit,
+    onSoundFx: () -> Unit = onEqualizer,
     onConfirmFixedVolume: () -> Unit,
 ) {
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
@@ -380,14 +381,19 @@ internal fun PlaybackSettingsGroup(
                 )
             }
         }
-        val equalizerTitle = stringResource(R.string.equalizer)
-        row(equalizerTitle, "eq", "bass", "treble") {
+        val soundEffectsTitle = stringResource(R.string.sound_effects_title)
+        val equalizerWords = arrayOf(soundEffectsTitle, "equalizer", "eq", "bass", "treble")
+        val effectWords = arrayOf("8d", "reverb", "pitch", "speed")
+        // Found by searching for one of the effects, the row opens the page on
+        // its effects tab rather than on the equalizer, where they aren't.
+        val openEffects = search.isFor(*effectWords) && !search.isFor(*equalizerWords)
+        row(*equalizerWords, *effectWords) {
             BypassedByBitPerfect(bitPerfectReady) {
                 SettingsRow(
                     icon = SfIcons.Tune,
-                    title = equalizerTitle,
-                    subtitle = stringResource(R.string.equalizer_subtitle),
-                    onClick = onEqualizer,
+                    title = soundEffectsTitle,
+                    subtitle = stringResource(R.string.sound_effects_subtitle),
+                    onClick = if (openEffects) onSoundFx else onEqualizer,
                 )
             }
         }

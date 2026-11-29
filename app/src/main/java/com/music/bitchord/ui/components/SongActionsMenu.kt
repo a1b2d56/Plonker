@@ -970,9 +970,12 @@ private fun SleepOption(
     )
 }
 
-/** What the sleep timer row shows on the right, or null when none is armed. */
+/**
+ * What the sleep timer row shows on the right, or null when none is armed. The
+ * bedside clock's timer pill shows the same.
+ */
 @Composable
-private fun sleepTimerStatus(): String? {
+internal fun sleepTimerStatus(): String? {
     val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
     return sleepTimerCountdown() ?: stringResource(R.string.after_this_song).takeIf { afterTrack }
 }

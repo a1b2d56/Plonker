@@ -835,6 +835,10 @@ private fun SharedTransitionScope.ExpandedTabs(
     // and would otherwise keep the step from its first touch.
     val currentTabStepPx by rememberUpdatedState(tabStepPx)
     val currentIsRtl by rememberUpdatedState(isRtl)
+    // And the tabs themselves: the scope is rebuilt whenever its content key
+    // changes, and the first one's tabs (their count, their click actions)
+    // would otherwise be the ones a drag lands on for good.
+    val currentScope by rememberUpdatedState(scope)
 
     // The pill rests in its tab's cell and lifts to stand [PILL_GROW_HEIGHT]
     // taller than the whole bar, keeping the cell's proportions as it grows.
@@ -960,14 +964,14 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         selectedIndex = dragStartIndex,
                                         dragPx = totalDrag,
                                         stepPx = step,
-                                        lastIndex = scope.tabs.lastIndex,
+                                        lastIndex = currentScope.tabs.lastIndex,
                                     )
                                     val newIndex = dragPosition
-                                        .coerceIn(0f, scope.tabs.lastIndex.toFloat())
+                                        .coerceIn(0f, currentScope.tabs.lastIndex.toFloat())
                                         .roundToInt()
                                     pill.release(newIndex)
                                     if (newIndex != currentSelectedTabIndex) {
-                                        scope.tabs[newIndex].onClick()
+                                        currentScope.tabs[newIndex].onClick()
                                     }
                                 },
                                 onHorizontalDrag = { _, delta ->
@@ -977,12 +981,12 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         selectedIndex = dragStartIndex,
                                         dragPx = totalDrag,
                                         stepPx = step,
-                                        lastIndex = scope.tabs.lastIndex,
+                                        lastIndex = currentScope.tabs.lastIndex,
                                     )
                                     pill.dragTo(dragPosition)
 
                                     val approximateTab = dragPosition
-                                        .coerceIn(0f, scope.tabs.lastIndex.toFloat())
+                                        .coerceIn(0f, currentScope.tabs.lastIndex.toFloat())
                                         .roundToInt()
                                     if (approximateTab != lastHapticTab) {
                                         haptics.play(Haptic.Tick)

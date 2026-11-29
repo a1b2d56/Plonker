@@ -2004,7 +2004,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 if (items.isNotEmpty()) {
                     if (isCurrentHomeLoad(identity, generation)) {
-                        publishHomeShelves(listOf(HomeShelf(title = "From the Community", items = items, layout = com.music.bitchord.data.model.ShelfLayout.CARDS)))
+                        publishHomeShelves(listOf(HomeShelf(title = text(R.string.from_the_community), items = items, layout = com.music.bitchord.data.model.ShelfLayout.CARDS)))
                     }
                     break
                 }
@@ -2933,14 +2933,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val resolved = browseTypeOf(browseId, type)
-        _detailStack.value += DetailPage(
+        pushDetail(DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle,
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = resolved,
-        )
+        ))
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
             // Callers that open an artist from a track — the player, the
@@ -3097,6 +3097,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Puts [page] on top of the stack, through [MutableStateFlow.update] like
+     * every other write to it: the playlist loaders rewrite the stack from
+     * background threads, and a plain `value +=` here could undo one of their
+     * writes (C4 in the earlier audit).
+     */
+    private fun pushDetail(page: DetailPage) {
+        _detailStack.update { it + page }
+    }
+
+    /**
+     * For a Spotify or Tidal page that is already open further down: pushes
+     * another copy of it rather than starting a second loader. The first one
+     * is still filling in every page with this id, and two would overwrite
+     * each other's rows as they went. False when there is no copy to reuse,
+     * or the one there failed and is worth another try.
+     */
+    private fun reopenStreamingPage(browseId: String): Boolean {
+        var reused = false
+        _detailStack.update { stack ->
+            val existing = stack.lastOrNull { it.browseId == browseId }
+                ?.takeIf { it.songs !is UiState.Error }
+            reused = existing != null
+            if (existing != null) stack + existing else stack
+        }
+        return reused
+    }
+
+    /**
+     * [runCatching] that lets cancellation through, for the loaders' network
+     * calls: a cleared model stops the work rather than reading as one more
+     * failure to show or a track to mark as missing.
+     */
+    private inline fun <T> catchingFailure(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    /**
      * A Spotify playlist opened as an ordinary playlist page.
      *
      * Spotify's rows go up as soon as they are read, each marked as still
@@ -3105,14 +3146,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * before the last song has been found.
      */
     private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
-        _detailStack.value += DetailPage(
+        if (reopenStreamingPage(browseId)) return
+        pushDetail(DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle,
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = BrowseType.PLAYLIST,
-        )
+        ))
         viewModelScope.launch {
             val playlistId = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
             fun open() = _detailStack.value.any { it.browseId == browseId }
@@ -3124,12 +3166,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // The list only had a thumbnail; the full-size cover replaces it
             // once this page has asked for it.
             launch {
-                val cover = runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
+                val cover = catchingFailure { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
                 _detailStack.update { stack -> stack.map {
                     if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
                 } }
             }
-            val tracks = runCatching {
+            val tracks = catchingFailure {
                 SpotifyLibrary.tracks(playlistId) { soFar ->
                     setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
                 }
@@ -3147,7 +3189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     launch {
                         gate.withPermit {
                             if (!open()) return@withPermit
-                            val match = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            val match = catchingFailure { SpotifyImporter.matchTrack(track) }.getOrNull()
                             val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
@@ -3182,14 +3224,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         subtitle: String?,
         thumbnailUrl: String?,
     ) {
-        _detailStack.value += DetailPage(
+        if (reopenStreamingPage(browseId)) return
+        pushDetail(DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle ?: text(R.string.tidal),
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = BrowseType.PLAYLIST,
-        )
+        ))
         viewModelScope.launch {
             val playlistId = browseId.removePrefix(TIDAL_PAGE_PREFIX)
             val token = AppSettings.tidalToken.value
@@ -3202,12 +3245,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } }
             }
             launch {
-                val cover = runCatching { TidalLibrary.cover(playlistId, token, countryCode) }.getOrNull() ?: return@launch
+                val cover = catchingFailure { TidalLibrary.cover(playlistId, token, countryCode) }.getOrNull() ?: return@launch
                 _detailStack.update { stack -> stack.map {
                     if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
                 } }
             }
-            val tracks = runCatching {
+            val tracks = catchingFailure {
                 TidalLibrary.tracks(token, playlistId, userId, countryCode) { soFar ->
                     setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
                 }
@@ -3225,7 +3268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     launch {
                         gate.withPermit {
                             if (!open()) return@withPermit
-                            val match = runCatching { TidalLibrary.matchTrack(track) }.getOrNull()
+                            val match = catchingFailure { TidalLibrary.matchTrack(track) }.getOrNull()
                             val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = TIDAL_MISSING_PREFIX + track.id)
@@ -3262,14 +3305,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun openLocalGroup(group: LocalGroup) {
         if (_detailStack.value.lastOrNull()?.browseId == group.browseId) return
-        _detailStack.value += DetailPage(
+        pushDetail(DetailPage(
             browseId = group.browseId,
             title = group.title,
             subtitle = group.subtitle,
             thumbnailUrl = group.thumbnailUrl,
             songs = if (group.songs.isEmpty()) UiState.Error(text(R.string.no_tracks_here)) else UiState.Success(group.songs),
             type = group.type,
-        )
+        ))
     }
 
     /** Renames an open page in place — a device playlist, whose title is the store's. */

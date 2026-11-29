@@ -32,6 +32,7 @@ import com.music.bitchord.ui.replay.ReplayState
 import com.music.bitchord.ui.replay.ReplayStoryPage
 import com.music.bitchord.ui.screens.AccountAndScrobblingScreen
 import com.music.bitchord.ui.screens.DiscordScreen
+import com.music.bitchord.ui.screens.AutoEqPage
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
@@ -98,8 +99,8 @@ class RouteActions(
 fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.History, is AppRoute.LibraryShowAll, AppRoute.Moods, AppRoute.Replay,
     AppRoute.Spotify, AppRoute.Tidal, AppRoute.Discord, AppRoute.AccountScrobbling, AppRoute.Sources,
-    AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer,
-    AppRoute.EqualizerPresets, is AppRoute.SettingsChoice, AppRoute.Settings,
+    AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
+    AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
     is AppRoute.SettingsSection -> true
     else -> false
 }
@@ -295,14 +296,22 @@ fun RoutePage(
                 contentPadding = listPadding,
                 onEditServer = { editingPartyServer = true },
             )
-        } else if (pageRoute == AppRoute.Equalizer) {
+        } else if (pageRoute == AppRoute.Equalizer || pageRoute == AppRoute.SoundFx) {
+            // One page, two ways in: Sound FX opens it on its effects tab.
             EqualizerScreen(
                 contentPadding = listPadding,
+                initialTab = if (pageRoute == AppRoute.SoundFx) 1 else 0,
                 onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
+                onOpenHeadphones = { navigator.push(AppRoute.EqualizerHeadphones) },
             )
         } else if (pageRoute == AppRoute.EqualizerPresets) {
             EqualizerPresetPage(
                 onChosen = { navigator.pop() },
+                contentPadding = listPadding,
+            )
+        } else if (pageRoute == AppRoute.EqualizerHeadphones) {
+            AutoEqPage(
+                onApplied = { navigator.pop() },
                 contentPadding = listPadding,
             )
         } else if (pageRoute is AppRoute.SettingsChoice) {
@@ -329,6 +338,7 @@ fun RoutePage(
                 onSignOut = { viewModel.signOut() },
                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
+                onSoundFx = { navigator.push(AppRoute.SoundFx) },
                 onOpenReplay = openReplay,
                 onLyricsSources = { showLyricsSources = true },
                 onTranslationLanguage = { showTranslationLanguage = true },

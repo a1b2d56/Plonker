@@ -81,7 +81,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val streamCeilingOverride get() = AppSettings.streamCeilingOverride
         override val preferUsbDac get() = AppSettings.preferUsbDac
         override val prioritizeSpotifyCanvas get() = AppSettings.prioritizeSpotifyCanvas
-        override val reduceAnimation get() = AppSettings.reduceAnimation
+        // The app's switch or the system's: see ReduceMotion.
+        override val reduceAnimation get() = com.music.bitchord.ui.ReduceMotion.enabled
         override val reduceDynamicBlur get() = AppSettings.reduceDynamicBlur
         override val disableBlendEffects get() = AppSettings.disableBlendEffects
         override val showNerdStats get() = AppSettings.showNerdStats

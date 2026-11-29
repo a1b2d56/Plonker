@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens.settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +17,9 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun StorageSettingsGroup(
@@ -80,6 +84,7 @@ internal fun StorageSettingsGroup(
         }
         val clearImageCacheTitle = stringResource(R.string.clear_image_cache)
         row(clearImageCacheTitle, "cache", "artwork", "free space") {
+            val scope = rememberCoroutineScope()
             SettingsRow(
                 icon = SfIcons.DeleteSweep,
                 title = clearImageCacheTitle,
@@ -87,8 +92,12 @@ internal fun StorageSettingsGroup(
                 onClick = {
                     val loader = SingletonImageLoader.get(context)
                     loader.memoryCache?.clear()
-                    loader.diskCache?.clear()
-                    Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                    // The disk cache is a walk over every file in it, up to
+                    // its 100 MB: off the main thread, as at app start (C12).
+                    scope.launch {
+                        withContext(Dispatchers.IO) { loader.diskCache?.clear() }
+                        Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
         }

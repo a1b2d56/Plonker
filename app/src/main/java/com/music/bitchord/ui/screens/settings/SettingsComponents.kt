@@ -214,6 +214,14 @@ internal class SettingsSearch(
         if (hit) anyMatch = true
         return hit
     }
+
+    /**
+     * Whether something was typed and one of [keywords] answers it, for a row
+     * that goes somewhere different depending on what was looked for. Not a
+     * match of its own: [anyMatch] is left alone.
+     */
+    fun isFor(vararg keywords: String?): Boolean =
+        needle.isNotEmpty() && keywords.any { it?.contains(needle, ignoreCase = true) == true }
 }
 
 /** Collects the rows of one group that survived the search. */

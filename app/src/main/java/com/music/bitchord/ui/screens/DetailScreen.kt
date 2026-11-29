@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -764,7 +765,9 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 flingBehavior = rememberSnapFlingBehavior(lazyListState = topSongsState),
                             ) {
-                                items(chunkedTop, key = { column -> column.firstOrNull()?.videoId ?: column.hashCode() }) { column ->
+                                // Index-suffixed: a song can head two columns, and a
+                                // repeated key crashes the row.
+                                itemsIndexed(chunkedTop, key = { index, column -> "${column.firstOrNull()?.videoId}_$index" }) { _, column ->
                                     Column(Modifier.width(columnWidth)) {
                                         column.forEach { song ->
                                             CompactSongRow(
@@ -848,7 +851,7 @@ fun DetailScreen(
                 val isSuggestedCurrent = playingRowMatcher(suggested, currentSong)
                 itemsIndexed(
                     suggested,
-                    key = { _, song -> "suggested-${song.videoId}" },
+                    key = { index, song -> "suggested-${song.videoId}_$index" },
                 ) { index, song ->
                     // Adding one to the playlist takes it out of here, and the
                     // rest slide up into its place.
@@ -875,7 +878,9 @@ fun DetailScreen(
             }
 
             // Albums / Singles & EPs carousels (artist pages).
-            items(page.sections, key = { it.title }) { shelf ->
+            // Shelves and their cards are keyed with their index too: a title
+            // or an item can repeat, and a repeated key crashes the list.
+            itemsIndexed(page.sections, key = { index, shelf -> "shelf:${shelf.title}_$index" }) { _, shelf ->
                 val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
                 val displayItems = remember(shelf.items) {
                     if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
@@ -894,7 +899,7 @@ fun DetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState),
                     ) {
-                        items(displayItems, key = { it.browseId ?: it.videoId ?: it.title }) { item ->
+                        itemsIndexed(displayItems, key = { index, item -> "${item.browseId ?: item.videoId ?: item.title}_$index" }) { _, item ->
                             SectionCard(
                                 item = item,
                                 palette = palette,
@@ -968,6 +973,11 @@ private fun ReleaseHeader(
     // the first one speaks for the whole page, the same source the rows'
     // own long-press "Open artist" already reads from.
     val artist = songs.firstOrNull()
+    // Set by a load that failed, and cleared only by one that worked. A load
+    // starting is no news: the framed sleeve that takes over from a failed
+    // full-bleed one starts its own, and clearing this then put the full-bleed
+    // one back to fail again, swapping the two layouts for as long as the
+    // cover wouldn't load.
     var artFailed by remember(page.thumbnailUrl) { mutableStateOf(false) }
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
@@ -998,7 +1008,7 @@ private fun ReleaseHeader(
                     model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    onState = { artFailed = it is AsyncImagePainter.State.Error },
+                    onState = { if (it is AsyncImagePainter.State.Error) artFailed = true },
                     modifier = Modifier
                         .matchParentSize()
                         // The mask below erases part of what this layer drew,
@@ -1057,7 +1067,14 @@ private fun ReleaseHeader(
                 model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                onState = { artFailed = it is AsyncImagePainter.State.Error },
+                onState = {
+                    when (it) {
+                        is AsyncImagePainter.State.Error -> artFailed = true
+                        // Back from the cache now, so a full-bleed sleeve can have it.
+                        is AsyncImagePainter.State.Success -> artFailed = false
+                        else -> Unit
+                    }
+                },
                 modifier = Modifier.matchParentSize(),
             )
             // Animated cover art, inside the same frame. Always running:
@@ -1433,8 +1450,11 @@ private fun ArtistHeader(
                     when (state) {
                         is AsyncImagePainter.State.Success -> logoShown = true
                         is AsyncImagePainter.State.Error -> {
-                            val cause = state.result.throwable.let { "${it.javaClass.simpleName}: ${it.message}" }
-                            Log.d("ArtistHeader", "image load failed: $imageUrl attempt $attempt cause=$cause")
+                            // Debug builds only: the line carries the image's URL.
+                            if (com.music.bitchord.BuildConfig.DEBUG) {
+                                val cause = state.result.throwable.let { "${it.javaClass.simpleName}: ${it.message}" }
+                                Log.d("ArtistHeader", "image load failed: $imageUrl attempt $attempt cause=$cause")
+                            }
                             failed = true
                         }
                         else -> Unit
@@ -2481,7 +2501,7 @@ private fun ArtistShelfGridPage(
                 .fillMaxSize()
                 .padding(horizontal = PAGE_GUTTER),
         ) {
-            items(shelf.items, key = { it.browseId ?: it.videoId ?: it.title }) { item ->
+            itemsIndexed(shelf.items, key = { index, item -> "${item.browseId ?: item.videoId ?: item.title}_$index" }) { _, item ->
                 SectionCard(
                     item = item,
                     palette = palette,

@@ -109,6 +109,7 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportM3uPlaylist: (() -> Unit)? = null,
     /**
      * A shelf's "Show all" — every shelf's row here stops at five cards (see
      * [LibraryGridShelf]), so this is the only way to reach whatever didn't
@@ -228,6 +229,7 @@ fun LibraryScreen(
                                 onItemLongPress = onShelfItemLongPress,
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                onImportM3uPlaylist = onImportM3uPlaylist,
                                 onShowAll = { onShowAll(pinnedFirst) },
                                 pinnedPlaylists = pinnedPlaylists,
                             )
@@ -447,6 +449,7 @@ private fun PlaylistShelf(
     onItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportM3uPlaylist: (() -> Unit)? = null,
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
 ) {
@@ -471,6 +474,15 @@ private fun PlaylistShelf(
                         subtitle = stringResource(Res.string.import_spotify_subtitle),
                         onClick = onImportSpotifyPlaylist,
                         logo = Res.drawable.spotify_logo,
+                    )
+                }
+                // An .m3u from another player, kept on this device.
+                if (onImportM3uPlaylist != null) {
+                    NewShelfCard(
+                        icon = BitChordIcons.ListView,
+                        label = stringResource(Res.string.import_m3u),
+                        subtitle = stringResource(Res.string.import_m3u_subtitle),
+                        onClick = onImportM3uPlaylist,
                     )
                 }
             }
