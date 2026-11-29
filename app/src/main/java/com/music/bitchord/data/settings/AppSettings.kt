@@ -445,6 +445,40 @@ object AppSettings {
      */
     val equalizerPreset = MutableStateFlow(EqualizerPreset.FLAT)
 
+    /**
+     * The AutoEQ headphone whose correction the bands hold, as
+     * [com.music.bitchord.data.autoeq.AutoEq.Model.label], or null. Cleared by
+     * anything else that sets the bands — a slider, a preset, an import — since
+     * the curve is then no longer that headphone's.
+     */
+    val equalizerHeadphone = MutableStateFlow<String?>(null)
+
+    /** 8D Audio Settings */
+    val eightDEnabled = MutableStateFlow(false)
+    val eightDRotationSpeed = MutableStateFlow(0.15f)
+    val eightDDepth = MutableStateFlow(0.85f)
+    val eightDReverbLevel = MutableStateFlow(0.40f)
+
+    /** Reverb Settings */
+    val reverbEnabled = MutableStateFlow(false)
+    val reverbMix = MutableStateFlow(0.5f)
+    val reverbRoomSize = MutableStateFlow(0.55f)
+    val reverbDamping = MutableStateFlow(0.45f)
+    val reverbWet = MutableStateFlow(0.6f)
+    val reverbDry = MutableStateFlow(1.0f)
+    val reverbWidth = MutableStateFlow(1.0f)
+    val reverbPreDelayMs = MutableStateFlow(12f)
+    val reverbLowCutHz = MutableStateFlow(180f)
+    val reverbPresetId = MutableStateFlow("room")
+
+    /** Playback Pitch and Speed Settings */
+    val playbackPreservePitch = MutableStateFlow(true)
+    val playbackPitchSemitones = MutableStateFlow(0f)
+
+    /** The volume limit (the Sound FX "Volume Limit" card): on or off, and how high. */
+    val volumeCurveEnabled = MutableStateFlow(false)
+    val volumeCurveLimit = MutableStateFlow(1.0f)
+
     val playbackSpeed = MutableStateFlow(1.0f)
     val themeMode = MutableStateFlow(ThemeMode.DARK)
 
@@ -465,6 +499,9 @@ object AppSettings {
 
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
+
+    /** Bedside mode's Night dim, kept from one night to the next. */
+    val bedsideDimmed = MutableStateFlow(false)
     val hapticFeedbackEnabled = MutableStateFlow(true)
 
     /**
@@ -1125,7 +1162,29 @@ object AppSettings {
         equalizerBalance.value = prefs.getFloat(KEY_EQ_BALANCE, 0f).coerceIn(-1f, 1f)
         equalizerBands.value = readEqualizerBands()
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
+        equalizerHeadphone.value = prefs.getString(KEY_EQ_HEADPHONE, null)
         playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
+        playbackPreservePitch.value = prefs.getBoolean(KEY_PRESERVE_PITCH, true)
+        playbackPitchSemitones.value = prefs.getFloat(KEY_PITCH_SEMITONES, 0f)
+
+        eightDEnabled.value = prefs.getBoolean(KEY_EIGHT_D_ENABLED, false)
+        eightDRotationSpeed.value = prefs.getFloat(KEY_EIGHT_D_SPEED, 0.15f)
+        eightDDepth.value = prefs.getFloat(KEY_EIGHT_D_DEPTH, 0.85f)
+        eightDReverbLevel.value = prefs.getFloat(KEY_EIGHT_D_REVERB, 0.40f)
+
+        reverbEnabled.value = prefs.getBoolean(KEY_REVERB_ENABLED, false)
+        reverbMix.value = prefs.getFloat(KEY_REVERB_MIX, 0.5f)
+        reverbRoomSize.value = prefs.getFloat(KEY_REVERB_ROOM_SIZE, 0.55f)
+        reverbDamping.value = prefs.getFloat(KEY_REVERB_DAMPING, 0.45f)
+        reverbWet.value = prefs.getFloat(KEY_REVERB_WET, 0.6f)
+        reverbDry.value = prefs.getFloat(KEY_REVERB_DRY, 1.0f)
+        reverbWidth.value = prefs.getFloat(KEY_REVERB_WIDTH, 1.0f)
+        reverbPreDelayMs.value = prefs.getFloat(KEY_REVERB_PRE_DELAY, 12f)
+        reverbLowCutHz.value = prefs.getFloat(KEY_REVERB_LOW_CUT, 180f)
+        reverbPresetId.value = prefs.getString(KEY_REVERB_PRESET_ID, "room") ?: "room"
+
+        volumeCurveEnabled.value = prefs.getBoolean(KEY_VOLUME_CURVE_ENABLED, false)
+        volumeCurveLimit.value = prefs.getFloat(KEY_VOLUME_CURVE_LIMIT, 1.0f)
         themeMode.value = runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
         }.getOrDefault(ThemeMode.DARK)
@@ -1135,6 +1194,7 @@ object AppSettings {
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
+        bedsideDimmed.value = prefs.getBoolean(KEY_BEDSIDE_DIMMED, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         com.music.bitchord.ui.haptics.HapticSettings.enabled = hapticFeedbackEnabled.value
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
@@ -1231,6 +1291,7 @@ object AppSettings {
         tidalUserId.value = prefs.getString(KEY_TIDAL_USER_ID, "").orEmpty()
         tidalCountryCode.value = prefs.getString(KEY_TIDAL_COUNTRY_CODE, "US").orEmpty()
         monochromeServers.value = prefs.getStringSet(KEY_MONOCHROME_SERVERS, emptySet())?.toList().orEmpty()
+            .filterNot { it.contains("monochrome.tf") || it.contains("lossless.wtf") }
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
@@ -1642,13 +1703,25 @@ object AppSettings {
      * carries them: [exportPrefs] copies the preference file as it stands, and
      * one string is one thing to keep in step rather than seven.
      */
-    fun setEqualizerBands(values: List<Float>) {
+    fun setEqualizerBands(values: List<Float>) = writeEqualizerBands(values, headphone = null)
+
+    /**
+     * The bands from a headphone's AutoEQ correction, remembered by [label]
+     * until anything moves them — see [equalizerHeadphone].
+     */
+    fun applyEqualizerHeadphone(label: String, values: List<Float>) = writeEqualizerBands(values, label)
+
+    private fun writeEqualizerBands(values: List<Float>, headphone: String?) {
         val clamped = List(EqLayout.MANUAL_COUNT) {
             values.getOrElse(it) { 0f }.coerceIn(-EqLayout.MANUAL_RANGE_DB, EqLayout.MANUAL_RANGE_DB)
         }
         equalizerBands.value = clamped
         equalizerPreset.value = EqualizerPreset.matching(clamped)
-        prefs.edit().putString(KEY_EQ_BANDS, clamped.joinToString(",")).apply()
+        equalizerHeadphone.value = headphone
+        prefs.edit()
+            .putString(KEY_EQ_BANDS, clamped.joinToString(","))
+            .putString(KEY_EQ_HEADPHONE, headphone)
+            .apply()
     }
 
     /** Applies a preset's curve. [EqualizerPreset.CUSTOM] carries none, so it does nothing. */
@@ -1674,6 +1747,164 @@ object AppSettings {
         prefs.edit().putFloat(KEY_SPEED, value).apply()
     }
 
+    fun setPlaybackPreservePitch(value: Boolean) {
+        playbackPreservePitch.value = value
+        prefs.edit().putBoolean(KEY_PRESERVE_PITCH, value).apply()
+    }
+
+    fun setPlaybackPitchSemitones(value: Float) {
+        val clamped = value.coerceIn(-12f, 12f)
+        playbackPitchSemitones.value = clamped
+        prefs.edit().putFloat(KEY_PITCH_SEMITONES, clamped).apply()
+    }
+
+    fun resetPlaybackSpeedAndPitch() {
+        setPlaybackSpeed(1.0f)
+        setPlaybackPreservePitch(true)
+        setPlaybackPitchSemitones(0f)
+    }
+
+    fun setEightDEnabled(value: Boolean) {
+        eightDEnabled.value = value
+        prefs.edit().putBoolean(KEY_EIGHT_D_ENABLED, value).apply()
+    }
+
+    fun setEightDRotationSpeed(value: Float) {
+        val clamped = value.coerceIn(0.05f, 0.50f)
+        eightDRotationSpeed.value = clamped
+        prefs.edit().putFloat(KEY_EIGHT_D_SPEED, clamped).apply()
+    }
+
+    fun setEightDDepth(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        eightDDepth.value = clamped
+        prefs.edit().putFloat(KEY_EIGHT_D_DEPTH, clamped).apply()
+    }
+
+    fun setEightDReverbLevel(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        eightDReverbLevel.value = clamped
+        prefs.edit().putFloat(KEY_EIGHT_D_REVERB, clamped).apply()
+    }
+
+    fun resetEightD() {
+        setEightDRotationSpeed(0.15f)
+        setEightDDepth(0.85f)
+        setEightDReverbLevel(0.40f)
+    }
+
+    fun setReverbEnabled(value: Boolean) {
+        reverbEnabled.value = value
+        prefs.edit().putBoolean(KEY_REVERB_ENABLED, value).apply()
+    }
+
+    fun setReverbMix(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        reverbMix.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_MIX, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbRoomSize(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        reverbRoomSize.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_ROOM_SIZE, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbDamping(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        reverbDamping.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_DAMPING, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbWet(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        reverbWet.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_WET, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbDry(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        reverbDry.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_DRY, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbWidth(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        reverbWidth.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_WIDTH, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbPreDelayMs(value: Float) {
+        val clamped = value.coerceIn(0f, 120f)
+        reverbPreDelayMs.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_PRE_DELAY, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun setReverbLowCutHz(value: Float) {
+        val clamped = value.coerceIn(20f, 1000f)
+        reverbLowCutHz.value = clamped
+        reverbPresetId.value = "custom"
+        prefs.edit().putFloat(KEY_REVERB_LOW_CUT, clamped).putString(KEY_REVERB_PRESET_ID, "custom").apply()
+    }
+
+    fun applyReverbPreset(
+        presetId: String,
+        mix: Float,
+        roomSize: Float,
+        damping: Float,
+        wet: Float,
+        width: Float,
+        preDelayMs: Float,
+        lowCutHz: Float,
+    ) {
+        reverbPresetId.value = presetId
+        reverbMix.value = mix
+        reverbRoomSize.value = roomSize
+        reverbDamping.value = damping
+        reverbWet.value = wet
+        reverbDry.value = 1.0f
+        reverbWidth.value = width
+        reverbPreDelayMs.value = preDelayMs
+        reverbLowCutHz.value = lowCutHz
+        prefs.edit()
+            .putString(KEY_REVERB_PRESET_ID, presetId)
+            .putFloat(KEY_REVERB_MIX, mix)
+            .putFloat(KEY_REVERB_ROOM_SIZE, roomSize)
+            .putFloat(KEY_REVERB_DAMPING, damping)
+            .putFloat(KEY_REVERB_WET, wet)
+            .putFloat(KEY_REVERB_DRY, 1.0f)
+            .putFloat(KEY_REVERB_WIDTH, width)
+            .putFloat(KEY_REVERB_PRE_DELAY, preDelayMs)
+            .putFloat(KEY_REVERB_LOW_CUT, lowCutHz)
+            .apply()
+    }
+
+    fun setVolumeCurveEnabled(value: Boolean) {
+        volumeCurveEnabled.value = value
+        prefs.edit().putBoolean(KEY_VOLUME_CURVE_ENABLED, value).apply()
+    }
+
+    fun setVolumeCurveLimit(value: Float) {
+        val clamped = value.coerceIn(0.20f, 1.0f)
+        volumeCurveLimit.value = clamped
+        prefs.edit().putFloat(KEY_VOLUME_CURVE_LIMIT, clamped).apply()
+    }
+
+    /**
+     * The most the app's output may reach: 1 for no limit. The sink multiplies
+     * the player's own volume by it, so fades and crossfades keep their shape
+     * and only end lower.
+     */
+    fun volumeCeiling(): Float =
+        if (volumeCurveEnabled.value) volumeCurveLimit.value.coerceIn(0.05f, 1f) else 1f
+
     fun setShowNerdStats(value: Boolean) {
         showNerdStats.value = value
         prefs.edit().putBoolean(KEY_NERD_STATS, value).apply()
@@ -1694,6 +1925,11 @@ object AppSettings {
         hapticFeedbackEnabled.value = value
         com.music.bitchord.ui.haptics.HapticSettings.enabled = value
         prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
+    }
+
+    fun setBedsideDimmed(value: Boolean) {
+        bedsideDimmed.value = value
+        prefs.edit().putBoolean(KEY_BEDSIDE_DIMMED, value).apply()
     }
 
     fun setReduceAnimation(value: Boolean) {
@@ -2618,7 +2854,29 @@ object AppSettings {
     private const val KEY_EQ_FOCUSED = "equalizer_focused"
     private const val KEY_EQ_BALANCE = "equalizer_balance"
     private const val KEY_EQ_BANDS = "equalizer_bands"
+    private const val KEY_EQ_HEADPHONE = "equalizer_headphone"
     private const val KEY_SPEED = "playback_speed"
+    private const val KEY_PRESERVE_PITCH = "playback_preserve_pitch"
+    private const val KEY_PITCH_SEMITONES = "playback_pitch_semitones"
+
+    private const val KEY_EIGHT_D_ENABLED = "eight_d_enabled"
+    private const val KEY_EIGHT_D_SPEED = "eight_d_speed"
+    private const val KEY_EIGHT_D_DEPTH = "eight_d_depth"
+    private const val KEY_EIGHT_D_REVERB = "eight_d_reverb"
+
+    private const val KEY_REVERB_ENABLED = "reverb_enabled"
+    private const val KEY_REVERB_MIX = "reverb_mix"
+    private const val KEY_REVERB_ROOM_SIZE = "reverb_room_size"
+    private const val KEY_REVERB_DAMPING = "reverb_damping"
+    private const val KEY_REVERB_WET = "reverb_wet"
+    private const val KEY_REVERB_DRY = "reverb_dry"
+    private const val KEY_REVERB_WIDTH = "reverb_width"
+    private const val KEY_REVERB_PRE_DELAY = "reverb_pre_delay"
+    private const val KEY_REVERB_LOW_CUT = "reverb_low_cut"
+    private const val KEY_REVERB_PRESET_ID = "reverb_preset_id"
+
+    private const val KEY_VOLUME_CURVE_ENABLED = "volume_curve_enabled"
+    private const val KEY_VOLUME_CURVE_LIMIT = "volume_curve_limit"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
@@ -2627,6 +2885,7 @@ object AppSettings {
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
+    private const val KEY_BEDSIDE_DIMMED = "bedside_dimmed"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
     private const val KEY_HIGH_PERFORMANCE_MODE = "high_performance_mode"

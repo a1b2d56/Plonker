@@ -373,7 +373,7 @@
     <string name="font_legacy_subtitle">SF Pro Display · Original heavy weights</string>
     <string name="font_footer">Legacy brings back the heavier, tighter type the app used before it was matched to Apple Music.</string>
     <string name="reduce_animation">Reduce animation</string>
-    <string name="reduce_animation_subtitle">Freezes the main player\'s gradient instead of drifting</string>
+    <string name="reduce_animation_subtitle">Stops the player\'s drifting gradient, the shimmer, glows and moving covers</string>
     <string name="reduce_dynamic_blur">Reduce dynamic blur</string>
     <string name="reduce_dynamic_blur_subtitle">Swaps frosted glass for solid fills across the app</string>
     <string name="reduce_dynamic_blur_battery_saver">On while Battery Saver is on</string>
@@ -1425,4 +1425,19 @@
     <string name="equalizer_import_error">Could not parse equaliser filters from text</string>
     <string name="equalizer_direct_input_title">Set %s Gain</string>
     <string name="equalizer_direct_input_hint">Enter gain (-12.0 to +12.0 dB)</string>
+    <string name="equalizer_headphones">Headphones</string>
+    <string name="equalizer_headphones_subtitle">Correct for your model with AutoEQ</string>
+    <string name="autoeq_search_hint">Search headphone models</string>
+    <string name="autoeq_footer">Curves measured by AutoEQ for about 8,800 headphones, fitted to the seven bands. The list downloads the first time you open this page.</string>
+    <string name="autoeq_loading">Loading the headphone list…</string>
+    <string name="autoeq_load_failed">Couldn\'t load the headphone list</string>
+    <string name="autoeq_no_results">No headphones match</string>
+    <string name="autoeq_applied">%1$s applied</string>
+    <string name="autoeq_apply_failed">Couldn\'t load that headphone\'s curve</string>
+    <string name="webdav_cleartext_warning">This is plain http:// to a server outside your network, so your password and music travel unencrypted. Use https:// if the server has it.</string>
+    <string name="export_m3u">Export as M3U</string>
+    <string name="m3u_export_failed">Couldn\'t write the playlist file</string>
+    <string name="m3u_import_done">Imported %1$s · %2$d songs</string>
+    <string name="m3u_import_failed">Couldn\'t find any songs in that file</string>
+    <string name="m3u_import_default_title">Imported playlist</string>
 </resources>

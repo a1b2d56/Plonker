@@ -209,7 +209,7 @@
     <string name="show_nerd_stats_subtitle">Codec, Bitrate und Abtastrate im Player</string>
     <string name="theme">Design</string>
     <string name="reduce_animation">Animationen reduzieren</string>
-    <string name="reduce_animation_subtitle">Friert den Farbverlauf des Hauptplayers ein, statt ihn treiben zu lassen</string>
+    <string name="reduce_animation_subtitle">Stoppt den treibenden Farbverlauf des Players, Schimmer, Leuchten und bewegte Cover</string>
     <string name="reduce_dynamic_blur">Dynamische Unschärfe reduzieren</string>
     <string name="reduce_dynamic_blur_subtitle">Ersetzt Milchglas-Effekte durch einfarbige Flächen in der ganzen App</string>
     <string name="reduce_dynamic_blur_battery_saver">Aktiv, solange der Energiesparmodus an ist</string>
@@ -1491,4 +1491,19 @@
     <string name="equalizer_import_error">Equalizer-Filter konnten nicht geparst werden</string>
     <string name="equalizer_direct_input_title">%s-Verstärkung festlegen</string>
     <string name="equalizer_direct_input_hint">Verstärkung eingeben (-12.0 bis +12.0 dB)</string>
+    <string name="equalizer_headphones">Kopfhörer</string>
+    <string name="equalizer_headphones_subtitle">Mit AutoEQ auf dein Modell abstimmen</string>
+    <string name="autoeq_search_hint">Kopfhörermodelle suchen</string>
+    <string name="autoeq_footer">Von AutoEQ gemessene Kurven für rund 8.800 Kopfhörer, angepasst an die sieben Bänder. Die Liste wird beim ersten Öffnen dieser Seite geladen.</string>
+    <string name="autoeq_loading">Kopfhörerliste wird geladen…</string>
+    <string name="autoeq_load_failed">Kopfhörerliste konnte nicht geladen werden</string>
+    <string name="autoeq_no_results">Keine passenden Kopfhörer</string>
+    <string name="autoeq_applied">%1$s angewendet</string>
+    <string name="autoeq_apply_failed">Die Kurve dieses Kopfhörers konnte nicht geladen werden</string>
+    <string name="webdav_cleartext_warning">Das ist unverschlüsseltes http:// zu einem Server außerhalb deines Netzwerks, dein Passwort und deine Musik gehen also im Klartext durchs Netz. Nutze https://, wenn der Server es unterstützt.</string>
+    <string name="export_m3u">Als M3U exportieren</string>
+    <string name="m3u_export_failed">Die Playlist-Datei konnte nicht geschrieben werden</string>
+    <string name="m3u_import_done">%1$s importiert · %2$d Songs</string>
+    <string name="m3u_import_failed">In dieser Datei wurden keine Songs gefunden</string>
+    <string name="m3u_import_default_title">Importierte Playlist</string>
 </resources>

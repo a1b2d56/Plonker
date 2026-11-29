@@ -199,4 +199,15 @@
     <string name="search_library_empty">Durchsuche die Songs in deinem Ordner für lokale Musik.</string>
     <string name="search_library_hint">Songs, Künstler und Alben</string>
     <string name="search_library_no_results">Nichts in der lokalen Musik passt zu „%1$s“.</string>
+    <string name="sleep_timer">Sleep-Timer</string>
+    <string name="turn_off_timer">Timer ausschalten</string>
+    <string name="bedside_night_dim">Nachtdimmung</string>
+    <string name="bedside_dim_low">Niedrig</string>
+    <string name="bedside_dim_normal">Normal</string>
+    <string name="search_top_result">Top-Ergebnis</string>
+    <string name="recognition_identify_title">Musik mit Shazam erkennen</string>
+    <string name="recognition_identify_subtitle">Tippen, um Songs in deiner Umgebung zu erkennen</string>
+    <string name="recognition_history">Erkennungsverlauf</string>
+    <string name="import_m3u">M3U importieren</string>
+    <string name="import_m3u_subtitle">Aus einer Playlist-Datei</string>
 </resources>

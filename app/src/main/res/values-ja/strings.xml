@@ -204,7 +204,7 @@
     <string name="show_nerd_stats_subtitle">プレイヤーにコーデック、ビットレート、サンプルレートを表示</string>
     <string name="theme">テーマ</string>
     <string name="reduce_animation">アニメーションを減らす</string>
-    <string name="reduce_animation_subtitle">メインプレイヤーのグラデーションを動かさず固定します</string>
+    <string name="reduce_animation_subtitle">プレイヤーのグラデーション、きらめき、光彩、動くカバーを止めます</string>
     <string name="reduce_dynamic_blur">動的なぼかしを減らす</string>
     <string name="reduce_dynamic_blur_subtitle">アプリ全体ですりガラス効果を単色の塗りつぶしに置き換えます</string>
     <string name="reduce_dynamic_blur_battery_saver">バッテリー セーバーがオンの間は有効</string>
@@ -1469,4 +1469,19 @@
     <string name="equalizer_import_error">イコライザーフィルターを解析できませんでした</string>
     <string name="equalizer_direct_input_title">%sのゲインを設定</string>
     <string name="equalizer_direct_input_hint">ゲインを入力 (-12.0 〜 +12.0 dB)</string>
+    <string name="equalizer_headphones">ヘッドホン</string>
+    <string name="equalizer_headphones_subtitle">AutoEQ でお使いのモデルに合わせて補正</string>
+    <string name="autoeq_search_hint">ヘッドホンのモデルを検索</string>
+    <string name="autoeq_footer">AutoEQ が約 8,800 機種のヘッドホンで測定したカーブを、7 つのバンドに合わせて適用します。リストはこのページを初めて開いたときにダウンロードされます。</string>
+    <string name="autoeq_loading">ヘッドホンのリストを読み込み中…</string>
+    <string name="autoeq_load_failed">ヘッドホンのリストを読み込めませんでした</string>
+    <string name="autoeq_no_results">一致するヘッドホンはありません</string>
+    <string name="autoeq_applied">%1$s を適用しました</string>
+    <string name="autoeq_apply_failed">このヘッドホンのカーブを読み込めませんでした</string>
+    <string name="webdav_cleartext_warning">ネットワーク外のサーバーへの暗号化されない http:// 接続です。パスワードと音楽が暗号化されずに送られます。サーバーが対応していれば https:// を使用してください。</string>
+    <string name="export_m3u">M3U として書き出す</string>
+    <string name="m3u_export_failed">プレイリストファイルを保存できませんでした</string>
+    <string name="m3u_import_done">%1$s を読み込みました · %2$d 曲</string>
+    <string name="m3u_import_failed">そのファイルに曲が見つかりませんでした</string>
+    <string name="m3u_import_default_title">読み込んだプレイリスト</string>
 </resources>

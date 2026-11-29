@@ -199,4 +199,15 @@
     <string name="search_library_empty">Szukaj utworów w folderze muzyki lokalnej.</string>
     <string name="search_library_hint">Utwory, wykonawcy i albumy</string>
     <string name="search_library_no_results">NIC w muzyce lokalnej nie pasuje do „%1$s”.</string>
+    <string name="sleep_timer">Wyłącznik czasowy</string>
+    <string name="turn_off_timer">Wyłącz minutnik</string>
+    <string name="bedside_night_dim">Przyciemnienie nocne</string>
+    <string name="bedside_dim_low">Niskie</string>
+    <string name="bedside_dim_normal">Normalne</string>
+    <string name="search_top_result">Najlepszy wynik</string>
+    <string name="recognition_identify_title">Rozpoznaj muzykę z Shazam</string>
+    <string name="recognition_identify_subtitle">Dotknij, aby rozpoznać utwory grające wokół ciebie</string>
+    <string name="recognition_history">Historia rozpoznawania</string>
+    <string name="import_m3u">Importuj M3U</string>
+    <string name="import_m3u_subtitle">Z pliku playlisty</string>
 </resources>

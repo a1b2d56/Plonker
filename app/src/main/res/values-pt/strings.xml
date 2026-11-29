@@ -211,7 +211,7 @@
     <string name="show_nerd_stats_subtitle">Codec, taxa de bits e taxa de amostragem no player</string>
     <string name="theme">Tema</string>
     <string name="reduce_animation">Reduzir animação</string>
-    <string name="reduce_animation_subtitle">Congela o gradiente do player principal em vez de mover</string>
+    <string name="reduce_animation_subtitle">Para o gradiente do player, os brilhos, as luzes e as capas animadas</string>
     <string name="reduce_dynamic_blur">Reduzir desfoque dinâmico</string>
     <string name="reduce_dynamic_blur_subtitle">Troca o vidro fosco por preenchimentos sólidos em todo o app</string>
     <string name="reduce_dynamic_blur_battery_saver">Ativado enquanto a Economia de bateria estiver ativa</string>
@@ -1496,4 +1496,19 @@
     <string name="equalizer_import_error">Não foi possível analisar os filtros do equalizador</string>
     <string name="equalizer_direct_input_title">Definir ganho de %s</string>
     <string name="equalizer_direct_input_hint">Digite o ganho (-12.0 a +12.0 dB)</string>
+    <string name="equalizer_headphones">Fones de ouvido</string>
+    <string name="equalizer_headphones_subtitle">Corrija para o seu modelo com o AutoEQ</string>
+    <string name="autoeq_search_hint">Buscar modelos de fone</string>
+    <string name="autoeq_footer">Curvas medidas pelo AutoEQ para cerca de 8.800 fones, ajustadas às sete bandas. A lista é baixada na primeira vez que você abre esta página.</string>
+    <string name="autoeq_loading">Carregando a lista de fones…</string>
+    <string name="autoeq_load_failed">Não foi possível carregar a lista de fones</string>
+    <string name="autoeq_no_results">Nenhum fone corresponde</string>
+    <string name="autoeq_applied">%1$s aplicado</string>
+    <string name="autoeq_apply_failed">Não foi possível carregar a curva desse fone</string>
+    <string name="webdav_cleartext_warning">Isto é http:// sem criptografia para um servidor fora da sua rede, então sua senha e suas músicas trafegam sem proteção. Use https:// se o servidor tiver.</string>
+    <string name="export_m3u">Exportar como M3U</string>
+    <string name="m3u_export_failed">Não foi possível salvar o arquivo da playlist</string>
+    <string name="m3u_import_done">%1$s importada · %2$d músicas</string>
+    <string name="m3u_import_failed">Nenhuma música encontrada nesse arquivo</string>
+    <string name="m3u_import_default_title">Playlist importada</string>
 </resources>

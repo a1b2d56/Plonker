@@ -219,7 +219,7 @@
     <string name="show_nerd_stats_subtitle">Códec, tasa de bits y frecuencia de muestreo en el reproductor</string>
     <string name="theme">Tema</string>
     <string name="reduce_animation">Reducir animaciones</string>
-    <string name="reduce_animation_subtitle">Detiene el degradado del reproductor principal</string>
+    <string name="reduce_animation_subtitle">Detiene el degradado del reproductor, los brillos, los destellos y las portadas animadas</string>
     <string name="reduce_dynamic_blur">Reducir desenfoque dinámico</string>
     <string name="reduce_dynamic_blur_subtitle">Cambia el cristal esmerilado por fondos sólidos</string>
     <string name="reduce_dynamic_blur_battery_saver">Activado mientras el Ahorro de batería esté activo</string>
@@ -1463,4 +1463,19 @@
     <string name="equalizer_import_error">No se pudieron analizar los filtros del ecualizador</string>
     <string name="equalizer_direct_input_title">Establecer ganancia de %s</string>
     <string name="equalizer_direct_input_hint">Introduce ganancia (-12.0 a +12.0 dB)</string>
+    <string name="equalizer_headphones">Auriculares</string>
+    <string name="equalizer_headphones_subtitle">Corrige tu modelo con AutoEQ</string>
+    <string name="autoeq_search_hint">Buscar modelos de auriculares</string>
+    <string name="autoeq_footer">Curvas medidas por AutoEQ para unos 8.800 auriculares, ajustadas a las siete bandas. La lista se descarga la primera vez que abres esta página.</string>
+    <string name="autoeq_loading">Cargando la lista de auriculares…</string>
+    <string name="autoeq_load_failed">No se pudo cargar la lista de auriculares</string>
+    <string name="autoeq_no_results">Ningún auricular coincide</string>
+    <string name="autoeq_applied">%1$s aplicado</string>
+    <string name="autoeq_apply_failed">No se pudo cargar la curva de esos auriculares</string>
+    <string name="webdav_cleartext_warning">Esto es http:// sin cifrar hacia un servidor fuera de tu red, así que tu contraseña y tu música viajan sin protección. Usa https:// si el servidor lo admite.</string>
+    <string name="export_m3u">Exportar como M3U</string>
+    <string name="m3u_export_failed">No se pudo guardar el archivo de la playlist</string>
+    <string name="m3u_import_done">Importada %1$s · %2$d canciones</string>
+    <string name="m3u_import_failed">No se encontraron canciones en ese archivo</string>
+    <string name="m3u_import_default_title">Playlist importada</string>
 </resources>

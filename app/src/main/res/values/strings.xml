@@ -358,6 +358,68 @@
     <string name="eq_preset_small_speakers">Small speakers</string>
     <string name="eq_preset_late_night">Late night</string>
     <string name="eq_preset_custom">Custom</string>
+
+    <!-- Sound Center & Sound FX -->
+    <string translatable="false" name="sound_center">Sound Center</string>
+    <string translatable="false" name="sound_effects">Sound FX</string>
+    <string translatable="false" name="sound_effects_title">Sound Effects</string>
+    <string translatable="false" name="sound_effects_subtitle">Equaliser, 8D audio, reverb, speed &amp; pitch</string>
+    <string translatable="false" name="eight_d_title">8D Audio</string>
+    <string translatable="false" name="eight_d_description">Circular stereo rotation around your head</string>
+    <string translatable="false" name="eight_d_rotation_speed">Rotation Speed</string>
+    <string translatable="false" name="eight_d_depth">Spatial Depth</string>
+    <string translatable="false" name="eight_d_room_reverb">Room Reverb</string>
+    <string translatable="false" name="eight_d_reset">Reset 8D</string>
+    <string translatable="false" name="eight_d_preset_chill">Chill</string>
+    <string translatable="false" name="eight_d_preset_balanced">Balanced</string>
+    <string translatable="false" name="eight_d_preset_extreme">Extreme</string>
+    <string translatable="false" name="eight_d_room_small">Small Room</string>
+    <string translatable="false" name="eight_d_room_medium">Medium Room</string>
+    <string translatable="false" name="eight_d_room_large">Large Hall</string>
+    <string translatable="false" name="fx_reverb_title">Reverb</string>
+    <string translatable="false" name="fx_reverb_sub">Acoustic room simulation</string>
+    <string translatable="false" name="fx_mix">Mix</string>
+    <string translatable="false" name="fx_room_size">Room Size</string>
+    <string translatable="false" name="fx_damping">Damping</string>
+    <string translatable="false" name="fx_fine_tune">Fine Tuning</string>
+    <string translatable="false" name="fx_wet">Wet</string>
+    <string translatable="false" name="fx_dry">Dry</string>
+    <string translatable="false" name="fx_width">Stereo Width</string>
+    <string translatable="false" name="fx_pre_delay">Pre-delay</string>
+    <string translatable="false" name="fx_low_cut">Low Cut</string>
+    <string translatable="false" name="fx_reverb_room">Room</string>
+    <string translatable="false" name="fx_reverb_studio">Studio</string>
+    <string translatable="false" name="fx_reverb_bathroom">Bathroom</string>
+    <string translatable="false" name="fx_reverb_plate">Plate</string>
+    <string translatable="false" name="fx_reverb_hall">Concert Hall</string>
+    <string translatable="false" name="fx_reverb_cathedral">Cathedral</string>
+    <string translatable="false" name="fx_reverb_stadium">Stadium</string>
+    <string translatable="false" name="fx_reverb_dream">Dreamy</string>
+    <string translatable="false" name="fx_reverb_custom">Custom</string>
+    <string translatable="false" name="speed">Speed</string>
+    <string translatable="false" name="preserve_pitch">Preserve Pitch</string>
+    <string translatable="false" name="fx_speed_title">Speed &amp; Pitch</string>
+    <string translatable="false" name="fx_speed_sub">Independent tempo and pitch control</string>
+    <string translatable="false" name="fx_pitch_stays">Pitch locked</string>
+    <string translatable="false" name="fx_pitch_follows">Pitch follows tempo</string>
+    <string translatable="false" name="fx_pitch">Pitch</string>
+    <plurals translatable="false" name="fx_semitones">
+        <item quantity="one">%s semitone</item>
+        <item quantity="other">%s semitones</item>
+    </plurals>
+    <string translatable="false" name="fx_speed_normal">Normal</string>
+    <string translatable="false" name="fx_speed_slowed">Slowed</string>
+    <string translatable="false" name="fx_speed_slowed_reverb">Slowed + Reverb</string>
+    <string translatable="false" name="fx_speed_nightcore">Nightcore</string>
+    <string translatable="false" name="fx_volume_title">Volume Limit</string>
+    <string translatable="false" name="fx_volume_sub">A ceiling on how loud the app plays</string>
+    <string translatable="false" name="fx_volume_limit">Max Volume</string>
+    <string translatable="false" name="fx_speed_reset">Reset speed and pitch</string>
+    <string translatable="false" name="fx_speed_down">Slower</string>
+    <string translatable="false" name="fx_speed_up">Faster</string>
+    <string translatable="false" name="fx_reverb_reset">Reset reverb</string>
+    <string translatable="false" name="fx_fine_tune_hide">Hide Details</string>
+    <string translatable="false" name="fx_volume_reset">Reset volume limit</string>
     <string name="show_nerd_stats">Show stats for nerds</string>
     <string name="show_nerd_stats_subtitle">Codec, bitrate and sample rate on the player</string>
     <string name="show_listen_together_button">Show Listen Together button</string>
@@ -394,7 +456,7 @@
     <string name="font_legacy_subtitle">SF Pro Display · Original heavy weights</string>
     <string name="font_footer">Legacy brings back the heavier, tighter type the app used before it was matched to Apple Music.</string>
     <string name="reduce_animation">Reduce animation</string>
-    <string name="reduce_animation_subtitle">Freezes the main player\'s gradient instead of drifting</string>
+    <string name="reduce_animation_subtitle">Stops the player\'s drifting gradient, the shimmer, glows and moving covers</string>
     <string name="reduce_dynamic_blur">Reduce dynamic blur</string>
     <string name="reduce_dynamic_blur_subtitle">Swaps frosted glass for solid fills across the app</string>
     <string name="reduce_dynamic_blur_battery_saver">On while Battery Saver is on</string>
@@ -1447,7 +1509,23 @@
     <string name="romanized_lyrics_subtitle">Shows the pronunciation in Latin letters under lyrics written in another script</string>
     <string name="lyrics">Lyrics</string>
     <string translatable="false" name="monochrome_mirrors">Monochrome Mirrors</string>
-    <string translatable="false" name="monochrome_mirrors_description">Custom Monochrome backend instances for Hi-Res FLAC downloads and stream failover. Enter domain names or URLs, one per line.</string>
-    <string translatable="false" name="monochrome_mirrors_hint">tracks.monochrome.st\nmonochrome.tf\nlossless.wtf</string>
+    <string translatable="false" name="monochrome_mirrors_description">Custom Monochrome backend instances for Hi-Res FLAC downloads and stream failover. Enter domain names or URLs, one per line. A Monochrome site address works too: the server it plays from is found and saved.</string>
+    <string translatable="false" name="monochrome_mirrors_hint">tracks.monochrome.st\nmonochrome.st</string>
     <string translatable="false" name="monochrome_mirrors_test_failed">Could not reach any of the specified instances</string>
+    <string translatable="false" name="monochrome_mirrors_dropped">Left out, as they can\'t be used: %1$s</string>
+    <string name="equalizer_headphones">Headphones</string>
+    <string name="equalizer_headphones_subtitle">Correct for your model with AutoEQ</string>
+    <string name="autoeq_search_hint">Search headphone models</string>
+    <string name="autoeq_footer">Curves measured by AutoEQ for about 8,800 headphones, fitted to the seven bands. The list downloads the first time you open this page.</string>
+    <string name="autoeq_loading">Loading the headphone list…</string>
+    <string name="autoeq_load_failed">Couldn\'t load the headphone list</string>
+    <string name="autoeq_no_results">No headphones match</string>
+    <string name="autoeq_applied">%1$s applied</string>
+    <string name="autoeq_apply_failed">Couldn\'t load that headphone\'s curve</string>
+    <string name="webdav_cleartext_warning">This is plain http:// to a server outside your network, so your password and music travel unencrypted. Use https:// if the server has it.</string>
+    <string name="export_m3u">Export as M3U</string>
+    <string name="m3u_export_failed">Couldn\'t write the playlist file</string>
+    <string name="m3u_import_done">Imported %1$s · %2$d songs</string>
+    <string name="m3u_import_failed">Couldn\'t find any songs in that file</string>
+    <string name="m3u_import_default_title">Imported playlist</string>
 </resources>

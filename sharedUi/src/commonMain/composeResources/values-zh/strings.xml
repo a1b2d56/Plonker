@@ -199,4 +199,15 @@
     <string name="search_library_empty">搜索本地音乐文件夹中的歌曲。</string>
     <string name="search_library_hint">歌曲、艺人和专辑</string>
     <string name="search_library_no_results">本地音乐中没有与「%1$s」匹配的内容。</string>
+    <string name="sleep_timer">睡眠定时器</string>
+    <string name="turn_off_timer">关闭定时器</string>
+    <string name="bedside_night_dim">夜间调暗</string>
+    <string name="bedside_dim_low">低</string>
+    <string name="bedside_dim_normal">正常</string>
+    <string name="search_top_result">最佳结果</string>
+    <string name="recognition_identify_title">使用 Shazam 识别音乐</string>
+    <string name="recognition_identify_subtitle">点按即可聆听并识别周围正在播放的歌曲</string>
+    <string name="recognition_history">识别记录</string>
+    <string name="import_m3u">导入 M3U</string>
+    <string name="import_m3u_subtitle">从播放列表文件</string>
 </resources>

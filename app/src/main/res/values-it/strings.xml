@@ -249,7 +249,7 @@
     <string name="show_nerd_stats_subtitle">Codec, bitrate e frequenza di campionamento sul player</string>
     <string name="theme">Tema</string>
     <string name="reduce_animation">Riduci animazioni</string>
-    <string name="reduce_animation_subtitle">Blocca la sfumatura del player principale invece di farla muovere</string>
+    <string name="reduce_animation_subtitle">Ferma la sfumatura del player, i riflessi, i bagliori e le copertine animate</string>
     <string name="reduce_dynamic_blur">Riduci sfocatura dinamica</string>
     <string name="reduce_dynamic_blur_subtitle">Sostituisce il vetro smerigliato con riempimenti pieni in tutta l\'app</string>
     <string name="reduce_dynamic_blur_battery_saver">Attivo finché il Risparmio energetico è attivo</string>
@@ -1430,4 +1430,19 @@
     <string name="equalizer_import_error">Impossibile analizzare i filtri dell\'equalizzatore</string>
     <string name="equalizer_direct_input_title">Imposta guadagno %s</string>
     <string name="equalizer_direct_input_hint">Inserisci guadagno (da -12.0 a +12.0 dB)</string>
+    <string name="equalizer_headphones">Cuffie</string>
+    <string name="equalizer_headphones_subtitle">Correggi il tuo modello con AutoEQ</string>
+    <string name="autoeq_search_hint">Cerca modelli di cuffie</string>
+    <string name="autoeq_footer">Curve misurate da AutoEQ per circa 8.800 cuffie, adattate alle sette bande. L\'elenco viene scaricato la prima volta che apri questa pagina.</string>
+    <string name="autoeq_loading">Caricamento dell\'elenco delle cuffie…</string>
+    <string name="autoeq_load_failed">Impossibile caricare l\'elenco delle cuffie</string>
+    <string name="autoeq_no_results">Nessuna cuffia corrisponde</string>
+    <string name="autoeq_applied">%1$s applicato</string>
+    <string name="autoeq_apply_failed">Impossibile caricare la curva di queste cuffie</string>
+    <string name="webdav_cleartext_warning">Questo è http:// non cifrato verso un server fuori dalla tua rete, quindi password e musica viaggiano in chiaro. Usa https:// se il server lo supporta.</string>
+    <string name="export_m3u">Esporta come M3U</string>
+    <string name="m3u_export_failed">Impossibile salvare il file della playlist</string>
+    <string name="m3u_import_done">Importata %1$s · %2$d brani</string>
+    <string name="m3u_import_failed">Nessun brano trovato in quel file</string>
+    <string name="m3u_import_default_title">Playlist importata</string>
 </resources>

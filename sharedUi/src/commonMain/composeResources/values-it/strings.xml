@@ -199,4 +199,15 @@
     <string name="search_library_empty">Cerca i brani nella cartella Musica locale.</string>
     <string name="search_library_hint">Brani, artisti e album</string>
     <string name="search_library_no_results">Nulla in Musica locale corrisponde a «%1$s».</string>
+    <string name="sleep_timer">Timer di spegnimento</string>
+    <string name="turn_off_timer">Disattiva timer</string>
+    <string name="bedside_night_dim">Attenuazione notturna</string>
+    <string name="bedside_dim_low">Bassa</string>
+    <string name="bedside_dim_normal">Normale</string>
+    <string name="search_top_result">Risultato principale</string>
+    <string name="recognition_identify_title">Identifica musica con Shazam</string>
+    <string name="recognition_identify_subtitle">Tocca per ascoltare e identificare i brani intorno a te</string>
+    <string name="recognition_history">Cronologia riconoscimenti</string>
+    <string name="import_m3u">Importa M3U</string>
+    <string name="import_m3u_subtitle">Da un file playlist</string>
 </resources>

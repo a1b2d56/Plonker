@@ -207,7 +207,7 @@
     <string name="show_nerd_stats_subtitle">Kodek, bitrate i sample rate na odtwarzaczu</string>
     <string name="theme">Motyw</string>
     <string name="reduce_animation">Zmniejsz animację</string>
-    <string name="reduce_animation_subtitle">Zatrzymuje gradient głównego odtwarzacza zamiast dryfowania</string>
+    <string name="reduce_animation_subtitle">Zatrzymuje ruchomy gradient odtwarzacza, połyski, poświaty i ruchome okładki</string>
     <string name="reduce_dynamic_blur">Zmniejsz rozmycie dynamiczne</string>
     <string name="reduce_dynamic_blur_subtitle">Zastępuje matowe szkło jednolitymi wypełnieniami w całej aplikacji</string>
     <string name="reduce_dynamic_blur_battery_saver">Włączone, gdy działa Oszczędzanie baterii</string>
@@ -1531,4 +1531,19 @@
     <string name="equalizer_import_error">Nie udało się przetworzyć filtrów korektora</string>
     <string name="equalizer_direct_input_title">Ustaw wzmocnienie %s</string>
     <string name="equalizer_direct_input_hint">Wprowadź wzmocnienie (-12.0 do +12.0 dB)</string>
+    <string name="equalizer_headphones">Słuchawki</string>
+    <string name="equalizer_headphones_subtitle">Dopasuj korekcję do swojego modelu z AutoEQ</string>
+    <string name="autoeq_search_hint">Szukaj modeli słuchawek</string>
+    <string name="autoeq_footer">Krzywe zmierzone przez AutoEQ dla około 8800 słuchawek, dopasowane do siedmiu pasm. Lista pobiera się przy pierwszym otwarciu tej strony.</string>
+    <string name="autoeq_loading">Wczytywanie listy słuchawek…</string>
+    <string name="autoeq_load_failed">Nie udało się wczytać listy słuchawek</string>
+    <string name="autoeq_no_results">Brak pasujących słuchawek</string>
+    <string name="autoeq_applied">Zastosowano: %1$s</string>
+    <string name="autoeq_apply_failed">Nie udało się wczytać krzywej tych słuchawek</string>
+    <string name="webdav_cleartext_warning">To nieszyfrowane http:// do serwera poza Twoją siecią, więc hasło i muzyka są przesyłane jawnym tekstem. Użyj https://, jeśli serwer je obsługuje.</string>
+    <string name="export_m3u">Eksportuj jako M3U</string>
+    <string name="m3u_export_failed">Nie udało się zapisać pliku playlisty</string>
+    <string name="m3u_import_done">Zaimportowano %1$s · %2$d utworów</string>
+    <string name="m3u_import_failed">W tym pliku nie znaleziono utworów</string>
+    <string name="m3u_import_default_title">Zaimportowana playlista</string>
 </resources>

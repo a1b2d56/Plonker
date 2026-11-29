@@ -279,4 +279,15 @@
     <string name="mix_view_one_bar">1마디</string>
     <string name="mix_view_seconds">%1$d초</string>
     <string name="mix_view_bpm">%1$d bpm</string>
+    <string name="sleep_timer">수면 타이머</string>
+    <string name="turn_off_timer">타이머 끄기</string>
+    <string name="bedside_night_dim">야간 어둡게</string>
+    <string name="bedside_dim_low">낮음</string>
+    <string name="bedside_dim_normal">보통</string>
+    <string name="search_top_result">상위 결과</string>
+    <string name="recognition_identify_title">Shazam으로 음악 인식</string>
+    <string name="recognition_identify_subtitle">탭하여 주변에서 재생 중인 노래를 인식하세요</string>
+    <string name="recognition_history">인식 기록</string>
+    <string name="import_m3u">M3U 가져오기</string>
+    <string name="import_m3u_subtitle">플레이리스트 파일에서</string>
 </resources>

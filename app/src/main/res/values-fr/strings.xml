@@ -210,7 +210,7 @@
     <string name="show_nerd_stats_subtitle">Codec, débit et fréquence d\'échantillonnage sur le lecteur</string>
     <string name="theme">Thème</string>
     <string name="reduce_animation">Réduire les animations</string>
-    <string name="reduce_animation_subtitle">Fige le dégradé du lecteur principal au lieu de le faire dériver</string>
+    <string name="reduce_animation_subtitle">Arrête le dégradé mouvant du lecteur, les reflets, les halos et les pochettes animées</string>
     <string name="reduce_dynamic_blur">Réduire le flou dynamique</string>
     <string name="reduce_dynamic_blur_subtitle">Remplace le verre dépoli par des couleurs unies dans toute l\'application</string>
     <string name="reduce_dynamic_blur_battery_saver">Activé tant que l\'Économiseur de batterie est actif</string>
@@ -1492,4 +1492,19 @@
     <string name="equalizer_import_error">Impossible d\'analyser les filtres de l\'égaliseur</string>
     <string name="equalizer_direct_input_title">Définir le gain de %s</string>
     <string name="equalizer_direct_input_hint">Entrez le gain (-12.0 à +12.0 dB)</string>
+    <string name="equalizer_headphones">Casque</string>
+    <string name="equalizer_headphones_subtitle">Corriger votre modèle avec AutoEQ</string>
+    <string name="autoeq_search_hint">Rechercher un modèle de casque</string>
+    <string name="autoeq_footer">Courbes mesurées par AutoEQ pour environ 8 800 casques, ajustées aux sept bandes. La liste est téléchargée la première fois que vous ouvrez cette page.</string>
+    <string name="autoeq_loading">Chargement de la liste des casques…</string>
+    <string name="autoeq_load_failed">Impossible de charger la liste des casques</string>
+    <string name="autoeq_no_results">Aucun casque ne correspond</string>
+    <string name="autoeq_applied">%1$s appliqué</string>
+    <string name="autoeq_apply_failed">Impossible de charger la courbe de ce casque</string>
+    <string name="webdav_cleartext_warning">C’est du http:// non chiffré vers un serveur hors de votre réseau : votre mot de passe et votre musique circulent en clair. Utilisez https:// si le serveur le permet.</string>
+    <string name="export_m3u">Exporter en M3U</string>
+    <string name="m3u_export_failed">Impossible d’écrire le fichier de la playlist</string>
+    <string name="m3u_import_done">%1$s importée · %2$d titres</string>
+    <string name="m3u_import_failed">Aucun titre trouvé dans ce fichier</string>
+    <string name="m3u_import_default_title">Playlist importée</string>
 </resources>

@@ -199,4 +199,15 @@
     <string name="search_library_empty">Pesquise as músicas da sua pasta de Música local.</string>
     <string name="search_library_hint">Músicas, artistas e álbuns</string>
     <string name="search_library_no_results">Nada na Música local corresponde a “%1$s”.</string>
+    <string name="sleep_timer">Temporizador de sono</string>
+    <string name="turn_off_timer">Desligar temporizador</string>
+    <string name="bedside_night_dim">Escurecimento noturno</string>
+    <string name="bedside_dim_low">Baixa</string>
+    <string name="bedside_dim_normal">Normal</string>
+    <string name="search_top_result">Resultado principal</string>
+    <string name="recognition_identify_title">Identificar música com Shazam</string>
+    <string name="recognition_identify_subtitle">Toque para ouvir e identificar as músicas que tocam ao seu redor</string>
+    <string name="recognition_history">Histórico de reconhecimento</string>
+    <string name="import_m3u">Importar M3U</string>
+    <string name="import_m3u_subtitle">De um arquivo de playlist</string>
 </resources>

@@ -204,7 +204,7 @@
     <string name="show_nerd_stats_subtitle">在播放器上显示编解码器、比特率和采样率</string>
     <string name="theme">主题</string>
     <string name="reduce_animation">减少动画</string>
-    <string name="reduce_animation_subtitle">让主播放器的渐变保持静止，而不是流动</string>
+    <string name="reduce_animation_subtitle">停止播放器的流动渐变、闪光、光晕和动态封面</string>
     <string name="reduce_dynamic_blur">减少动态模糊</string>
     <string name="reduce_dynamic_blur_subtitle">在整个应用中用纯色填充替代磨砂玻璃效果</string>
     <string name="reduce_dynamic_blur_battery_saver">省电模式开启时自动启用</string>
@@ -1468,4 +1468,19 @@
     <string name="equalizer_import_error">无法解析均衡器滤波器文本</string>
     <string name="equalizer_direct_input_title">设置 %s 增益</string>
     <string name="equalizer_direct_input_hint">输入增益 (-12.0 至 +12.0 dB)</string>
+    <string name="equalizer_headphones">耳机</string>
+    <string name="equalizer_headphones_subtitle">使用 AutoEQ 针对你的型号校正</string>
+    <string name="autoeq_search_hint">搜索耳机型号</string>
+    <string name="autoeq_footer">由 AutoEQ 为约 8,800 款耳机测得的曲线，已拟合到七个频段。首次打开此页面时会下载列表。</string>
+    <string name="autoeq_loading">正在加载耳机列表…</string>
+    <string name="autoeq_load_failed">无法加载耳机列表</string>
+    <string name="autoeq_no_results">没有匹配的耳机</string>
+    <string name="autoeq_applied">已应用 %1$s</string>
+    <string name="autoeq_apply_failed">无法加载该耳机的曲线</string>
+    <string name="webdav_cleartext_warning">这是连接到你网络之外服务器的未加密 http://，你的密码和音乐将以明文传输。如果服务器支持，请使用 https://。</string>
+    <string name="export_m3u">导出为 M3U</string>
+    <string name="m3u_export_failed">无法写入播放列表文件</string>
+    <string name="m3u_import_done">已导入 %1$s · %2$d 首歌曲</string>
+    <string name="m3u_import_failed">该文件中没有找到歌曲</string>
+    <string name="m3u_import_default_title">导入的播放列表</string>
 </resources>

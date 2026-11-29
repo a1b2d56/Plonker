@@ -139,6 +139,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
@@ -347,7 +348,7 @@ class MainActivity : AppCompatActivity() {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
                         val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-            val reduceAnimationRoot by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+            val reduceAnimationRoot by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
             val composeView = LocalView.current
@@ -506,9 +507,12 @@ private fun BitChordApp(
     // has its own bar for that, so the HUD stays out of its way.
     androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
     // The Top Picks and mood artwork loop forever; nobody sees it with the
-    // app in the background or Now Playing pulled up over the page.
+    // app in the background or Now Playing pulled up over the page. Reduce
+    // animation stops it too, and with it the festive glint and the playing
+    // bars, which follow this.
     val appForeground = com.music.bitchord.ui.rememberIsForeground()
-    val artworkMotion = appForeground && !showNowPlaying
+    val reduceDecoration by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
+    val artworkMotion = appForeground && !showNowPlaying && !reduceDecoration
     // Top Picks turns over each hour; coming back to the app after a
     // turn-over is an open too.
     LaunchedEffect(appForeground) {
@@ -543,7 +547,7 @@ private fun BitChordApp(
     // player and no artwork flying between the two. Everything below that
     // takes part in the docking asks for [activeDock] / this, never for the
     // dock or the motion directly.
-    val reducePlayerMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val reducePlayerMotion by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
     val activeDock = playerDock.takeIf { !reducePlayerMotion }
     playerSheetMotion.flingVelocity = with(LocalDensity.current) { PLAYER_PULL_FLING_VELOCITY.toPx() }
     // How the app takes the player down, whatever for: a back press, or a page
@@ -1825,7 +1829,16 @@ private fun BitChordApp(
                 Toast.makeText(context, context.getString(R.string.no_tracks_here), Toast.LENGTH_SHORT).show()
             else -> viewModel.collectSongs(target.browseId, target.thumbnailUrl) { result ->
                 result.fold(
-                    onSuccess = stamp,
+                    // An empty playlist loads successfully with nothing in it.
+                    // Said here, once, rather than handed on: Shuffle picks a
+                    // random index and an empty list has none to pick.
+                    onSuccess = { songs ->
+                        if (songs.isEmpty()) {
+                            Toast.makeText(context, context.getString(R.string.no_tracks_here), Toast.LENGTH_SHORT).show()
+                        } else {
+                            stamp(songs)
+                        }
+                    },
                     onFailure = {
                         val message = it.message ?: context.getString(R.string.couldnt_load_tracks)
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -1852,6 +1865,25 @@ private fun BitChordApp(
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Refusing costs the progress notification, not the download. */ }
+    // An .m3u from another player, saved as a playlist on this device and opened.
+    // Here with the other launchers, so the answer survives the round trip.
+    val m3uPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val imported = com.music.bitchord.ui.navigation.importM3u(context, uri)
+            if (imported == null) {
+                showQueueNotice(context.getString(R.string.m3u_import_failed))
+            } else {
+                showQueueNotice(context.getString(R.string.m3u_import_done, imported.title, imported.songs.size))
+                viewModel.openDetail(
+                    imported.browseId,
+                    imported.title,
+                    context.getString(R.string.local_playlist_subtitle, imported.songs.size),
+                    imported.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                )
+            }
+        }
+    }
     val storagePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -2479,6 +2511,7 @@ private fun BitChordApp(
         },
         createPlaylist = { creatingPlaylist = true },
         importSpotifyPlaylist = { showSpotifyImportDialog = true },
+        importM3uPlaylist = { m3uPicker.launch(com.music.bitchord.ui.navigation.M3U_MIME_TYPES) },
         openReplayAt = { page ->
             replayLandingPage = page
             navigator.push(AppRoute.Replay)
@@ -2922,11 +2955,12 @@ private fun BitChordApp(
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                         AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
-                        AppRoute.Equalizer -> stringResource(R.string.equalizer)
+                        AppRoute.Equalizer, AppRoute.SoundFx -> stringResource(R.string.sound_effects_title)
                         AppRoute.Settings -> stringResource(R.string.settings)
                         is AppRoute.SettingsSection -> stringResource(route.category.title)
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
+                        AppRoute.EqualizerHeadphones -> stringResource(R.string.equalizer_headphones)
                         AppRoute.Replay -> stringResource(R.string.replay)
                         null -> when {
                             detail != null && detailActiveShelf != null -> detailActiveShelf.title
@@ -3827,6 +3861,7 @@ private fun BitChordApp(
             visible = showWebDavEditor,
             onDismiss = { showWebDavEditor = false },
         ) {
+            val webDavCleartextWarning = stringResource(R.string.webdav_cleartext_warning)
             ServerEditorHost(
                 hazeState = hazeState,
                 title = stringResource(R.string.webdav),
@@ -3865,6 +3900,11 @@ private fun BitChordApp(
                 },
                 onDismiss = { showWebDavEditor = false },
                 animatedScope = this,
+                // Plain http:// is allowed to every host (network_security_config.xml),
+                // so an address off the home network gets a standing warning instead.
+                caution = { (url) ->
+                    webDavCleartextWarning.takeIf { com.music.bitchord.data.Cleartext.exposed(url) }
+                },
             )
         }
 
@@ -3926,8 +3966,10 @@ private fun BitChordApp(
             visible = showMonochromeEditor,
             onDismiss = { showMonochromeEditor = false },
         ) {
-            val defaultMirrors = com.music.bitchord.data.sources.HiResMonochromeBackend.DEFAULT_INSTANCES.joinToString("\n")
-            val currentServers = com.music.bitchord.data.settings.AppSettings.monochromeServers.value.joinToString("\n")
+            val defaultMirrors = com.music.bitchord.data.sources.HiResMonochromeBackend.BASE
+            val currentServers = com.music.bitchord.data.sources.HiResMonochromeBackend
+                .normalizeServers(com.music.bitchord.data.settings.AppSettings.monochromeServers.value)
+                .joinToString("\n")
             ServerEditorHost(
                 hazeState = hazeState,
                 title = stringResource(R.string.monochrome_mirrors),
@@ -3942,17 +3984,39 @@ private fun BitChordApp(
                 canSubmit = { it[0].isNotBlank() },
                 testFailedRes = R.string.monochrome_mirrors_test_failed,
                 onTest = { (serversText) ->
-                    val servers = serversText.lines().map { it.trim() }.filter { it.isNotBlank() }
-                    val ok = servers.any { host ->
-                        val clean = host.removePrefix("https://").removePrefix("http://").trimEnd('/')
-                        com.music.bitchord.data.sources.HiResMonochromeBackend.probeHost(clean)
+                    withContext(Dispatchers.IO) {
+                        val servers = serversText.lines().map { it.trim() }.filter { it.isNotBlank() }
+                        // A site link passes when the server its scripts name answers.
+                        val ok = servers.any { link ->
+                            com.music.bitchord.data.sources.HiResMonochromeBackend.discoverServer(link) != null
+                        }
+                        if (ok) Result.success(Unit) else Result.failure(Exception("Could not connect to any instance"))
                     }
-                    if (ok) Result.success(Unit) else Result.failure(Exception("Could not connect to any instance"))
                 },
                 onSave = { (serversText) ->
-                    val servers = serversText.lines().map { it.trim() }.filter { it.isNotBlank() }
-                    com.music.bitchord.data.settings.AppSettings.setMonochromeServers(servers)
+                    val lines = serversText.lines()
                     showMonochromeEditor = false
+                    // An entry that can't be used (malformed, or a host known not
+                    // to work with the app) is left out of the list. Said so here,
+                    // rather than found missing the next time the editor opens.
+                    val dropped = lines.map { it.trim() }.filter { line ->
+                        line.isNotEmpty() && com.music.bitchord.data.sources.HiResMonochromeBackend
+                            .normalizeServers(listOf(line)).isEmpty()
+                    }
+                    if (dropped.isNotEmpty()) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.monochrome_mirrors_dropped, dropped.joinToString(", ")),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    // Site links are swapped for their servers, which takes the
+                    // network, so the list lands a moment after the editor closes.
+                    scope.launch {
+                        val servers = com.music.bitchord.data.sources.HiResMonochromeBackend
+                            .resolveServerLinks(lines)
+                        com.music.bitchord.data.settings.AppSettings.setMonochromeServers(servers)
+                    }
                 },
                 onDismiss = { showMonochromeEditor = false },
                 animatedScope = this,
@@ -4077,39 +4141,31 @@ private fun BitChordApp(
         }
 
         // ---- Mochy-Music Bedside Mode ----
-        if (showBedsideMode) {
-            BackHandler { showBedsideMode = false }
-            val sleepTimerDeadline by com.music.bitchord.playback.SleepTimer.deadline.collectAsStateWithLifecycle()
-            val sleepTimerAfterTrack by com.music.bitchord.playback.SleepTimer.afterTrack.collectAsStateWithLifecycle()
-            val sleepTimerText = when {
-                sleepTimerAfterTrack -> "End of track"
-                sleepTimerDeadline != null -> {
-                    val remMs = (sleepTimerDeadline!! - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                    val m = (remMs / 60_000L).toInt()
-                    val s = ((remMs % 60_000L) / 1000L).toInt()
-                    String.format(java.util.Locale.ROOT, "%d:%02d", m, s)
-                }
-                else -> null
-            }
-
-            com.music.bitchord.ui.player.BedsideMode(
-                visible = true,
-                song = playerSong,
-                isPlaying = player.isPlaying,
-                sleepTimerText = sleepTimerText,
-                onPlayPause = { if (player.isPlaying) controller?.pause() else controller?.play() },
-                onPrevious = { controller?.seekToPreviousMediaItem() },
-                onNext = { controller?.seekToNextMediaItem() },
-                onDismiss = { showBedsideMode = false },
-                onOpenSleepTimer = {
-                    if (com.music.bitchord.playback.SleepTimer.isRunning) {
-                        com.music.bitchord.playback.SleepTimer.cancel()
-                    } else {
-                        com.music.bitchord.playback.SleepTimer.start(30)
-                    }
-                },
-            )
-        }
+        // Composed whether it shows or not, so its fade in and out can play;
+        // hidden, it composes nothing. The back handler comes and goes with
+        // it, which keeps it the newest one, ahead of the page's.
+        if (showBedsideMode) BackHandler { showBedsideMode = false }
+        val bedsideDimmed by AppSettings.bedsideDimmed.collectAsStateWithLifecycle()
+        com.music.bitchord.ui.player.BedsideMode(
+            visible = showBedsideMode,
+            song = playerSong,
+            isPlaying = player.isPlaying,
+            // The player menu's own reading: a countdown that ticks every
+            // second, or "after this song". Read inside Bedside mode, so the
+            // tick never recomposes this screen while it is closed.
+            sleepTimerStatus = { com.music.bitchord.ui.components.sleepTimerStatus() },
+            // The same play/pause and skips as every other surface, under
+            // the same party rules: see togglePlayPause and refusedByHost.
+            onPlayPause = togglePlayPause,
+            onPrevious = { if (!refusedByHost()) controller?.seekToPrevious() },
+            onNext = { if (!refusedByHost()) controller?.seekToNextMediaItem() },
+            controlsLocked = controlsLocked,
+            dimmed = bedsideDimmed,
+            onDimmedChange = AppSettings::setBedsideDimmed,
+            onDismiss = { showBedsideMode = false },
+            onStartSleepTimer = { com.music.bitchord.playback.SleepTimer.start(30) },
+            onCancelSleepTimer = { com.music.bitchord.playback.SleepTimer.cancel() },
+        )
 
         AppAlertHost(
             state = alerts,
