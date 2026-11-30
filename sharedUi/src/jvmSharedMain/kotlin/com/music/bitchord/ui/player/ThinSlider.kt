@@ -164,9 +164,19 @@ fun ThinSlider(
             // detector took the pointer and a tap has no drag to report.
             .pointerInput(Unit) {
                 awaitEachGesture {
+                    // Outside the try, so only a gesture that started can
+                    // finish. This loop also spends its idle time parked here,
+                    // and it is cancelled there whenever the bar leaves the
+                    // screen: the player's controls standing down over the
+                    // lyrics or a fullscreen video, the sheet collapsing, a
+                    // rotation. Inside the try, that cancellation ran the
+                    // `finally` below and reported a release nobody made, and
+                    // the seek bar answered it by seeking to its last drop
+                    // point again, a few seconds after the listener had
+                    // already moved on from it.
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    dragging = true
                     try {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        dragging = true
                         val start = (down.position.x / size.width).coerceIn(0f, 1f)
                         var edge = SliderDetents.edge(start)
                         currentOnValueChange(start)

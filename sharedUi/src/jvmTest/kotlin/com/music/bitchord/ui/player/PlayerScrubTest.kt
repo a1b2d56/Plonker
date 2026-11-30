@@ -34,6 +34,22 @@ class PlayerScrubTest {
     }
 
     @Test
+    fun aReleaseWithNoDragInProgressSeeksNothing() {
+        // What the bar reports when it leaves the screen after being used once:
+        // a release with no drag behind it. Landing it would send the last drop
+        // point to the player again, seconds after the listener left it.
+        val scrub = PlayerScrub()
+        val seeks = mutableListOf<Float>()
+        scrub.drag(0.75f)
+        scrub.release { seeks += it }
+        scrub.release { seeks += it }
+        assertEquals(listOf(0.75f), seeks)
+        // Nor on a bar that was never touched at all.
+        PlayerScrub().release { seeks += it }
+        assertEquals(listOf(0.75f), seeks)
+    }
+
+    @Test
     fun cancellingAlsoLetsGoOfAHeldDropPoint() {
         val scrub = PlayerScrub()
         scrub.drag(0.5f)

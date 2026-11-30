@@ -1376,7 +1376,7 @@ fun NowPlayingScreen(
         if (controlsLocked) {
             scrub.cancel()
             onBlockedControl()
-        } else {
+        } else if (scrub.scrubbing) {
             // On release only. Ticking the whole way along the bar turns a scrub
             // into a rattle, and the beat that matters is the one that says where
             // the playhead landed.

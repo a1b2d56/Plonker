@@ -247,6 +247,11 @@ internal class PlayerScrub {
     }
 
     fun release(seekTo: (Float) -> Unit) {
+        // Only a drag in progress lands anywhere. A release with none is not
+        // the listener letting go, and landing it sent [value] — wherever the
+        // handle was last dropped — to the player again: the seek that jumped
+        // back to its own drop point seconds after it was made.
+        if (!scrubbing) return
         pendingSeek = value
         seekTo(value)
         scrubbing = false
