@@ -1096,17 +1096,6 @@ object AppSettings {
     private val networkScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
-     * Whether the listener asked for offline playback, whatever the radio says.
-     *
-     * A switch, not a mode that resolves itself: on stays on until it is turned
-     * off, network or no network. It exists for the case the detector cannot
-     * know about — a device with a working network and no internet behind it,
-     * which looks identical to being online right up until a stream fails.
-     */
-    private val offlineModeFlow = MutableStateFlow(false)
-    val offlineMode: StateFlow<Boolean> = offlineModeFlow.asStateFlow()
-
-    /**
      * The one answer the player asks: are we offline?
      * True when no network has been there for the grace period.
      */
@@ -1115,11 +1104,6 @@ object AppSettings {
             .map { !it }
             .stateIn(networkScope, SharingStarted.Eagerly, false)
 
-    fun setOfflineMode(value: Boolean) {
-        if (offlineModeFlow.value == value) return
-        offlineModeFlow.value = value
-        if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_OFFLINE_MODE, value).apply()
-    }
     val streamingAvailable: StateFlow<Boolean> = streamingAvailableFlow.asStateFlow()
 
     /** The ceiling that applies to a stream started right now. */
@@ -1193,6 +1177,7 @@ object AppSettings {
 
     private fun readAll() {
         migrateSingleQuality()
+        forgetOfflineSwitch()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
         upgradeLengthSlackSeconds.value = prefs.getInt(
@@ -1490,6 +1475,18 @@ object AppSettings {
             .putString(KEY_QUALITY_CELLULAR, legacy)
             .remove(KEY_QUALITY_LEGACY)
             .apply()
+    }
+
+    /**
+     * There used to be an offline switch beside the network detector. Nothing
+     * turned it on or read it, so it is gone, and being offline is the
+     * detector's call alone: see [effectiveOffline]. A value an older build
+     * saved for it is dropped here, or every export would keep carrying it.
+     */
+    private fun forgetOfflineSwitch() {
+        if (prefs.contains(KEY_RETIRED_OFFLINE_MODE)) {
+            prefs.edit().remove(KEY_RETIRED_OFFLINE_MODE).apply()
+        }
     }
 
     private fun readQuality(key: String): AudioQuality {
@@ -3137,7 +3134,8 @@ object AppSettings {
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
-    private const val KEY_OFFLINE_MODE = "offline_mode"
+    /** Only ever removed now: see [forgetOfflineSwitch]. */
+    private const val KEY_RETIRED_OFFLINE_MODE = "offline_mode"
     private const val KEY_SING_METHOD = "sing_method"
     private const val KEY_SING_LEVEL = "sing_level"
     private const val KEY_LIQUID_GLASS_INTENSITY = "liquid_glass_intensity"

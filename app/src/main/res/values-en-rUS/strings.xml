@@ -1436,7 +1436,6 @@
     <string name="liquid_glass_haptics_subtitle" translatable="false">Haptic buzz on glass nav, toggles, sliders and menus</string>
     <string name="offline_mode" translatable="false">Offline mode</string>
     <string name="offline_mode_detected" translatable="false">No connection</string>
-    <string name="offline_mode_subtitle" translatable="false">Play downloaded files only. Stays on until you turn it off.</string>
     <string name="sing_method_original" translatable="false">Classic</string>
     <string name="sing_method_band" translatable="false">Band</string>
     <string name="sing_method_gate" translatable="false">Smart</string>

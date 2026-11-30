@@ -671,10 +671,9 @@ private fun Song.pickedMixQuery(configId: String): String {
 /**
  * Should a track with a downloaded file play that file, or stream?
  *
- * Network-always-wins, decided from [AppSettings.effectiveOffline]: the switch
- * in Settings, or the detector, or either — never a value read from one and
- * forgotten about the other. The detector is optimistic about a network and
- * waits out a handover before believing one has gone. Getting this wrong is
+ * Network-always-wins, decided from [AppSettings.effectiveOffline]: the
+ * network detector's verdict, which is optimistic about a network and waits
+ * out a handover before believing one has gone. Getting this wrong is
  * survivable in one direction only: a stream that fails falls back to the file
  * ([PlaybackService.fallbackOnlineStreamToFile]), while a stale file cannot
  * fall forward.
@@ -683,10 +682,8 @@ internal fun shouldPlayLocalFile(hasLocalFile: Boolean, canStream: Boolean): Boo
     hasLocalFile && !canStream
 
 /**
- * The same question, asked of the app's own answers rather than of two
- * booleans someone remembered to combine: [AppSettings.effectiveOffline] is the
- * manual switch OR the detector, so a caller cannot get this wrong by reading
- * one and forgetting the other.
+ * The same question, asked of the app's own answer: whether
+ * [AppSettings.effectiveOffline] says there is no network to stream from.
  */
 internal fun shouldPlayLocalFile(hasLocalFile: Boolean): Boolean =
     shouldPlayLocalFile(
