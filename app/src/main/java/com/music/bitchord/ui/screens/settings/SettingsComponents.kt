@@ -198,10 +198,13 @@ internal fun BypassedByBitPerfect(bypassed: Boolean, content: @Composable () -> 
 /**
  * What is typed into the field under the Settings title, and whether anything
  * on the screen has answered to it.
+ *
+ * [pageTitle] is the large title of the category page being shown, or null on
+ * the main page.
  */
 internal class SettingsSearch(
     query: String,
-    val inPage: Boolean = false,
+    val pageTitle: String? = null,
 ) {
     private val needle = query.trim()
 
@@ -257,7 +260,11 @@ internal inline fun SearchableSettingsGroup(
     val scope = SettingsGroupScope(search, header)
     scope.content()
     if (scope.entries.isEmpty()) return
-    val inPageHeader = header != null && search.inPage
+    // The group a page is named after drops its own small header, and the gap
+    // above it, because the page's large title already says the same thing.
+    // Any other group on the page keeps both. Dropping them for every group
+    // glued the Privacy card straight onto the Your data card above it.
+    val inPageHeader = header != null && header == search.pageTitle
     SettingsGroup(
         header = header.takeUnless { inPageHeader },
         footer = footer,
