@@ -157,6 +157,29 @@ internal object StreamRecoveryRules {
     /** Whether recovery stops retrying: a verdict is final, otherwise the budget runs out. */
     fun givesUp(verdict: String?, attempts: Int): Boolean = verdict != null || attempts > MAX_RECOVERIES
 
+    /**
+     * Where a deferred retry or revert puts the track back in: wherever the
+     * player is on it by the time it goes in, [livePositionMs].
+     *
+     * Each of these waits before it acts — a pause for the released source
+     * to let go of the cache, a discard on the disk, or the ten seconds an
+     * upgrade spends on trial — and the listener can seek in the meantime: a
+     * failed player still takes a seek, and an upgrade on trial plays on.
+     * Going in at a position written down when the work was scheduled threw
+     * that seek away a moment after it had landed, so the playhead sprang
+     * back to where it had been. The player's own position covers both
+     * cases: where it stopped if nothing moved it, where it was sent if
+     * something did.
+     *
+     * Kept inside [durationMs] when that is known: a replacement that
+     * disagreed about the length can be somewhere the track it hands back
+     * to never reaches.
+     */
+    fun resumePosition(livePositionMs: Long, durationMs: Long = C.TIME_UNSET): Long {
+        val position = livePositionMs.coerceAtLeast(0L)
+        return if (durationMs > 0) position.coerceAtMost(durationMs) else position
+    }
+
     /** See [Skip]; [consecutiveSkips] is how many tracks in a row already failed to start. */
     fun skip(verdict: String?, neverStarted: Boolean, consecutiveSkips: Int): Skip = when {
         verdict != null -> Skip.Ruled(verdict)
@@ -365,7 +388,7 @@ internal class StreamRecoveryCoordinator(
         // an attempt spent on the same stream, it is the same stream opened
         // correctly for the first time.
         if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED &&
-            replayAsManifest(player, item, uri, position)
+            replayAsManifest(item, uri)
         ) {
             return
         }
@@ -374,7 +397,7 @@ internal class StreamRecoveryCoordinator(
         // again. Rebuild it as an explicit YouTube request instead. This also
         // clears a DASH/HLS MIME left on an upgraded item, which otherwise makes
         // Media3 parse YouTube's WebM bytes as a manifest forever.
-        if (fallbackFailedAlternativeToYouTube(item, uri, position, error)) return
+        if (fallbackFailedAlternativeToYouTube(item, uri, error)) return
         // Offline, and there is no file behind this track: every rung of the
         // ladder below is a network lookup that cannot answer. Skip past it cleanly
         // without exhausting consecutive retry budgets.
@@ -518,12 +541,15 @@ internal class StreamRecoveryCoordinator(
             withContext(Dispatchers.Main) {
                 val player = currentPlayer() ?: return@withContext
                 if (player.currentMediaItem?.mediaId != mediaId) return@withContext
-                TrackLog.d("BitChord", "retrying $mediaId from ${position}ms")
+                // Not [position]: that is where it failed, and a seek made since
+                // is where the listener wants it. See [StreamRecoveryRules.resumePosition].
+                val resumeAt = StreamRecoveryRules.resumePosition(player.currentPosition)
+                TrackLog.d("BitChord", "retrying $mediaId from ${resumeAt}ms")
                 // Claimed before the seek, so the transition it may fire is
                 // recognised as this retry rather than read as a fresh start and
                 // handed a fresh attempt budget.
                 retryingMediaId = mediaId
-                player.seekTo(player.currentMediaItemIndex, position)
+                player.seekTo(player.currentMediaItemIndex, resumeAt)
                 player.prepare()
             }
         }
@@ -536,7 +562,6 @@ internal class StreamRecoveryCoordinator(
     private fun fallbackFailedAlternativeToYouTube(
         item: MediaItem,
         uri: Uri?,
-        position: Long,
         error: PlaybackException,
     ): Boolean {
         val playbackUri = uri ?: return false
@@ -549,7 +574,8 @@ internal class StreamRecoveryCoordinator(
         return replaceWithYouTube(
             item = item,
             playbackUri = playbackUri,
-            position = position,
+            // Wherever it failed — or was sent while the fallback was on its way.
+            position = null,
             keepComplete = isNetworkFault(error),
             why = "failed on a higher-quality source",
         )
@@ -561,13 +587,16 @@ internal class StreamRecoveryCoordinator(
      * failed and one that opened fine and turned out to be the wrong length —
      * see [checkSubstituteLength].
      *
+     * @param position where the YouTube copy starts, or null for wherever the
+     *   player is by the time it goes in — see [StreamRecoveryRules.resumePosition].
+     *
      * @param keepComplete see [AudioCache.discard]: true only when the fault
      *   was the network's, so the bytes on disk are not to blame.
      */
     fun replaceWithYouTube(
         item: MediaItem,
         playbackUri: Uri,
-        position: Long,
+        position: Long?,
         keepComplete: Boolean,
         why: String,
     ): Boolean {
@@ -595,9 +624,10 @@ internal class StreamRecoveryCoordinator(
             withContext(Dispatchers.Main) {
                 val live = currentPlayer() ?: return@withContext
                 if (live.currentMediaItem?.mediaId != mediaId) return@withContext
+                val resumeAt = position ?: StreamRecoveryRules.resumePosition(live.currentPosition)
                 swappingMediaId = mediaId
                 live.replaceMediaItem(live.currentMediaItemIndex, fallback)
-                live.seekTo(live.currentMediaItemIndex, position)
+                live.seekTo(live.currentMediaItemIndex, resumeAt)
                 live.prepare()
             }
         }
@@ -704,10 +734,8 @@ internal class StreamRecoveryCoordinator(
      *   ordinary stream recovery.
      */
     private fun replayAsManifest(
-        player: ExoPlayer,
         item: MediaItem,
         uri: Uri?,
-        position: Long,
     ): Boolean {
         val mediaId = item.mediaId
         // Already declared, and still unreadable: this is a real failure and
@@ -742,8 +770,11 @@ internal class StreamRecoveryCoordinator(
                 // current item then would rewrite whatever the listener skipped
                 // to instead.
                 if (live.currentMediaItem?.mediaId != mediaId) return@withContext
+                // Read once the discard is done, not when the failure was: see
+                // [StreamRecoveryRules.resumePosition].
+                val resumeAt = StreamRecoveryRules.resumePosition(live.currentPosition)
                 live.replaceMediaItem(live.currentMediaItemIndex, declared)
-                live.seekTo(live.currentMediaItemIndex, position)
+                live.seekTo(live.currentMediaItemIndex, resumeAt)
                 live.prepare()
             }
         }
@@ -1371,7 +1402,7 @@ internal class StreamRecoveryCoordinator(
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
+            watchUpgrade(mediaId, now.uri, now.duration, previousFormat)
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a
                 // slower lossless source is checked against its higher-quality
@@ -1736,7 +1767,6 @@ internal class StreamRecoveryCoordinator(
     private fun watchUpgrade(
         mediaId: String,
         previousUri: String,
-        position: Long,
         previousDuration: Long,
         previousFormat: StreamFormat?,
     ) {
@@ -1786,6 +1816,10 @@ internal class StreamRecoveryCoordinator(
             } else {
                 NerdStats.clearDeclared(mediaId)
             }
+            // Where the listener is now, not where the replacement went in: it
+            // has been playing, and may have been sent somewhere, for as long
+            // as it was on trial. See [StreamRecoveryRules.resumePosition].
+            val resumeAt = StreamRecoveryRules.resumePosition(player.currentPosition, previousDuration)
             swappingMediaId = mediaId
             val abandoned = item.localConfiguration?.uri
             player.replaceMediaItem(
@@ -1797,7 +1831,7 @@ internal class StreamRecoveryCoordinator(
                     .setMimeType(null)
                     .build(),
             )
-            player.seekTo(player.currentMediaItemIndex, position)
+            player.seekTo(player.currentMediaItemIndex, resumeAt)
             player.prepare()
             // Whatever the replacement wrote is a prefix of a file nothing will
             // ever finish, under a key the *next* upgrade of this track would

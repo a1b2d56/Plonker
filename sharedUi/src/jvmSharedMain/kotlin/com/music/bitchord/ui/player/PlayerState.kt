@@ -251,6 +251,17 @@ internal class PlayerScrub {
         seekTo(value)
         scrubbing = false
     }
+
+    /**
+     * Lets go without seeking: the handle goes back to the playhead at once.
+     * For a drag that is not allowed to land — the party's host took the
+     * controls — where holding the drop point would only show a seek that
+     * never happened until [SEEK_SETTLE_TIMEOUT_MS] gave up on it.
+     */
+    fun cancel() {
+        pendingSeek = null
+        scrubbing = false
+    }
 }
 
 @Composable

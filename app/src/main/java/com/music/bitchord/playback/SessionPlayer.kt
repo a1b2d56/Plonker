@@ -175,6 +175,29 @@ internal class SessionPlayer(
         val now = currentPosition
         val before = if (wrapped && lastMixPositionMs != C.TIME_UNSET) lastMixPositionMs else (now - 1).coerceAtLeast(0L)
         lastMixPositionMs = now
+        announceJump(from = before, to = now)
+    }
+
+    /**
+     * Puts every controller back on where the playhead really is, after a
+     * move [locked] turned away.
+     *
+     * Turning it away is not enough on its own. A Media3 controller draws a
+     * seek or a skip the moment it asks for one, before the session has
+     * answered, and keeps drawing it until the session says otherwise. A
+     * refused move changes nothing here, so nothing said otherwise until the
+     * session's periodic position update came round three seconds later and
+     * the handle sprang back: the seek that undoes itself after three
+     * seconds, on the app, the notification and Android Auto alike. Announced
+     * at once instead, so it never appears to have worked.
+     */
+    private fun refuse() {
+        val now = currentPosition
+        announceJump(from = now, to = now)
+    }
+
+    /** Tells every controller the playhead is at [to], having come from [from]. */
+    private fun announceJump(from: Long, to: Long) {
         fun info(position: Long) = Player.PositionInfo(
             null,
             currentMediaItemIndex,
@@ -186,8 +209,8 @@ internal class SessionPlayer(
             C.INDEX_UNSET,
             C.INDEX_UNSET,
         )
-        val old = info(before)
-        val new = info(now)
+        val old = info(from)
+        val new = info(to)
         listeners.forEach { it.onPositionDiscontinuity(old, new, Player.DISCONTINUITY_REASON_INTERNAL) }
         val events = Player.Events(FlagSet.Builder().add(Player.EVENT_POSITION_DISCONTINUITY).build())
         listeners.forEach { it.onEvents(this, events) }
@@ -421,7 +444,7 @@ internal class SessionPlayer(
     // host puts it, and a local seek would only be dragged back by the next
     // reconcile anyway.
     override fun seekTo(positionMs: Long) {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         if (cast.active) {
             cast.seekTo(positionMs)
@@ -431,7 +454,7 @@ internal class SessionPlayer(
     }
 
     override fun seekBack() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         if (cast.active) {
             cast.seekTo(cast.positionMs - seekBackIncrement)
@@ -441,7 +464,7 @@ internal class SessionPlayer(
     }
 
     override fun seekForward() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         if (cast.active) {
             cast.seekTo(cast.positionMs + seekForwardIncrement)
@@ -451,7 +474,7 @@ internal class SessionPlayer(
     }
 
     override fun seekToPrevious() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         if (cast.active) {
             castPrevious()
@@ -461,7 +484,7 @@ internal class SessionPlayer(
     }
 
     override fun seekToDefaultPosition() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         if (cast.active) {
             cast.seekTo(0L)
@@ -566,7 +589,7 @@ internal class SessionPlayer(
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         crossfade.onSkipRequested()
         if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
@@ -597,7 +620,7 @@ internal class SessionPlayer(
     }
 
     override fun seekToPreviousMediaItem() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         crossfade.onSkipRequested()
         if (cast.active) {
@@ -608,14 +631,14 @@ internal class SessionPlayer(
     }
 
     override fun seekToNextMediaItem() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         crossfade.onSkipRequested()
         wrappedPlayer.seekToNextMediaItem()
     }
 
     override fun seekToNext() {
-        if (locked()) return
+        if (locked()) return refuse()
         onUserIntent()
         crossfade.onSkipRequested()
         wrappedPlayer.seekToNext()

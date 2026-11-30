@@ -680,7 +680,7 @@ class CrossfadeController(
             // The listener moving the playhead is something no half-finished
             // crossfade should survive. Nothing this class does registers here
             // any more: the handoff is a role swap, not a seek.
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) bail()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) bail(seeked = true)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -2806,8 +2806,14 @@ class CrossfadeController(
      * whichever song is ahead in it, at the mix's own position for it — or,
      * when [settle] is false, leaves the session player where something else
      * already put it.
+     *
+     * [seeked] says the session player was just sent somewhere on purpose,
+     * which is the one interruption with nothing to put right: the place it
+     * was sent to is the answer. Without it, a seek before the handover fell
+     * into the outgoing deck's settle below, and the listener's chosen spot
+     * was thrown away for the loop's — a seek that undid itself.
      */
-    private fun loopBail(reason: String, settle: Boolean = true) {
+    private fun loopBail(reason: String, settle: Boolean = true, seeked: Boolean = false) {
         val session = loopSession
         Log.d(TAG, "loop mix stops ($phase): $reason")
         loopBuildJob?.cancel()
@@ -2835,7 +2841,7 @@ class CrossfadeController(
         // The session player, after [finish]: idle by then, so the seek's own
         // discontinuity can't come back here as another bail.
         val sessionPlayer = if (wasHandedOff) into else out
-        if (sessionPlayer != null && target != null && (settle || (!wasHandedOff && tookOver))) {
+        if (!seeked && sessionPlayer != null && target != null && (settle || (!wasHandedOff && tookOver))) {
             sessionPlayer.seekTo(target)
         }
     }
@@ -2945,10 +2951,10 @@ class CrossfadeController(
      * has been announced), so the only thing left is to take the outgoing track
      * away gracefully.
      */
-    private fun bail() {
+    private fun bail(seeked: Boolean = false) {
         if (phase == Phase.IDLE || phase == Phase.BAILING) return
         if (phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) {
-            loopBail("interrupted", settle = false)
+            loopBail(if (seeked) "seeked" else "interrupted", settle = false, seeked = seeked)
             return
         }
         Log.d(TAG, "bail from $phase")

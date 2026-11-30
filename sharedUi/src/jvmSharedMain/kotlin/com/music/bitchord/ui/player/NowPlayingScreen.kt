@@ -647,7 +647,10 @@ fun NowPlayingScreen(
     // their own, so a tick recomposes them and not the player around them.
     val lyricsPlayhead = rememberLyricPlayhead(position)
     val seekToLyric: (Long) -> Unit = { lineTimeMs ->
-        onSeek(adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs))
+        // The host has the playhead, so a tapped line would be refused and
+        // the words would jump straight back: say so instead, as the skip
+        // buttons do.
+        if (controlsLocked) onBlockedControl() else onSeek(adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs))
     }
     val hideVolumeBar by PlayerSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -1362,13 +1365,24 @@ fun NowPlayingScreen(
 
     // The scrubber's two halves, shared by both layouts so a drop point is held
     // the same way in each — see [PlayerScrub.pendingSeek].
-    val onScrub: (Float) -> Unit = scrub::drag
+    //
+    // Not while the party's host has the controls. The session refuses the
+    // seek, so a drag that moved the handle showed a seek that never happened
+    // until the handle gave up and sprang back. The bar stays put and says
+    // why instead, like the skip buttons beside it; a lock that lands
+    // mid-drag lets go of the drag rather than seeking.
+    val onScrub: (Float) -> Unit = { to -> if (!controlsLocked) scrub.drag(to) }
     val onScrubFinished: () -> Unit = {
-        // On release only. Ticking the whole way along the bar turns a scrub
-        // into a rattle, and the beat that matters is the one that says where
-        // the playhead landed.
-        haptics.play(Haptic.Select)
-        scrub.release(onSeekFraction)
+        if (controlsLocked) {
+            scrub.cancel()
+            onBlockedControl()
+        } else {
+            // On release only. Ticking the whole way along the bar turns a scrub
+            // into a rattle, and the beat that matters is the one that says where
+            // the playhead landed.
+            haptics.play(Haptic.Select)
+            scrub.release(onSeekFraction)
+        }
     }
     val onVolumeChange: (Float) -> Unit = volume::drag
     val onVolumeChangeFinished: () -> Unit = volume::release
