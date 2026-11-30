@@ -304,6 +304,17 @@
             </intent-filter>
         </activity>
 
+        <!--
+          The crash screen: the last crash's report, to copy or share. In a
+          process of its own, since the one that crashed can't draw it; the
+          Application starts nothing else there. See CrashReporter.
+        -->
+        <activity
+            android:name="com.music.bitchord.crash.CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.BitChord" />
+
 
         <service
             android:name=".playback.PlaybackService"

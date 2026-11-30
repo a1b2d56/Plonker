@@ -22,6 +22,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import okhttp3.Request
@@ -85,6 +86,10 @@ object AppUpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/a1b2d56/Plonker/releases/latest"
+
+    /** Every published release, newest first: what Settings → Software Update → Changelog lists. */
+    internal const val RELEASES_URL =
+        "https://api.github.com/repos/a1b2d56/Plonker/releases?per_page=30"
 
     /** Room left on the disk beyond the APK itself before a download starts. */
     private const val MIN_FREE_SPACE_BYTES = 16L * 1024 * 1024
@@ -234,6 +239,12 @@ object AppUpdateChecker {
         val url: String,
         val notes: String?,
         val assets: List<Asset>,
+        /** The release's own name, when it has one other than its tag. */
+        val title: String? = null,
+        /** When it was published, as GitHub's ISO-8601 timestamp. */
+        val publishedAt: String? = null,
+        /** Marked as a pre-release on GitHub. */
+        val preRelease: Boolean = false,
     )
 
     /** One file attached to a release. */
@@ -246,7 +257,24 @@ object AppUpdateChecker {
 
     /** Reads a `releases/latest` answer, or null when it isn't one. Files still uploading are left out. */
     internal fun parseRelease(body: String): Release? = runCatching {
-        val release = json.parseToJsonElement(body) as? JsonObject ?: return null
+        (json.parseToJsonElement(body) as? JsonObject)?.let(::releaseFrom)
+    }.getOrNull()
+
+    /**
+     * Reads a `releases` listing, newest first as GitHub sends it, or null when
+     * the answer isn't a list. Entries that aren't releases are skipped, and so
+     * are drafts, which only the repository's own token can see anyway.
+     */
+    internal fun parseReleaseList(body: String): List<Release>? = runCatching {
+        val list = json.parseToJsonElement(body) as? JsonArray ?: return null
+        list.mapNotNull { element ->
+            val release = element as? JsonObject ?: return@mapNotNull null
+            if ((release["draft"] as? JsonPrimitive)?.booleanOrNull == true) return@mapNotNull null
+            releaseFrom(release)
+        }
+    }.getOrNull()
+
+    private fun releaseFrom(release: JsonObject): Release? {
         val tag = release.string("tag_name")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val url = release.string("html_url") ?: return null
         val assets = (release["assets"] as? JsonArray).orEmpty().mapNotNull { element ->
@@ -261,8 +289,18 @@ object AppUpdateChecker {
                 digest = asset.string("digest"),
             )
         }
-        Release(tag.removePrefix("v").removePrefix("V"), url, release.string("body"), assets)
-    }.getOrNull()
+        val version = tag.removePrefix("v").removePrefix("V")
+        return Release(
+            version = version,
+            url = url,
+            notes = release.string("body"),
+            assets = assets,
+            // A release named after its own tag says nothing the version doesn't.
+            title = release.string("name")?.trim()?.takeIf { it.isNotEmpty() && it != tag && it != version },
+            publishedAt = release.string("published_at"),
+            preRelease = (release["prerelease"] as? JsonPrimitive)?.booleanOrNull == true,
+        )
+    }
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 

@@ -113,6 +113,10 @@ object Http {
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        // The Proxy setting. Named here as well as installed as the default,
+        // which Android puts back to its own when the system proxy changes.
+        .proxySelector(NetworkProxy.selector)
+        .addNetworkInterceptor(NetworkProxy.retireStaleConnections)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
 

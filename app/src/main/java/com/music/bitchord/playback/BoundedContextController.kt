@@ -10,6 +10,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.withoutExplicitSongs
 import com.music.bitchord.data.settings.AppSettings
 import java.util.UUID
 import kotlin.random.Random
@@ -286,7 +287,10 @@ class BoundedContextController(
                 }
                 failures = 0
                 val source = boundedContextSource
-                val songs = page.songs.map { song ->
+                // The page the queue started from was shown without them; so
+                // is the rest of it as it comes in.
+                val pageSongs = if (AppSettings.hideExplicit.value) page.songs.withoutExplicitSongs() else page.songs
+                val songs = pageSongs.map { song ->
                     if (source == null) song else song.copy(
                         queueTier = QueueTier.CONTEXT,
                         playbackSource = source.title,

@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import android.app.Application
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -17,7 +18,9 @@ import coil3.svg.SvgDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.crash.CrashReporter
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.NetworkProxy
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.ui.player.AndroidPlayerHost
@@ -62,10 +65,27 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // The Proxy setting, before anything can build an HTTP client: OkHttp
+        // reads the proxy selector once, when a client is built, and the content
+        // providers that start next can build one. AppSettings isn't open yet,
+        // so the setting is read from storage here. See NetworkProxy.
+        NetworkProxy.install(
+            base.getSharedPreferences(AppSettings.PREFS_NAME, MODE_PRIVATE)
+                .getString(AppSettings.KEY_NETWORK_PROXY, null),
+        )
+    }
+
     @OptIn(UnstableApi::class)
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // The crash screen's own process shows one report and nothing else, so
+        // none of the app comes up behind it. See CrashReporter.
+        if (CrashReporter.isCrashProcess()) return
+        // First, so a crash anywhere below still ends on the crash screen.
+        CrashReporter.install(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
@@ -154,6 +174,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Which service translates lyrics, and the key it runs on: the listener's
+        // choice in Settings → Lyrics. Read on every translation, so a change
+        // applies to the next song without a restart.
+        LyricsTranslation.translator = { AppSettings.currentTranslator() }
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)
@@ -203,6 +227,12 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // new build was installed. A build that really does change its keys or
         // its bytes says so through AudioCache's own cache format instead.
         val clearImageCache = AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)
+        // A new version name since the last launch: its release notes are shown
+        // once, from MainActivity. Not on a fresh install, which has seen no
+        // other version to say what changed since.
+        if (AppSettings.consumeVersionNameChange(BuildConfig.VERSION_NAME)) {
+            AppSettings.setPendingWhatsNew(BuildConfig.VERSION_NAME)
+        }
         // Housekeeping nothing waits for, so it is not joined below: emptying a
         // full image cache is thousands of file deletes, and doing that on the
         // main thread held the first frame back by however long the disk took.
@@ -245,6 +275,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      */
     private val coilHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // The Proxy setting, as Http's clients take it.
+            .proxySelector(NetworkProxy.selector)
+            .addNetworkInterceptor(NetworkProxy.retireStaleConnections)
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

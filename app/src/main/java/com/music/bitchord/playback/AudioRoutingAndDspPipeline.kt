@@ -74,6 +74,12 @@ internal class AudioRoutingAndDspPipeline(
     private val transitioning: () -> Boolean,
     /** Rebuild both players for a float setting a running sink cannot change. */
     private val rebuildPlayers: (enableFloat: Boolean) -> Unit,
+    /**
+     * A Bluetooth output has just connected, and the music has moved over to
+     * it: for Resume on Bluetooth, which the service decides on. Not for the
+     * outputs already connected when watching starts.
+     */
+    private val onBluetoothOutputConnected: () -> Unit = {},
 ) {
     /** One player's processors, in the order its sink runs them. */
     class Deck(
@@ -98,8 +104,19 @@ internal class AudioRoutingAndDspPipeline(
             // would be a picker that had quietly broken the obvious behaviour.
             AudioRouting.forget()
             requestOutputReconfiguration()
+            // Registering the callback lists every output already there, and
+            // [watchOutputDevices] has noted the Bluetooth ones among them, so
+            // only one that has just connected gets through. Counted rather
+            // than tested with any(), which would stop noting at the first.
+            val connected = addedDevices.count { device ->
+                device.isSink &&
+                    AudioRouting.kindOf(device.type) == AudioRouting.Kind.BLUETOOTH &&
+                    connectedBluetoothOutputs.add(device.id)
+            }
+            if (connected > 0) announceBluetoothOutput()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
+            removedDevices.forEach { connectedBluetoothOutputs.remove(it.id) }
             // A chosen output that has been unplugged is no longer a choice.
             // Left set, its id matches nothing — and ids are reused, so it
             // would eventually match whatever device the framework hands that
@@ -120,6 +137,10 @@ internal class AudioRoutingAndDspPipeline(
      */
     var configuredFloatOutput = false
     private var outputReconfigureJob: Job? = null
+
+    /** The Bluetooth outputs connected now, by device id. Only the main thread touches it. */
+    private val connectedBluetoothOutputs = HashSet<Int>()
+    private var bluetoothConnectJob: Job? = null
     /**
      * One audio-processor set per player, because both carry per-sink state — a
      * delay line, filter memory — that two sinks cannot share.
@@ -168,11 +189,32 @@ internal class AudioRoutingAndDspPipeline(
 
     /** Starts following devices being plugged in and taken away. */
     fun watchOutputDevices() {
+        // Noted first, so the callback's opening list of everything already
+        // connected isn't taken for headphones that have just arrived.
+        runCatching { audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull()
+            ?.filter { AudioRouting.kindOf(it.type) == AudioRouting.Kind.BLUETOOTH }
+            ?.forEach { connectedBluetoothOutputs += it.id }
         audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
+    }
+
+    /**
+     * Tells the service once the music has been moved to the new output, and
+     * a moment after that: a headset is listed a little before its audio path
+     * is up, and the first second played into it would be lost. Not during a
+     * call, which Bluetooth headsets also connect for.
+     */
+    private fun announceBluetoothOutput() {
+        bluetoothConnectJob?.cancel()
+        bluetoothConnectJob = scope.launch {
+            outputReconfigureJob?.join()
+            delay(BLUETOOTH_SETTLE_MS)
+            if (audioManager?.mode == AudioManager.MODE_NORMAL) onBluetoothOutputConnected()
+        }
     }
 
     /** The service is going: close the effect session and stop watching the outputs. */
     fun release() {
+        bluetoothConnectJob?.cancel()
         closeAudioEffectSession()
         bluetoothTracker.stop()
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
@@ -723,6 +765,9 @@ internal class AudioRoutingAndDspPipeline(
     companion object {
         /** Shortest gap "skip silence" is allowed to touch. */
         const val MIN_SILENCE_US = 1_000_000L
+
+        /** How long after a Bluetooth output is listed its audio path is taken to be up. */
+        private const val BLUETOOTH_SETTLE_MS = 1_500L
 
         /** Whether an output device of [type] is a USB DAC, headset or accessory. */
         fun isUsbOutput(type: Int): Boolean =

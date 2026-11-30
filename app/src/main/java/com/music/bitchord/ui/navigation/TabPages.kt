@@ -31,6 +31,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.model.withoutExplicitResults
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.SourceRegistry
@@ -261,7 +262,13 @@ fun SearchTab(
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
-    val results by viewModel.results.collectAsStateWithLifecycle()
+    val loadedResults by viewModel.results.collectAsStateWithLifecycle()
+    // Hide Explicit Content leaves explicit songs, albums and singles out.
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val results = remember(loadedResults, hideExplicit) {
+        val loaded = loadedResults as? UiState.Success
+        if (hideExplicit && loaded != null) UiState.Success(loaded.data.withoutExplicitResults()) else loadedResults
+    }
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()

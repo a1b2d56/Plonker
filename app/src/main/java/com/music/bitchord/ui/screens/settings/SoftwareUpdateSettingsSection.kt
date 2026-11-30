@@ -28,9 +28,11 @@ import com.music.bitchord.ui.icons.SfIcons
  *
  * A version skipped from that alert is still listed here — skipping only
  * stops it being announced — so this is also the way back to it.
+ *
+ * [onOpenChangelog] opens the notes of every release, the installed one marked.
  */
 @Composable
-internal fun SoftwareUpdateSettingsGroup(search: SettingsSearch) {
+internal fun SoftwareUpdateSettingsGroup(search: SettingsSearch, onOpenChangelog: () -> Unit) {
     val context = LocalContext.current
     val checkState by AppUpdateChecker.checkState.collectAsStateWithLifecycle()
     val update by AppUpdateChecker.available.collectAsStateWithLifecycle()
@@ -96,6 +98,16 @@ internal fun SoftwareUpdateSettingsGroup(search: SettingsSearch) {
             }
         }
 
+        val changelogTitle = stringResource(R.string.changelog)
+        row(changelogTitle, "changelog", "release notes", "what's new", "whats new", "history", "version") {
+            SettingsRow(
+                icon = SfIcons.Notes,
+                title = changelogTitle,
+                subtitle = stringResource(R.string.changelog_subtitle),
+                onClick = onOpenChangelog,
+            )
+        }
+
         val autoCheckTitle = stringResource(R.string.update_auto_check)
         row(autoCheckTitle, "update", "automatic", "startup", "launch") {
             SettingsRow(
@@ -114,10 +126,11 @@ internal fun SoftwareUpdateSettingsGroup(search: SettingsSearch) {
     }
 }
 
+/** What a failed check says; [changelog] for the Changelog page's fetch rather than the update check. */
 @StringRes
-private fun CheckFailure.message(): Int = when (this) {
+internal fun CheckFailure.message(changelog: Boolean = false): Int = when (this) {
     CheckFailure.OFFLINE -> R.string.update_check_offline
     CheckFailure.NO_RELEASES -> R.string.update_check_no_releases
     CheckFailure.RATE_LIMITED -> R.string.update_check_rate_limited
-    CheckFailure.SERVER -> R.string.update_check_failed
+    CheckFailure.SERVER -> if (changelog) R.string.changelog_failed else R.string.update_check_failed
 }

@@ -17,6 +17,7 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
@@ -293,6 +294,14 @@ object AppSettings {
     val skipSilence = MutableStateFlow(false)
     val pauseOnZeroVolume = MutableStateFlow(false)
 
+    /**
+     * Picks a paused song back up when Bluetooth headphones, earbuds or a
+     * speaker connect. It never starts anything from nothing: there has to be
+     * a song loaded and ready, the way there is after the same device
+     * disconnecting paused it.
+     */
+    val resumeOnBluetooth = MutableStateFlow(false)
+
     /** Requested PCM representation at the Android AudioTrack boundary. */
     val outputPcmMode = MutableStateFlow(OutputPcmMode.PCM_16)
 
@@ -508,6 +517,29 @@ object AppSettings {
      */
     val skippedUpdateVersion = MutableStateFlow("")
 
+    /**
+     * The version whose release notes are still to be shown, or "" for none.
+     * Set on the first launch after an update, and cleared once the notes have
+     * been seen or GitHub has said there are none for that version.
+     */
+    val pendingWhatsNew = MutableStateFlow("")
+
+    /**
+     * While on, plays leave nothing behind: no YouTube Music history entry,
+     * no Replay minutes, no Last.fm or ListenBrainz scrobble. What was
+     * recorded before stays where it is.
+     */
+    val pauseListeningHistory = MutableStateFlow(false)
+
+    /** While on, searches (the Addons search too) aren't added to the recent list. */
+    val pauseSearchHistory = MutableStateFlow(false)
+
+    /**
+     * Marks the app's windows secure: screenshots and screen recordings of it
+     * come out black, and the recent apps screen shows its card blank.
+     */
+    val blockScreenshots = MutableStateFlow(false)
+
     /** Show the output / Listen Together pill under the player's transport. */
     val showListenTogetherButton = MutableStateFlow(false)
 
@@ -541,6 +573,18 @@ object AppSettings {
     /** Hides the device status bar (clock, battery, notifications) while the main player is open. */
     val hideStatusBarInPlayer = MutableStateFlow(false)
 
+    /** Keeps the screen from timing out while the full-screen player is open. */
+    val keepScreenOnInPlayer = MutableStateFlow(false)
+
+    /**
+     * Where the app's own connections go: "" for straight out, or a proxy such
+     * as `socks5://127.0.0.1:1080` or `http://10.0.0.2:8080`. See
+     * [com.music.bitchord.data.NetworkProxy], which reads this before anything
+     * else connects. Kept to this device, since a proxy on one network is
+     * usually nowhere to be found on another.
+     */
+    val networkProxy = MutableStateFlow("")
+
     /** Hides the "Playing from" / "Played by" caption at the top of the main player. */
     val hideSongStatus = MutableStateFlow(false)
 
@@ -557,6 +601,13 @@ object AppSettings {
 
     /** Home's Recents shelf. */
     val hideRecents = MutableStateFlow(false)
+
+    /**
+     * Leaves what YouTube marks explicit out of Home, search, album, playlist
+     * and artist pages, and out of what radio and AutoPlay queue up. Downloads,
+     * the library and local files are the listener's own and stay as they are.
+     */
+    val hideExplicit = MutableStateFlow(false)
 
     /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
     val hideHomeVideos = MutableStateFlow(false)
@@ -659,6 +710,19 @@ object AppSettings {
      * happened to be reading the day the setting was written.
      */
     val translationLanguage = MutableStateFlow("")
+
+    /**
+     * Who translates lyrics: Google's free web translator, or DeepL, OpenAI,
+     * Claude or Gemini on the listener's own key ([translatorKeys]). One of
+     * those with no key yet translates with Google until it has one.
+     */
+    val lyricsTranslator = MutableStateFlow(LyricsTranslation.Provider.GOOGLE)
+
+    /** The API key saved for each translator that takes one. Kept in the encrypted store, never exported. */
+    val translatorKeys = MutableStateFlow<Map<LyricsTranslation.Provider, String>>(emptyMap())
+
+    /** The model named for each language-model translator; blank or absent is its default. */
+    val translatorModels = MutableStateFlow<Map<LyricsTranslation.Provider, String>>(emptyMap())
 
     /**
      * Plays a looping video behind the cover art on the player when one is
@@ -1099,7 +1163,7 @@ object AppSettings {
      * one here was a measurable slice of cold start.
      */
     fun init(context: Context, authStore: AuthStore) {
-        prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         this.authStore = authStore
         com.music.bitchord.data.spotify.LocalPlaylistStore.init(context)
         com.music.bitchord.data.OfflinePlaylists.init(
@@ -1149,6 +1213,7 @@ object AppSettings {
         }.getOrDefault(AutomixPerformanceMode.BALANCED)
         skipSilence.value = prefs.getBoolean(KEY_SKIP_SILENCE, false)
         pauseOnZeroVolume.value = prefs.getBoolean(KEY_PAUSE_ON_ZERO_VOLUME, false)
+        resumeOnBluetooth.value = prefs.getBoolean(KEY_RESUME_ON_BLUETOOTH, false)
         outputPcmMode.value = runCatching {
             OutputPcmMode.valueOf(
                 prefs.getString(KEY_OUTPUT_PCM_MODE, OutputPcmMode.PCM_16.name)
@@ -1208,6 +1273,10 @@ object AppSettings {
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
         autoCheckUpdates.value = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         skippedUpdateVersion.value = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, "").orEmpty()
+        pendingWhatsNew.value = prefs.getString(KEY_PENDING_WHATS_NEW, "").orEmpty()
+        pauseListeningHistory.value = prefs.getBoolean(KEY_PAUSE_LISTENING_HISTORY, false)
+        pauseSearchHistory.value = prefs.getBoolean(KEY_PAUSE_SEARCH_HISTORY, false)
+        blockScreenshots.value = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         bedsideDimmed.value = prefs.getBoolean(KEY_BEDSIDE_DIMMED, false)
@@ -1221,12 +1290,15 @@ object AppSettings {
         stopOnTaskRemoved.value = prefs.getBoolean(KEY_STOP_ON_TASK_REMOVED, true)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
+        keepScreenOnInPlayer.value = prefs.getBoolean(KEY_KEEP_SCREEN_ON_IN_PLAYER, false)
+        networkProxy.value = prefs.getString(KEY_NETWORK_PROXY, "").orEmpty()
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
+        hideExplicit.value = prefs.getBoolean(KEY_HIDE_EXPLICIT, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
@@ -1255,6 +1327,17 @@ object AppSettings {
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
+        lyricsTranslator.value = prefs.getString(KEY_LYRICS_TRANSLATOR, null)
+            ?.let { saved -> LyricsTranslation.Provider.entries.firstOrNull { it.name == saved } }
+            ?: LyricsTranslation.Provider.GOOGLE
+        translatorKeys.value = LyricsTranslation.Provider.entries
+            .mapNotNull { provider -> translatorKeyPref(provider)?.let { provider to readSecret(it) } }
+            .toMap()
+        translatorModels.value = LyricsTranslation.Provider.entries
+            .mapNotNull { provider ->
+                translatorModelPref(provider)?.let { provider to prefs.getString(it, "").orEmpty() }
+            }
+            .toMap()
         if (highPerformanceMode.value) {
             reduceAnimation.value = false
             reduceDynamicBlurSetting.value = false
@@ -1373,10 +1456,26 @@ object AppSettings {
      */
     fun consumeVersionUpdate(currentVersionCode: Int): Boolean {
         val last = prefs.getInt(KEY_LAST_VERSION_CODE, currentVersionCode)
-        if (last != currentVersionCode) {
+        // Written when absent too: a value never seeded reads as the current
+        // code on every launch, and no update would ever be noticed.
+        if (last != currentVersionCode || !prefs.contains(KEY_LAST_VERSION_CODE)) {
             prefs.edit().putInt(KEY_LAST_VERSION_CODE, currentVersionCode).apply()
         }
         return currentVersionCode > last
+    }
+
+    /**
+     * True on the first launch of a [versionName] other than the last one
+     * recorded: when the release notes for it are worth offering. A fresh
+     * install has seen no version before and gets nothing; someone updating
+     * from a build that didn't record its name yet has finished the welcome
+     * pages, and that is what marks them out.
+     */
+    fun consumeVersionNameChange(versionName: String): Boolean {
+        val last = prefs.getString(KEY_LAST_VERSION_NAME, null)
+        if (last == versionName) return false
+        prefs.edit().putString(KEY_LAST_VERSION_NAME, versionName).apply()
+        return last != null || prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
     }
 
     /**
@@ -1934,6 +2033,96 @@ object AppSettings {
     fun setSkippedUpdateVersion(version: String) {
         skippedUpdateVersion.value = version
         prefs.edit().putString(KEY_SKIPPED_UPDATE_VERSION, version).apply()
+    }
+
+    /** "" once the notes for the version have been shown or found missing; see [pendingWhatsNew]. */
+    fun setPendingWhatsNew(version: String) {
+        pendingWhatsNew.value = version
+        prefs.edit().putString(KEY_PENDING_WHATS_NEW, version).apply()
+    }
+
+    fun setPauseListeningHistory(value: Boolean) {
+        pauseListeningHistory.value = value
+        prefs.edit().putBoolean(KEY_PAUSE_LISTENING_HISTORY, value).apply()
+    }
+
+    fun setPauseSearchHistory(value: Boolean) {
+        pauseSearchHistory.value = value
+        prefs.edit().putBoolean(KEY_PAUSE_SEARCH_HISTORY, value).apply()
+    }
+
+    fun setBlockScreenshots(value: Boolean) {
+        blockScreenshots.value = value
+        prefs.edit().putBoolean(KEY_BLOCK_SCREENSHOTS, value).apply()
+    }
+
+    fun setHideExplicit(value: Boolean) {
+        hideExplicit.value = value
+        prefs.edit().putBoolean(KEY_HIDE_EXPLICIT, value).apply()
+    }
+
+    fun setResumeOnBluetooth(value: Boolean) {
+        resumeOnBluetooth.value = value
+        prefs.edit().putBoolean(KEY_RESUME_ON_BLUETOOTH, value).apply()
+    }
+
+    fun setKeepScreenOnInPlayer(value: Boolean) {
+        keepScreenOnInPlayer.value = value
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON_IN_PLAYER, value).apply()
+    }
+
+    /**
+     * [value] as typed, trimmed; "" turns the proxy off. Takes effect for
+     * the next connection made, see [com.music.bitchord.data.NetworkProxy.set].
+     */
+    fun setNetworkProxy(value: String) {
+        val address = value.trim()
+        networkProxy.value = address
+        prefs.edit().putString(KEY_NETWORK_PROXY, address).apply()
+        com.music.bitchord.data.NetworkProxy.set(address)
+    }
+
+    fun setLyricsTranslator(value: LyricsTranslation.Provider) {
+        lyricsTranslator.value = value
+        prefs.edit().putString(KEY_LYRICS_TRANSLATOR, value.name).apply()
+    }
+
+    /** Saves [provider]'s key, and its model where it has one; a blank model is its default. */
+    fun setTranslatorCredentials(provider: LyricsTranslation.Provider, apiKey: String, model: String) {
+        val keyPref = translatorKeyPref(provider) ?: return
+        val key = apiKey.trim()
+        writeSecret(keyPref, key)
+        translatorKeys.value = translatorKeys.value + (provider to key)
+        translatorModelPref(provider)?.let { modelPref ->
+            val name = model.trim()
+            prefs.edit().putString(modelPref, name).apply()
+            translatorModels.value = translatorModels.value + (provider to name)
+        }
+    }
+
+    /** What lyrics are translated with right now; see [LyricsTranslation.translator]. */
+    fun currentTranslator(): LyricsTranslation.Translator {
+        val provider = lyricsTranslator.value
+        return LyricsTranslation.Translator(
+            provider = provider,
+            apiKey = translatorKeys.value[provider].orEmpty(),
+            model = translatorModels.value[provider].orEmpty(),
+        )
+    }
+
+    private fun translatorKeyPref(provider: LyricsTranslation.Provider): String? = when (provider) {
+        LyricsTranslation.Provider.GOOGLE -> null
+        LyricsTranslation.Provider.DEEPL -> KEY_TRANSLATOR_KEY_DEEPL
+        LyricsTranslation.Provider.OPENAI -> KEY_TRANSLATOR_KEY_OPENAI
+        LyricsTranslation.Provider.CLAUDE -> KEY_TRANSLATOR_KEY_CLAUDE
+        LyricsTranslation.Provider.GEMINI -> KEY_TRANSLATOR_KEY_GEMINI
+    }
+
+    private fun translatorModelPref(provider: LyricsTranslation.Provider): String? = when (provider) {
+        LyricsTranslation.Provider.GOOGLE, LyricsTranslation.Provider.DEEPL -> null
+        LyricsTranslation.Provider.OPENAI -> KEY_TRANSLATOR_MODEL_OPENAI
+        LyricsTranslation.Provider.CLAUDE -> KEY_TRANSLATOR_MODEL_CLAUDE
+        LyricsTranslation.Provider.GEMINI -> KEY_TRANSLATOR_MODEL_GEMINI
     }
 
     fun setShowListenTogetherButton(value: Boolean) {
@@ -2807,6 +2996,10 @@ object AppSettings {
         KEY_SPOTIFY_SPDC_TOKEN,
         KEY_TIDAL_TOKEN,
         KEY_PAXSENIX_API_KEY,
+        KEY_TRANSLATOR_KEY_DEEPL,
+        KEY_TRANSLATOR_KEY_OPENAI,
+        KEY_TRANSLATOR_KEY_CLAUDE,
+        KEY_TRANSLATOR_KEY_GEMINI,
     )
 
     /**
@@ -2827,6 +3020,9 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
+        KEY_LAST_VERSION_NAME,
+        KEY_PENDING_WHATS_NEW,
+        KEY_NETWORK_PROXY,
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -3031,6 +3227,30 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+    private const val KEY_LAST_VERSION_NAME = "last_version_name"
+    private const val KEY_PENDING_WHATS_NEW = "pending_whats_new"
+    private const val KEY_PAUSE_LISTENING_HISTORY = "pause_listening_history"
+    private const val KEY_PAUSE_SEARCH_HISTORY = "pause_search_history"
+    /** Read before AppSettings is, by the crash screen in its own process too. */
+    internal const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
+    private const val KEY_HIDE_EXPLICIT = "hide_explicit"
+    private const val KEY_RESUME_ON_BLUETOOTH = "resume_on_bluetooth"
+    private const val KEY_KEEP_SCREEN_ON_IN_PLAYER = "keep_screen_on_in_player"
+
+    /** Read before AppSettings is, by [com.music.bitchord.data.NetworkProxy.install]. */
+    internal const val KEY_NETWORK_PROXY = "network_proxy"
+
+    /** The settings file, for the few readers that run before [init] or without it. */
+    internal const val PREFS_NAME = "bitchord_settings"
+
+    private const val KEY_LYRICS_TRANSLATOR = "lyrics_translator"
+    private const val KEY_TRANSLATOR_KEY_DEEPL = "translator_key_deepl"
+    private const val KEY_TRANSLATOR_KEY_OPENAI = "translator_key_openai"
+    private const val KEY_TRANSLATOR_KEY_CLAUDE = "translator_key_claude"
+    private const val KEY_TRANSLATOR_KEY_GEMINI = "translator_key_gemini"
+    private const val KEY_TRANSLATOR_MODEL_OPENAI = "translator_model_openai"
+    private const val KEY_TRANSLATOR_MODEL_CLAUDE = "translator_model_claude"
+    private const val KEY_TRANSLATOR_MODEL_GEMINI = "translator_model_gemini"
 }
 
 /**

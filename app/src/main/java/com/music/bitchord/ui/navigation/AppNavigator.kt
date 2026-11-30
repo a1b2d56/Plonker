@@ -54,6 +54,9 @@ sealed interface AppRoute {
 
     /** The Equalizer's headphone search: AutoEQ corrections by model. */
     data object EqualizerHeadphones : AppRoute
+
+    /** Software Update's Changelog: every release on GitHub and its notes. */
+    data object Changelog : AppRoute
 }
 
 /**

@@ -39,6 +39,7 @@ import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MoodGridPage
+import com.music.bitchord.ui.screens.ChangelogScreen
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.SourcesScreen
@@ -69,6 +70,10 @@ class AppOverlayState {
     var showTidalLogin by mutableStateOf(false)
     var showMonochromeEditor by mutableStateOf(false)
     var showBedsideMode by mutableStateOf(false)
+
+    /** The lyric translator whose API key is being edited, or null. */
+    var editingTranslatorKey by mutableStateOf<com.music.bitchord.data.lyrics.LyricsTranslation.Provider?>(null)
+    var showProxyEditor by mutableStateOf(false)
 }
 
 /** What the pushed pages reach that lives with the app: playback, menus, Replay. */
@@ -101,7 +106,7 @@ fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.Spotify, AppRoute.Tidal, AppRoute.Discord, AppRoute.AccountScrobbling, AppRoute.Sources,
     AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
     AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
-    is AppRoute.SettingsSection -> true
+    is AppRoute.SettingsSection, AppRoute.Changelog -> true
     else -> false
 }
 
@@ -314,11 +319,14 @@ fun RoutePage(
                 onApplied = { navigator.pop() },
                 contentPadding = listPadding,
             )
+        } else if (pageRoute == AppRoute.Changelog) {
+            ChangelogScreen(contentPadding = listPadding)
         } else if (pageRoute is AppRoute.SettingsChoice) {
             SettingsChoicePage(
                 choice = pageRoute.choice,
                 onChosen = { navigator.pop() },
                 onConfirmBitPerfect = { confirmBitPerfect = it },
+                onNeedsTranslatorKey = { editingTranslatorKey = it },
                 contentPadding = listPadding,
             )
         } else if (pageRoute == AppRoute.Settings || pageRoute is AppRoute.SettingsSection) {
@@ -350,6 +358,9 @@ fun RoutePage(
                 onEditSignatureApi = { editingSignatureApi = true },
                 onConfirmBitPerfect = { confirmBitPerfect = it },
                 onConfirmFixedVolume = { confirmFixedVolume = true },
+                onOpenChangelog = { navigator.push(AppRoute.Changelog) },
+                onEditTranslatorKey = { editingTranslatorKey = it },
+                onEditProxy = { showProxyEditor = true },
                 contentPadding = listPadding,
             )
         }

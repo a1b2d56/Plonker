@@ -896,7 +896,13 @@ fun NowPlayingScreen(
     // recomposition: this is a piece of state on the window, not a per-frame
     // value, and the panel now outlives a track change (see above), so there is
     // no longer a whole-player recomposition standing behind it as a backstop.
-    KeepScreenOn(enabled = lyricsOpen)
+    //
+    // The Keep Screen On setting widens the same hold to the whole player. It
+    // has to be held here, on the player's own window: the player is a sheet
+    // in a window of its own, so a flag on the activity's window underneath
+    // does nothing while it is up.
+    val keepScreenOnInPlayer by PlayerSettings.keepScreenOn.collectAsStateWithLifecycle()
+    KeepScreenOn(enabled = lyricsOpen || keepScreenOnInPlayer)
 
     // Back out of full screen to the player, as its corner button does, rather
     // than past it to the mini player: with the phone lying flat no sensor

@@ -236,6 +236,9 @@ internal class PlaybackHistoryAndSleepTimer(
     /** The progress sampler's tick while [player] is playing. */
     fun sample(player: ExoPlayer) {
         lastPositionSeconds = player.currentPosition / 1000
+        // A song playing while listening history is paused is never a
+        // ListenBrainz listen, even if history is back on by the time it ends.
+        if (AppSettings.pauseListeningHistory.value) listenBrainzStartMs = 0L
         player.currentMediaItem?.mediaId?.let {
             PlaybackTracker.onProgress(it, lastPositionSeconds)
         }
@@ -265,8 +268,8 @@ internal class PlaybackHistoryAndSleepTimer(
         // should still reach ListenBrainz.
         val lastSong = listenBrainzSong
         if (lastSong != null && listenBrainzStartMs > 0L) {
-            val lbEnabled =
-                AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+            val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value &&
+                !AppSettings.pauseListeningHistory.value
             val lbToken = AppSettings.listenBrainzToken.value
             if (lbEnabled && lbToken.isNotBlank()) {
                 val lastStart = listenBrainzStartMs
@@ -304,6 +307,7 @@ internal class PlaybackHistoryAndSleepTimer(
                 AppSettings.scrobbleMinDuration,
                 AppSettings.scrobbleDelayPercent,
                 AppSettings.scrobbleDelaySeconds,
+                AppSettings.pauseListeningHistory,
             ) { values ->
                 ScrobblingSnapshot(
                     lastfmEnabled = values[0] as Boolean,
@@ -317,9 +321,13 @@ internal class PlaybackHistoryAndSleepTimer(
                     minDuration = values[8] as Int,
                     delayPercent = values[9] as Float,
                     delaySeconds = values[10] as Int,
+                    historyPaused = values[11] as Boolean,
                 )
             }.collectLatest { snapshot ->
+                // Paused history takes the manager down, which drops the
+                // pending scrobble and the now playing update with it.
                 val shouldEnable = AppSettings.scrobblingAvailable &&
+                    !snapshot.historyPaused &&
                     snapshot.lastfmEnabled &&
                     snapshot.scrobbleEnabled &&
                     snapshot.sessionKey.isNotBlank() &&
@@ -372,6 +380,7 @@ internal class PlaybackHistoryAndSleepTimer(
         val minDuration: Int,
         val delayPercent: Float,
         val delaySeconds: Int,
+        val historyPaused: Boolean,
     )
 
     /**
@@ -380,7 +389,8 @@ internal class PlaybackHistoryAndSleepTimer(
      * stays a no-op whenever ListenBrainz is switched off.
      */
     private fun submitListenBrainzFinished(song: Song, startMs: Long, durationMs: Long?) {
-        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value &&
+            !AppSettings.pauseListeningHistory.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         val endMs = System.currentTimeMillis()
@@ -391,7 +401,8 @@ internal class PlaybackHistoryAndSleepTimer(
 
     /** Sends a ListenBrainz "now playing" update for the current track. */
     private fun submitListenBrainzPlayingNow(song: Song, positionMs: Long, durationMs: Long?) {
-        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value &&
+            !AppSettings.pauseListeningHistory.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         scope.launch {

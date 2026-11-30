@@ -1,6 +1,8 @@
 package com.music.bitchord.ui.screens.settings
 
 import android.widget.Toast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -160,6 +162,69 @@ internal fun YourDataSettingsGroup(
                 title = importDataTitle,
                 subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
                 onClick = onImportData,
+            )
+        }
+    }
+}
+
+/**
+ * What the app keeps a record of, and what it lets out of the screen. Pausing
+ * a history stops it being added to; nothing already in it is removed.
+ */
+@Composable
+internal fun PrivacySettingsGroup(search: SettingsSearch) {
+    val pauseListening by AppSettings.pauseListeningHistory.collectAsStateWithLifecycle()
+    val pauseSearch by AppSettings.pauseSearchHistory.collectAsStateWithLifecycle()
+    val blockScreenshots by AppSettings.blockScreenshots.collectAsStateWithLifecycle()
+
+    SearchableSettingsGroup(
+        search,
+        header = stringResource(R.string.privacy),
+        footer = stringResource(R.string.privacy_footer),
+    ) {
+        val pauseListeningTitle = stringResource(R.string.pause_listening_history)
+        row(pauseListeningTitle, "history", "privacy", "incognito", "scrobble", "replay", "last.fm", "listenbrainz") {
+            SettingsRow(
+                icon = SfIcons.History,
+                title = pauseListeningTitle,
+                subtitle = stringResource(R.string.pause_listening_history_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = pauseListening,
+                        onCheckedChange = AppSettings::setPauseListeningHistory,
+                    )
+                },
+                onClick = { AppSettings.setPauseListeningHistory(!pauseListening) },
+            )
+        }
+        val pauseSearchTitle = stringResource(R.string.pause_search_history)
+        row(pauseSearchTitle, "history", "privacy", "incognito", "search", "recent") {
+            SettingsRow(
+                icon = Icons.Rounded.Search,
+                title = pauseSearchTitle,
+                subtitle = stringResource(R.string.pause_search_history_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = pauseSearch,
+                        onCheckedChange = AppSettings::setPauseSearchHistory,
+                    )
+                },
+                onClick = { AppSettings.setPauseSearchHistory(!pauseSearch) },
+            )
+        }
+        val blockScreenshotsTitle = stringResource(R.string.block_screenshots)
+        row(blockScreenshotsTitle, "privacy", "screenshot", "screen recording", "secure", "recents") {
+            SettingsRow(
+                icon = SfIcons.Lock,
+                title = blockScreenshotsTitle,
+                subtitle = stringResource(R.string.block_screenshots_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = blockScreenshots,
+                        onCheckedChange = AppSettings::setBlockScreenshots,
+                    )
+                },
+                onClick = { AppSettings.setBlockScreenshots(!blockScreenshots) },
             )
         }
     }

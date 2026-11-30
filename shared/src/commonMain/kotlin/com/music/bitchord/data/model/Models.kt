@@ -407,6 +407,8 @@ data class BrowseItem(
     val subtitle: String,
     val thumbnailUrl: String?,
     val type: BrowseType,
+    /** YouTube's explicit badge is on it: an album or single with explicit lyrics. */
+    val isExplicit: Boolean = false,
 )
 
 /** Search rows are heterogeneous once filters other than "Songs" are used. */
@@ -440,6 +442,8 @@ data class ShelfItem(
      * picture the player can show. Drawn as a 16:9 card, as the web player does.
      */
     val isVideo: Boolean = false,
+    /** YouTube's explicit badge is on it — see [withoutExplicit]. */
+    val isExplicit: Boolean = false,
 )
 
 /** How a shelf's items are laid out — the web player's `ShelfLayout`, by the same rules. */
@@ -506,6 +510,29 @@ fun List<HomeShelf>.withoutVideos(): List<HomeShelf> = mapNotNull { shelf ->
     if (shelf.layout == ShelfLayout.VIDEO) return@mapNotNull null
     val items = shelf.items.filterNot { it.isVideo }
     if (items.isEmpty()) null else shelf.copy(items = items)
+}
+
+/**
+ * Shelves without the cards YouTube marks explicit, for Hide Explicit
+ * Content. A shelf left with nothing goes too, rather than as an empty row.
+ */
+fun List<HomeShelf>.withoutExplicit(): List<HomeShelf> = mapNotNull { shelf ->
+    if (shelf.items.none { it.isExplicit }) return@mapNotNull shelf
+    val items = shelf.items.filterNot { it.isExplicit }
+    if (items.isEmpty()) null else shelf.copy(items = items)
+}
+
+/** Songs without the ones YouTube marks explicit. A song it says nothing about stays. */
+fun List<Song>.withoutExplicitSongs(): List<Song> =
+    if (none { it.isExplicit == true }) this else filterNot { it.isExplicit == true }
+
+/** Search rows without explicit songs, albums and singles. */
+fun List<SearchResult>.withoutExplicitResults(): List<SearchResult> = filterNot { row ->
+    when (row) {
+        is SearchResult.TopTrack -> row.song.isExplicit == true
+        is SearchResult.Track -> row.song.isExplicit == true
+        is SearchResult.Browse -> row.item.isExplicit
+    }
 }
 
 /**
@@ -747,4 +774,17 @@ sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
+}
+
+/**
+ * The page without explicit songs, explicit cards in its shelves, or explicit
+ * suggestions: an artist's page and a playlist under Hide Explicit Content.
+ */
+fun DetailPage.withoutExplicit(): DetailPage {
+    val loaded = songs as? UiState.Success
+    return copy(
+        songs = if (loaded != null) UiState.Success(loaded.data.withoutExplicitSongs()) else songs,
+        sections = sections.withoutExplicit(),
+        suggestedSongs = suggestedSongs.withoutExplicitSongs(),
+    )
 }

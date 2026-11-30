@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosMotion
@@ -29,12 +30,16 @@ internal fun LyricsSettingsGroup(
     search: SettingsSearch,
     onLyricsSources: () -> Unit,
     onTranslationLanguage: () -> Unit,
+    onOpenChoice: (SettingsChoiceKind) -> Unit = {},
+    onEditTranslatorKey: (LyricsTranslation.Provider) -> Unit = {},
 ) {
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val romanizedLyrics by AppSettings.romanizedLyrics.collectAsStateWithLifecycle()
+    val translator by AppSettings.lyricsTranslator.collectAsStateWithLifecycle()
+    val translatorKeys by AppSettings.translatorKeys.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.lyrics)) {
         val syncedLyricsTitle = stringResource(R.string.synced_lyrics)
@@ -60,9 +65,12 @@ internal fun LyricsSettingsGroup(
         val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)
         val translationLanguageTitle = stringResource(R.string.translation_language)
         val romanizedLyricsTitle = stringResource(R.string.romanized_lyrics)
+        val translatorTitle = stringResource(R.string.lyrics_translator)
+        val apiKeyTitle = stringResource(R.string.translator_api_key)
         row(
             lyricsBlurTitle, "lyrics", "blur", "sources", "translation",
             "romanize", "romanise", "romaji", "pinyin", "latin", "pronunciation",
+            translatorTitle, "translator", "deepl", "openai", "chatgpt", "claude", "gemini", "api key",
             divided = false,
         ) {
             AnimatedVisibility(
@@ -110,6 +118,35 @@ internal fun LyricsSettingsGroup(
                         trailing = { Chevron() },
                         onClick = onTranslationLanguage,
                     )
+                    RowDivider()
+                    // Google's free translator unless the listener brings a key
+                    // for one of the others.
+                    SettingsRow(
+                        icon = SfIcons.Translate,
+                        title = translatorTitle,
+                        value = translator.label(),
+                        onClick = { onOpenChoice(SettingsChoiceKind.LYRICS_TRANSLATOR) },
+                    )
+                    AnimatedVisibility(
+                        visible = translator.needsKey,
+                        enter = expandVertically(IosMotion.cardSpring()) + fadeIn(),
+                        exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
+                    ) {
+                        Column {
+                            RowDivider()
+                            SettingsRow(
+                                icon = SfIcons.Key,
+                                title = apiKeyTitle,
+                                subtitle = if (translatorKeys[translator].isNullOrBlank()) {
+                                    stringResource(R.string.translator_api_key_missing)
+                                } else {
+                                    stringResource(R.string.translator_api_key_saved, translator.label())
+                                },
+                                trailing = { Chevron() },
+                                onClick = { onEditTranslatorKey(translator) },
+                            )
+                        }
+                    }
                     RowDivider()
                     // The player's Romanize button is per song and forgets;
                     // this is the same thing left on.

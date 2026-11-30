@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -115,6 +116,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.music.bitchord.auth.DiscordLoginScreen
 import com.music.bitchord.auth.SpotifyLoginScreen
@@ -122,6 +124,9 @@ import com.music.bitchord.auth.TidalLoginScreen
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
 import com.music.bitchord.data.AppUpdateChecker
+import com.music.bitchord.data.Changelog
+import com.music.bitchord.data.lyrics.LyricsTranslation
+import com.music.bitchord.crash.CrashReporter
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.listentogether.JamInviteLink
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -136,6 +141,7 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.model.withoutExplicit
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
 import kotlinx.coroutines.Dispatchers
@@ -245,6 +251,9 @@ import com.music.bitchord.ui.components.TranslationLanguageDialog
 import com.music.bitchord.ui.components.LyricsSourcesDialog
 import com.music.bitchord.ui.components.ServerEditorHost
 import com.music.bitchord.ui.components.UpdateAvailableDialog
+import com.music.bitchord.ui.components.WhatsNewDialog
+import com.music.bitchord.ui.components.ConfirmationAlert
+import com.music.bitchord.ui.screens.settings.label
 import com.music.bitchord.ui.navigation.AppAlertHost
 import com.music.bitchord.ui.navigation.BrowseMenuActions
 import com.music.bitchord.ui.navigation.BrowseMenuHost
@@ -344,6 +353,20 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
+        // Block Screenshots. Started before the composition, so with the setting
+        // on not even the first frame, nor the Recents thumbnail made of it, is
+        // shown unguarded: a StateFlow hands over its value at once and this
+        // scope runs it on the spot. Sheets, dialogs and menus opened from here
+        // take the flag from this window as they open.
+        lifecycleScope.launch {
+            AppSettings.blockScreenshots.collect { block ->
+                if (block) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+        }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
                         val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
@@ -635,6 +658,8 @@ private fun BitChordApp(
     var showTidalLogin by overlays::showTidalLogin
     var showMonochromeEditor by overlays::showMonochromeEditor
     var showBedsideMode by overlays::showBedsideMode
+    var editingTranslatorKey by overlays::editingTranslatorKey
+    var showProxyEditor by overlays::showProxyEditor
     var discordDialog by alerts::discordDialog
     var songActions by remember { mutableStateOf<Song?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
@@ -800,15 +825,17 @@ private fun BitChordApp(
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     val offlineActive by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val offlinePicksTitle = stringResource(R.string.shelf_quick_picks)
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, offlineActive, offlinePicksTitle) {
+    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, offlineActive, offlinePicksTitle) {
         val loaded = homeState as? UiState.Success
-        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents)) {
+        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents || hideExplicit)) {
             var shelves = loaded.data
             if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
+            if (hideExplicit) shelves = shelves.withoutExplicit()
             shelves
         } else {
             loaded?.data
@@ -865,6 +892,24 @@ private fun BitChordApp(
         if (updateNotice != null && !updateDialogShown) {
             updateDialogShown = true
             AppUpdateChecker.showDialog()
+        }
+    }
+
+    // A crash in the background last time, or a crash screen Android didn't
+    // let open: offered once, ahead of the other launch alerts. See CrashReporter.
+    var crashNotice by rememberSaveable { mutableStateOf(CrashReporter.hasUnseenReport(context)) }
+
+    // What's New: the installed version's release notes, once, on the first
+    // launch after an update. Fetched only where updates are checked for
+    // automatically, since with that off the app doesn't go to GitHub by
+    // itself; the version stays pending until it does. Like the update alert,
+    // it waits for the welcome pages, and for that alert too.
+    val pendingWhatsNew by AppSettings.pendingWhatsNew.collectAsStateWithLifecycle()
+    val autoCheckUpdates by AppSettings.autoCheckUpdates.collectAsStateWithLifecycle()
+    val whatsNew by Changelog.whatsNew.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingWhatsNew, autoCheckUpdates) {
+        if (pendingWhatsNew.isNotEmpty() && autoCheckUpdates && Changelog.whatsNew.value == null) {
+            Changelog.loadWhatsNew(context, pendingWhatsNew)
         }
     }
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -2965,6 +3010,7 @@ private fun BitChordApp(
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.EqualizerHeadphones -> stringResource(R.string.equalizer_headphones)
+                        AppRoute.Changelog -> stringResource(R.string.changelog)
                         AppRoute.Replay -> stringResource(R.string.replay)
                         null -> when {
                             detail != null && detailActiveShelf != null -> detailActiveShelf.title
@@ -3684,6 +3730,55 @@ private fun BitChordApp(
             }
         }
 
+        // ---- What's New (once, on the first launch after an update) ----
+        // The notes are let go of as the alert starts closing, so the last ones
+        // are kept here for its closing animation.
+        val heldWhatsNew = remember { arrayOfNulls<Changelog.Entry>(1) }
+        whatsNew?.let { heldWhatsNew[0] = it }
+        IosModalContainer(
+            visible = whatsNew != null && onboardingComplete && !showUpdateDialog && !crashNotice,
+            onDismiss = Changelog::dismissWhatsNew,
+        ) {
+            (whatsNew ?: heldWhatsNew[0])?.let { entry ->
+                WhatsNewDialog(
+                    version = entry.version,
+                    releaseTitle = entry.title,
+                    notes = entry.notes.orEmpty(),
+                    hazeState = hazeState,
+                    onDismiss = Changelog::dismissWhatsNew,
+                    onSeeAll = {
+                        Changelog.dismissWhatsNew()
+                        navigator.push(AppRoute.Changelog)
+                    },
+                    animatedScope = this,
+                )
+            }
+        }
+
+        // ---- Last time's crash report, when it hasn't been seen ----
+        IosModalContainer(
+            visible = crashNotice && onboardingComplete,
+            onDismiss = {
+                crashNotice = false
+                CrashReporter.markSeen(context)
+            },
+        ) {
+            ConfirmationAlert(
+                hazeState = hazeState,
+                title = stringResource(R.string.crash_notice_title),
+                description = stringResource(R.string.crash_notice_body),
+                confirmLabel = stringResource(R.string.crash_notice_view),
+                onConfirm = {
+                    crashNotice = false
+                    runCatching { context.startActivity(CrashReporter.viewIntent(context)) }
+                },
+                onDismiss = {
+                    crashNotice = false
+                    CrashReporter.markSeen(context)
+                },
+            )
+        }
+
         IosModalContainer(
             visible = showLyricsSources,
             onDismiss = { showLyricsSources = false },
@@ -4029,6 +4124,116 @@ private fun BitChordApp(
                 },
                 onDismiss = { showMonochromeEditor = false },
                 animatedScope = this,
+            )
+        }
+
+        // ---- A lyric translator's API key (Settings → Lyrics → API Key) ----
+        // Kept for the closing animation, after the overlay has let go of it.
+        val heldTranslator = remember { arrayOfNulls<LyricsTranslation.Provider>(1) }
+        editingTranslatorKey?.let { heldTranslator[0] = it }
+        IosModalContainer(
+            visible = editingTranslatorKey != null,
+            onDismiss = { editingTranslatorKey = null },
+        ) {
+            (editingTranslatorKey ?: heldTranslator[0])?.let { provider ->
+                val savedKey = AppSettings.translatorKeys.value[provider].orEmpty()
+                val savedModel = AppSettings.translatorModels.value[provider].orEmpty()
+                ServerEditorHost(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.translator_api_key_title, provider.label()),
+                    description = stringResource(
+                        when (provider) {
+                            LyricsTranslation.Provider.DEEPL -> R.string.translator_key_description_deepl
+                            LyricsTranslation.Provider.OPENAI -> R.string.translator_key_description_openai
+                            LyricsTranslation.Provider.CLAUDE -> R.string.translator_key_description_claude
+                            LyricsTranslation.Provider.GEMINI -> R.string.translator_key_description_gemini
+                            LyricsTranslation.Provider.GOOGLE -> R.string.lyrics_translator_google_detail
+                        },
+                    ),
+                    fields = buildList {
+                        add(
+                            FieldConfig(
+                                initial = savedKey,
+                                placeholder = stringResource(R.string.translator_api_key_hint),
+                                keyboardType = KeyboardType.Password,
+                                isPassword = true,
+                            ),
+                        )
+                        if (provider.hasModel) {
+                            add(
+                                FieldConfig(
+                                    initial = savedModel,
+                                    placeholder = stringResource(R.string.translator_model_hint, provider.defaultModel.orEmpty()),
+                                ),
+                            )
+                        }
+                    },
+                    canSubmit = { it[0].isNotBlank() },
+                    testFailedRes = R.string.translator_test_failed,
+                    onTest = { values ->
+                        LyricsTranslation.test(
+                            LyricsTranslation.Translator(provider, values[0].trim(), values.getOrNull(1).orEmpty().trim()),
+                            AppSettings.translationLanguage.value,
+                        )
+                    },
+                    onSave = { values ->
+                        AppSettings.setTranslatorCredentials(provider, values[0], values.getOrNull(1).orEmpty())
+                        editingTranslatorKey = null
+                    },
+                    onDismiss = { editingTranslatorKey = null },
+                    animatedScope = this,
+                    removeLabel = stringResource(R.string.translator_remove_key).takeIf { savedKey.isNotEmpty() },
+                    onRemove = if (savedKey.isEmpty()) {
+                        null
+                    } else {
+                        {
+                            AppSettings.setTranslatorCredentials(provider, "", savedModel)
+                            editingTranslatorKey = null
+                        }
+                    },
+                )
+            }
+        }
+
+        // ---- The network proxy (Settings → Miscellaneous → Proxy) ----
+        IosModalContainer(
+            visible = showProxyEditor,
+            onDismiss = { showProxyEditor = false },
+        ) {
+            val savedProxy = AppSettings.networkProxy.value
+            val proxyInvalid = stringResource(R.string.network_proxy_invalid)
+            ServerEditorHost(
+                hazeState = hazeState,
+                title = stringResource(R.string.network_proxy),
+                description = stringResource(R.string.network_proxy_description),
+                fields = listOf(
+                    FieldConfig(
+                        initial = savedProxy,
+                        placeholder = stringResource(R.string.network_proxy_hint),
+                        keyboardType = KeyboardType.Uri,
+                    ),
+                ),
+                canSubmit = { (address) -> com.music.bitchord.data.NetworkProxy.parse(address) != null },
+                testFailedRes = R.string.network_proxy_test_failed,
+                onTest = { (address) -> com.music.bitchord.data.NetworkProxy.test(address) },
+                onSave = { (address) ->
+                    AppSettings.setNetworkProxy(address)
+                    showProxyEditor = false
+                },
+                onDismiss = { showProxyEditor = false },
+                animatedScope = this,
+                caution = { (address) ->
+                    proxyInvalid.takeIf { address.isNotBlank() && com.music.bitchord.data.NetworkProxy.parse(address) == null }
+                },
+                removeLabel = stringResource(R.string.network_proxy_turn_off).takeIf { savedProxy.isNotEmpty() },
+                onRemove = if (savedProxy.isEmpty()) {
+                    null
+                } else {
+                    {
+                        AppSettings.setNetworkProxy("")
+                        showProxyEditor = false
+                    }
+                },
             )
         }
 

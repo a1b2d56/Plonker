@@ -498,6 +498,9 @@ fun ServerEditorHost(
     animatedScope: AnimatedVisibilityScope? = null,
     /** A standing warning for the values as typed, or null. See [ServerEditorAlert]. */
     caution: (List<String>) -> String? = { null },
+    /** A destructive row under Save, such as forgetting a stored key. Both or neither. */
+    removeLabel: String? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -545,6 +548,8 @@ fun ServerEditorHost(
             }
         },
         onSave = { onSave(values) },
+        removeLabel = removeLabel,
+        onRemove = onRemove,
         onDismiss = onDismiss,
         caution = caution(values),
     )

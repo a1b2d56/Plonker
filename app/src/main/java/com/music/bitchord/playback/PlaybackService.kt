@@ -241,6 +241,7 @@ class PlaybackService : MediaLibraryService() {
         players = { listOfNotNull(player, spare) },
         transitioning = { crossfade?.isTransitioning() == true },
         rebuildPlayers = { enableFloat -> rebuildPlayersForOutput(enableFloat) },
+        onBluetoothOutputConnected = { resumeOnBluetooth() },
     )
     private var configuredFloatOutput by pipeline::configuredFloatOutput
     private var currentAudioInputFormat by pipeline::currentAudioInputFormat
@@ -1952,6 +1953,23 @@ class PlaybackService : MediaLibraryService() {
         // stale enabled state consume the first tap meant to enable Shuffle.
         QueueShuffle.setEnabled(AppSettings.shuffleEnabled.value)
         player.repeatMode = AppSettings.repeatMode.value
+    }
+
+    /**
+     * Resume on Bluetooth: a headset or car has just connected, and the music
+     * the listener left paused carries on into it. Only a queue that is loaded
+     * and paused here, on this device: not one that finished or failed, not
+     * while casting, and not in a Listen Together party, whose playback the
+     * party decides on.
+     */
+    private fun resumeOnBluetooth() {
+        if (!AppSettings.resumeOnBluetooth.value) return
+        val player = player ?: return
+        if (player.mediaItemCount == 0 || player.isPlaying || player.playWhenReady) return
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return
+        if (CastController.state.value.casting || castPlayback.active) return
+        if (ListenTogether.state.value.inParty) return
+        player.play()
     }
 
     /**

@@ -27,6 +27,7 @@ internal fun ContentPreferencesSettingsGroup(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
         val preferMusicOnlyTitle = stringResource(R.string.prefer_music_only)
@@ -42,6 +43,21 @@ internal fun ContentPreferencesSettingsGroup(
                     )
                 },
                 onClick = { AppSettings.setPreferMusicOnly(!preferMusicOnly) },
+            )
+        }
+        val hideExplicitTitle = stringResource(R.string.hide_explicit)
+        row(hideExplicitTitle, "explicit", "clean", "parental", "profanity", "family", "kids") {
+            SettingsRow(
+                icon = SfIcons.FilterAlt,
+                title = hideExplicitTitle,
+                subtitle = stringResource(R.string.hide_explicit_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = hideExplicit,
+                        onCheckedChange = AppSettings::setHideExplicit,
+                    )
+                },
+                onClick = { AppSettings.setHideExplicit(!hideExplicit) },
             )
         }
         val hideRecentsTitle = stringResource(R.string.hide_recents)

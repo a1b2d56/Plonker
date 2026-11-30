@@ -105,6 +105,7 @@ internal fun PlaybackSettingsGroup(
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val pauseOnZeroVolume by AppSettings.pauseOnZeroVolume.collectAsStateWithLifecycle()
+    val resumeOnBluetooth by AppSettings.resumeOnBluetooth.collectAsStateWithLifecycle()
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val playingFormat by NerdStats.current.collectAsStateWithLifecycle()
     val playingDolbyAtmos = playingFormat?.isDolbyAtmos == true
@@ -358,6 +359,21 @@ internal fun PlaybackSettingsGroup(
                     )
                 },
                 onClick = { AppSettings.setPauseOnZeroVolume(!pauseOnZeroVolume) },
+            )
+        }
+        val resumeOnBluetoothTitle = stringResource(R.string.resume_on_bluetooth)
+        row(resumeOnBluetoothTitle, "bluetooth", "headphones", "earbuds", "speaker", "car", "resume", "connect") {
+            SettingsRow(
+                icon = SfIcons.Bluetooth,
+                title = resumeOnBluetoothTitle,
+                subtitle = stringResource(R.string.resume_on_bluetooth_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = resumeOnBluetooth,
+                        onCheckedChange = AppSettings::setResumeOnBluetooth,
+                    )
+                },
+                onClick = { AppSettings.setResumeOnBluetooth(!resumeOnBluetooth) },
             )
         }
         val spatialAudioTitle = stringResource(R.string.spatial_audio)

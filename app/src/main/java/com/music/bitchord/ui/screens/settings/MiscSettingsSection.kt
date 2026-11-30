@@ -145,6 +145,7 @@ internal fun PerformanceSettingsGroup(
 @Composable
 internal fun MiscellaneousSettingsGroup(
     search: SettingsSearch,
+    onEditProxy: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
@@ -157,6 +158,8 @@ internal fun MiscellaneousSettingsGroup(
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
+    val keepScreenOn by AppSettings.keepScreenOnInPlayer.collectAsStateWithLifecycle()
+    val networkProxy by AppSettings.networkProxy.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
         val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -253,6 +256,21 @@ internal fun MiscellaneousSettingsGroup(
                 onClick = { AppSettings.setHideStatusBarInPlayer(!hideStatusBarInPlayer) },
             )
         }
+        val keepScreenOnTitle = stringResource(R.string.keep_screen_on_in_player)
+        row(keepScreenOnTitle, "screen", "awake", "timeout", "sleep", "display", "player") {
+            SettingsRow(
+                icon = SfIcons.Brightness,
+                title = keepScreenOnTitle,
+                subtitle = stringResource(R.string.keep_screen_on_in_player_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = keepScreenOn,
+                        onCheckedChange = AppSettings::setKeepScreenOnInPlayer,
+                    )
+                },
+                onClick = { AppSettings.setKeepScreenOnInPlayer(!keepScreenOn) },
+            )
+        }
         val showQueueHistoryTitle = stringResource(R.string.show_queue_history)
         row(showQueueHistoryTitle, "player", "queue", "history", "previously played") {
             SettingsRow(
@@ -311,6 +329,16 @@ internal fun MiscellaneousSettingsGroup(
                     )
                 },
                 onClick = { AppSettings.setShowNerdStats(!nerdStats) },
+            )
+        }
+        val proxyTitle = stringResource(R.string.network_proxy)
+        row(proxyTitle, "proxy", "socks", "socks5", "http proxy", "network", "vpn", "tor", "orbot") {
+            SettingsRow(
+                icon = SfIcons.Dns,
+                title = proxyTitle,
+                subtitle = stringResource(R.string.network_proxy_subtitle),
+                value = networkProxy.ifBlank { stringResource(R.string.off) },
+                onClick = onEditProxy,
             )
         }
     }

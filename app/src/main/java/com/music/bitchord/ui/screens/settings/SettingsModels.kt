@@ -68,6 +68,16 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     DOWNLOAD_QUALITY(R.string.download_quality),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
+    LYRICS_TRANSLATOR(R.string.lyrics_translator),
+}
+
+/** A lyric translator as Settings names it. These are product names, the same in every language. */
+internal fun com.music.bitchord.data.lyrics.LyricsTranslation.Provider.label(): String = when (this) {
+    com.music.bitchord.data.lyrics.LyricsTranslation.Provider.GOOGLE -> "Google Translate"
+    com.music.bitchord.data.lyrics.LyricsTranslation.Provider.DEEPL -> "DeepL"
+    com.music.bitchord.data.lyrics.LyricsTranslation.Provider.OPENAI -> "OpenAI"
+    com.music.bitchord.data.lyrics.LyricsTranslation.Provider.CLAUDE -> "Claude"
+    com.music.bitchord.data.lyrics.LyricsTranslation.Provider.GEMINI -> "Gemini"
 }
 
 /** "3 months of listening" — the unit a backup is actually measured in. */

@@ -229,6 +229,12 @@ fun SettingsScreen(
     onOpenSection: (SettingsCategory) -> Unit = {},
     /** Opens a choice with more options than its row can show, as a page. */
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
+    /** Opens Software Update's list of every release and its notes. */
+    onOpenChangelog: () -> Unit = {},
+    /** Opens the API key editor for a lyric translator that takes one. */
+    onEditTranslatorKey: (com.music.bitchord.data.lyrics.LyricsTranslation.Provider) -> Unit = {},
+    /** Opens the proxy address editor. */
+    onEditProxy: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -542,6 +548,8 @@ fun SettingsScreen(
                 search = search,
                 onLyricsSources = onLyricsSources,
                 onTranslationLanguage = onTranslationLanguage,
+                onOpenChoice = onOpenChoice,
+                onEditTranslatorKey = onEditTranslatorKey,
             )
         }
 
@@ -601,10 +609,11 @@ fun SettingsScreen(
                 onExportData = { exportPicker.launch(Backup.suggestedName()) },
                 onImportData = { confirmImport = true },
             )
+            PrivacySettingsGroup(search = search)
         }
 
         if (shows(SettingsCategory.MISCELLANEOUS)) {
-            MiscellaneousSettingsGroup(search = search)
+            MiscellaneousSettingsGroup(search = search, onEditProxy = onEditProxy)
         }
 
         if (shows(SettingsCategory.LANGUAGE)) {
@@ -612,7 +621,7 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.SOFTWARE_UPDATE)) {
-            SoftwareUpdateSettingsGroup(search = search)
+            SoftwareUpdateSettingsGroup(search = search, onOpenChangelog = onOpenChangelog)
         }
 
         // Read after every group above has had its turn at the query, which is
@@ -823,10 +832,12 @@ fun SettingsChoicePage(
     onConfirmBitPerfect: (BitPerfectMode) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onNeedsTranslatorKey: (com.music.bitchord.data.lyrics.LyricsTranslation.Provider) -> Unit = {},
 ) = com.music.bitchord.ui.screens.settings.SettingsChoicePage(
     choice = choice,
     onChosen = onChosen,
     onConfirmBitPerfect = onConfirmBitPerfect,
     contentPadding = contentPadding,
     modifier = modifier,
+    onNeedsTranslatorKey = onNeedsTranslatorKey,
 )
