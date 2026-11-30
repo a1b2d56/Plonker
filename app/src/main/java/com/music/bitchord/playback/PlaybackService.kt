@@ -2406,13 +2406,11 @@ class PlaybackService : MediaLibraryService() {
         val items: List<MediaItem> = (0 until count).map { player.getMediaItemAt(it) }
         val from = player.currentMediaItemIndex + 1
         if (from >= items.size) return
-        val rebuilt = (from until items.size)
-            .mapNotNull { items[it].toSong().takeIf { song -> song.localUri != null } }
-            .map { it.toMediaItem() }
-        if (rebuilt.isEmpty()) return
+        val (rebuilt, switched) =
+            switchQueuedFiles(items.subList(from, items.size), ::rebuiltForFile) ?: return
         TrackLog.d(
             "BitChord",
-            "back online; ${rebuilt.size} queued track(s) return to streaming",
+            "back online; $switched queued track(s) return to streaming",
             about = player.currentMediaItem?.mediaId,
         )
         player.replaceMediaItems(from, items.size, rebuilt)
@@ -2425,17 +2423,23 @@ class PlaybackService : MediaLibraryService() {
         val items: List<MediaItem> = (0 until count).map { player.getMediaItemAt(it) }
         val from = player.currentMediaItemIndex + 1
         if (from >= items.size) return
-        val rebuilt = (from until items.size)
-            .mapNotNull { items[it].toSong().takeIf { song -> song.localUri != null } }
-            .map { it.toMediaItem() }
-        if (rebuilt.isEmpty()) return
+        val (rebuilt, switched) =
+            switchQueuedFiles(items.subList(from, items.size), ::rebuiltForFile) ?: return
         TrackLog.d(
             "BitChord",
-            "offline; ${rebuilt.size} queued track(s) with files switch to them",
+            "offline; $switched queued track(s) with files switch to them",
             about = player.currentMediaItem?.mediaId,
         )
         player.replaceMediaItems(from, items.size, rebuilt)
     }
+
+    /**
+     * [item] rebuilt for the network as it is now, when it has a downloaded file
+     * for that to change. Null for a track with no file: it streams online or
+     * off, so there is nothing to rebuild.
+     */
+    private fun rebuiltForFile(item: MediaItem): MediaItem? =
+        item.toSong().takeIf { it.localUri != null }?.toMediaItem()
 
     private companion object {
         /**
@@ -2470,6 +2474,30 @@ class PlaybackService : MediaLibraryService() {
         const val RESUME_PLAYBACK_MS = 2_000
 
     }
+}
+
+/**
+ * The tracks after the playing one, once the network has come or gone: all of
+ * them, each where the listener put it, with [rebuild]'s answer in place of any
+ * track it has one for. Paired with how many changed, or null when none did and
+ * the queue can be left alone.
+ *
+ * The switch used to keep only the tracks it rebuilt, and those replaced
+ * everything after the playing one. Losing the network for longer than its
+ * grace period took every track without a downloaded file out of the queue,
+ * and getting it back had nothing to restore them from. A track that cannot
+ * play offline stays queued: if it comes up before the network does,
+ * [StreamRecoveryCoordinator] moves past it the way it does any track that
+ * cannot play right now.
+ */
+internal fun <T : Any> switchQueuedFiles(
+    upcoming: List<T>,
+    rebuild: (T) -> T?,
+): Pair<List<T>, Int>? {
+    val rebuilt = upcoming.map(rebuild)
+    val switched = rebuilt.count { it != null }
+    if (switched == 0) return null
+    return upcoming.mapIndexed { i, track -> rebuilt[i] ?: track } to switched
 }
 
 /**

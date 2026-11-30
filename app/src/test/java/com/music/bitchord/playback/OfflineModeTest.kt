@@ -1,6 +1,8 @@
 package com.music.bitchord.playback
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,5 +55,34 @@ class OfflineModeTest {
             val offline = manual || !streaming
             assertTrue("manual=$manual streaming=$streaming", offline == expected)
         }
+    }
+
+    // The queue's side of the same switch. Tracks are plain strings here: "f"
+    // marks one with a downloaded file, and "@file" one rebuilt to play it.
+
+    private fun toFiles(track: String) = if (track.startsWith("f")) "$track@file" else null
+
+    private fun toStreams(track: String) =
+        if (track.endsWith("@file")) track.removeSuffix("@file") else null
+
+    @Test
+    fun `going offline switches the downloaded tracks and keeps the rest in place`() {
+        val (queue, switched) = switchQueuedFiles(listOf("a", "f1", "b", "f2", "c"), ::toFiles)!!
+        assertEquals(listOf("a", "f1@file", "b", "f2@file", "c"), queue)
+        assertEquals(2, switched)
+    }
+
+    @Test
+    fun `losing the network and getting it back leaves the queue as it was`() {
+        val upcoming = listOf("a", "f1", "b")
+        val offline = switchQueuedFiles(upcoming, ::toFiles)!!.first
+        val online = switchQueuedFiles(offline, ::toStreams)!!.first
+        assertEquals(upcoming, online)
+    }
+
+    @Test
+    fun `a queue with no downloaded tracks is left alone`() {
+        assertNull(switchQueuedFiles(listOf("a", "b"), ::toFiles))
+        assertNull(switchQueuedFiles(emptyList<String>(), ::toFiles))
     }
 }
