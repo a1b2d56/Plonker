@@ -42,8 +42,14 @@ class TidalSource(
         val base = TidalApi.normalize(config.baseUrl)
             ?: return SourceHealth.Rejected("That is not a usable instance address")
         return try {
-            if (TidalApi.isLive(base)) SourceHealth.Ok(null) else {
-                SourceHealth.Rejected("Lossless source unreachable")
+            val live = TidalInstances.firstLiveEndpoint(base)
+            when {
+                live == null -> SourceHealth.Rejected("Lossless source unreachable")
+                live == base -> SourceHealth.Ok(null)
+                else -> {
+                    val host = live.substringAfter("://").substringBefore('/')
+                    SourceHealth.Ok("Failover: $host")
+                }
             }
         } catch (e: Exception) {
             SourceHealth.Unreachable(e.message ?: "No answer")

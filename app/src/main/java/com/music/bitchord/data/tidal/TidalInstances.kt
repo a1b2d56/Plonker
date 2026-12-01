@@ -127,18 +127,31 @@ object TidalInstances {
         fetched
     }
 
+    private fun buildPool(primaryRaw: String): List<String> {
+        val primary = TidalApi.normalize(primaryRaw)
+        return (listOfNotNull(primary) + public().mapNotNull { TidalApi.normalize(it.url) }).distinct()
+    }
+
     /**
      * Endpoints to try, in order: the primary URL first, then the public
      * pool minus the primary. Unreachable instances are filtered by a cached
      * health pass so a dead volunteer doesn't cost a timeout per track.
      */
     suspend fun endpoints(primaryRaw: String): List<String> {
-        val primary = TidalApi.normalize(primaryRaw)
-        val pool = (listOfNotNull(primary) + public().mapNotNull { TidalApi.normalize(it.url) })
-            .distinct()
+        val pool = buildPool(primaryRaw)
         if (pool.size <= 1) return pool
         return probeAll(pool).filter { it.second }.map { it.first }
             .takeIf { it.isNotEmpty() } ?: pool
+    }
+
+    /**
+     * Probes [primaryRaw] and its failover pool in parallel and returns the
+     * first live endpoint, or null when every candidate is unreachable.
+     */
+    suspend fun firstLiveEndpoint(primaryRaw: String): String? {
+        val pool = buildPool(primaryRaw)
+        if (pool.isEmpty()) return null
+        return probeAll(pool).firstOrNull { it.second }?.first
     }
 
     private suspend fun probeAll(urls: List<String>): List<Pair<String, Boolean>> =

@@ -206,6 +206,7 @@ class TidalSourceTest {
             .setBody("""{"data":{"audioQuality":"LOSSLESS","manifest":"$manifest"}}""")
 
         val src = TidalSource(SourceConfig(kind = SourceKind.TIDAL, baseUrl = deadUrl))
+        assertTrue(src.health() is SourceHealth.Ok)
         val rows = src.search("Teardrop", limit = 5)
         assertEquals(1, rows.size)
 
