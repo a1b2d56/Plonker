@@ -15,6 +15,7 @@ import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.HomeFeedCache
+import com.music.bitchord.data.liked.LikedCache
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
@@ -744,6 +745,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // Liked Music is now out of date either way.
                     libraryStale = true
                     if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
+                    else prependLikedRow()
                     // Clearing the heart means forgetting the song, not
                     // demoting it — see [forgetFromLibrary].
                     val unliked = previous == LikeStatus.LIKE &&
@@ -784,8 +786,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Takes an un-liked track out of the lists that exist *because* it was
-     * liked — the Library tab's Liked Music section, and the Liked Music page
-     * itself if it happens to be open.
+     * liked — the Library tab's Liked Music section, the Liked Music page
+     * itself if it happens to be open, and the saved copy that page is drawn
+     * from on the next visit ([LikedCache]).
      *
      * Marking the library stale isn't enough on its own: that only acts when
      * the tab is next opened, and un-liking is nearly always done from inside
@@ -793,10 +796,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * reads as the tap not having worked — the menu says "Like" again while
      * the song sits in Liked Music.
      *
-     * Only ever removes. A track liked from somewhere else doesn't get spliced
-     * into a list that YouTube orders for itself; the next fetch places it.
+     * Only ever removes. A like goes the other way through [prependLikedRow],
+     * which reads YouTube's own first page rather than guessing where in a list
+     * YouTube orders for itself the track belongs.
      */
     private fun dropFromLikedLists(videoId: String) {
+        val identity = listenerKey()
+        viewModelScope.launch { LikedCache.drop(identity, videoId) }
         val library = (_library.value as? UiState.Success)?.data
         if (library != null && library.likedSongs.any { it.videoId == videoId }) {
             _library.value = UiState.Success(
@@ -811,6 +817,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 page.copy(songs = UiState.Success(songs.filterNot { it.videoId == videoId }))
             }
         } }
+    }
+
+    /**
+     * A fresh like lands on top without waiting for the next library load:
+     * one read of Liked Music's first page, merged into the saved copy, the
+     * open Liked page and the Library tab's list. Only rows that aren't there
+     * yet are added, in YouTube's own order. A page still loading is left to
+     * its own fetch, which will have the track anyway.
+     *
+     * Adapted from Auris (https://github.com/OreoMuncher45/Auris), as
+     * [LikedCache] is.
+     */
+    private suspend fun prependLikedRow() {
+        val identity = listenerKey()
+        val fresh = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC)
+            .getOrNull()?.songs.orEmpty()
+        if (fresh.isEmpty() || identity != listenerKey()) return
+        LikedCache.mergeTop(identity, fresh)
+        _detailStack.update { stack -> stack.map { page ->
+            val songs = (page.songs as? UiState.Success)?.data
+            if (page.browseId != YtMusicRepository.LIKED_MUSIC || songs == null) return@map page
+            val known = songs.mapTo(HashSet()) { it.videoId }
+            val top = fresh.filter { known.add(it.videoId) }
+            if (top.isEmpty()) page else page.copy(songs = UiState.Success(top + songs))
+        } }
+        val library = (_library.value as? UiState.Success)?.data ?: return
+        val knownLiked = library.likedSongs.mapTo(HashSet()) { it.videoId }
+        val top = fresh.filter { knownLiked.add(it.videoId) }
+        if (top.isNotEmpty()) {
+            _library.value = UiState.Success(library.copy(likedSongs = top + library.likedSongs))
+        }
     }
 
     /** The heart: liked becomes neutral, anything else becomes liked. */
@@ -2177,13 +2214,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchLibrary(identity: String?) {
+        // Hearts before bytes: the saved Liked list seeds LikeState at once, so
+        // a liked track deep in the list reads as liked before the walk below
+        // gets to it, and nothing waits on the network to show a heart.
+        val saved = LikedCache.read(identity)?.mapTo(HashSet()) { it.videoId }.orEmpty()
+        if (identity == listenerKey()) LikeState.seedLiked(saved)
         val next = YtMusicRepository.library().fold(
             onSuccess = { page ->
                 // Liked Music is published with just its first page on the tab;
                 // the rest of the collection is synced into LikeState here, in
                 // this ViewModel's scope, so it is cancelled with the screen and
                 // a liked track past the first page still reads as liked.
-                page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
+                val token = page.likedContinuation
+                if (token != null) {
+                    syncLikedMusic(identity, token, page.likedSongs, saved)
+                } else if (page.likedSongs.isNotEmpty() && identity == listenerKey()) {
+                    // The whole collection fit on its first page. An empty one
+                    // is left alone: it is also what a failed read looks like.
+                    LikedCache.write(identity, page.likedSongs)
+                    LikeState.forgetLiked(saved - page.likedSongs.mapTo(HashSet()) { it.videoId })
+                }
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
                 else UiState.Success(page.copy(likedContinuation = null))
             },
@@ -2197,19 +2247,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * page's ids into [LikeState] so every liked track reads as liked.
      *
      * Scoped to [viewModelScope] — a re-fetch of the library cancels and
-     * replaces it, and it dies with the screen. It only ever seeds ids, never
-     * retaining the full songs for pages already behind the tab.
+     * replaces it, and it dies with the screen.
+     *
+     * A walk that reaches the end has read the whole collection, so it also
+     * replaces the saved copy ([LikedCache]) and takes back any heart that copy
+     * seeded for a track unliked somewhere else since ([saved] is what it
+     * seeded). A walk cut short knows the top of the list but not what left
+     * further down, so the copy stays as it was. The rows are held only for
+     * the length of the walk, and no more of them than the copy keeps.
      *
      * [identity] is the listener this token belongs to, checked before every
      * page: [LikeState] is a single shared map, not scoped per account, so a
      * sync still in flight when the listener switches must stop rather than
      * go on seeding the old account's likes into the new one's session.
      */
-    private fun syncLikedMusic(identity: String?, token: String) {
+    private fun syncLikedMusic(identity: String?, token: String, firstPage: List<Song>, saved: Set<String>) {
         likedSyncJob?.cancel()
         likedSyncJob = viewModelScope.launch {
+            val rows = ArrayList(firstPage.take(LikedCache.MAX_ROWS))
+            val ids = firstPage.mapTo(HashSet()) { it.videoId }
             YtMusicRepository.syncLikedMusic(token) { next ->
-                if (identity != listenerKey()) null else YtMusicRepository.moreSongs(next).getOrNull()
+                if (identity != listenerKey()) {
+                    null
+                } else {
+                    YtMusicRepository.moreSongs(next).getOrNull()?.also { page ->
+                        page.songs.forEach { if (ids.add(it.videoId) && rows.size < LikedCache.MAX_ROWS) rows += it }
+                        if (page.continuation == null) {
+                            LikedCache.write(identity, rows)
+                            LikeState.forgetLiked(saved - ids)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2989,6 +3057,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(onDevice)) else it
                 } }
             }
+            // Liked Music goes up from its saved copy just as fast: a long list
+            // is a minute of continuations, and the copy costs one file read.
+            // The fresh listing replaces it below, and a failed one leaves it up.
+            val savedLiked = if (browseId == YtMusicRepository.LIKED_MUSIC && onDevice.isEmpty()) {
+                LikedCache.read(listenerKey()).orEmpty()
+            } else {
+                emptyList()
+            }
+            if (savedLiked.isNotEmpty()) {
+                _detailStack.update { stack -> stack.map {
+                    if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(savedLiked)) else it
+                } }
+            }
             if (localPlaylist != null) {
                 name = localPlaylist.title
                 credit = getApplication<Application>().getString(R.string.local_playlist_subtitle, localPlaylist.songs.size)
@@ -3068,11 +3149,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             // Update by id — the user may have pushed another page meanwhile.
-            // A page showing its downloaded copy takes only a real listing: a
-            // failed or empty fetch leaves the downloaded tracks up.
+            // A page showing its downloaded or saved copy takes only a real
+            // listing: a failed or empty fetch leaves those tracks up.
+            val painted = onDevice.isNotEmpty() || savedLiked.isNotEmpty()
             _detailStack.update { stack -> stack.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading || (onDevice.isNotEmpty() && state is UiState.Success))
+                    (it.songs is UiState.Loading || (painted && state is UiState.Success))
                 ) {
                     it.copy(
                         songs = state,
@@ -3441,6 +3523,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun fillIn(browseId: String, token: String, artworkFallback: String?) {
         fillInJobs[browseId]?.cancel()
         fillInJobs[browseId] = viewModelScope.launch {
+            val identity = listenerKey()
             // Publish and draw the first response before spending the shared
             // connection on page two. On a long playlist the continuation can
             // otherwise start in the same main-loop turn as the state update,
@@ -3489,6 +3572,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (!progressed) return@launch
                 _detailStack.value = updated
                 next = fetched.continuation
+            }
+            // The whole of Liked Music is on screen now, which also makes it
+            // the freshest copy there is to keep. See [LikedCache].
+            if (browseId == YtMusicRepository.LIKED_MUSIC && identity == listenerKey()) {
+                val complete = _detailStack.value.firstOrNull { it.browseId == browseId }?.songs
+                (complete as? UiState.Success)?.data?.let { LikedCache.write(identity, it) }
             }
         }.also { job ->
             job.invokeOnCompletion {
