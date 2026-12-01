@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.music.bitchord.data.flow.FlowStore
 import com.music.bitchord.data.innertube.PlaybackTracker
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.scrobbling.LastFM
@@ -181,6 +182,12 @@ internal class PlaybackHistoryAndSleepTimer(
      *   opposed to being skipped past. Only an ended song is a listen.
      */
     fun onTrackChanged(mediaItem: MediaItem?, previousEnded: Boolean, exoPlayer: ExoPlayer) {
+        // Flow learns from how its own tracks were left: early is a skip, and
+        // played out forgives one. Read before the position is reset for the
+        // track coming in.
+        listenBrainzSong?.let { left ->
+            FlowStore.onTrackLeft(left, previousEnded, lastPositionSeconds * 1000, listenBrainzDurationMs ?: 0L)
+        }
         // currentPosition already belongs to the new item by now, so
         // the outgoing track is closed out on the last sampled value.
         PlaybackTracker.onTrackChanged(lastPositionSeconds)

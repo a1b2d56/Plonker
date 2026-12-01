@@ -136,6 +136,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaybackSourceType
+import com.music.bitchord.data.flow.FlowRules
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
@@ -2481,6 +2482,8 @@ private fun BitChordApp(
                     PlaybackSourceType.HOME -> {
                         viewModel.closeMoodGenre()
                         selectedTab = TAB_HOME
+                        // Flow is a page over Home rather than a shelf on it.
+                        if (sourceId == FlowRules.FLOW_BROWSE_ID) navigator.push(AppRoute.Flow)
                     }
                     PlaybackSourceType.SEARCH -> {
                         viewModel.closeMoodGenre()
@@ -2807,6 +2810,9 @@ private fun BitChordApp(
                                         activeJamInviteCode = null
                                         activeJamInviteServer = null
                                     },
+                                    startFlow = { shuffled ->
+                                        queueController.startFlow(shuffled) { viewModel.ensureFlowTracks() }
+                                    },
                                 ),
                                 player = player,
                                 historyState = historyState,
@@ -3011,6 +3017,7 @@ private fun BitChordApp(
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.EqualizerHeadphones -> stringResource(R.string.equalizer_headphones)
                         AppRoute.Changelog -> stringResource(R.string.changelog)
+                        AppRoute.Flow -> stringResource(R.string.flow)
                         AppRoute.Replay -> stringResource(R.string.replay)
                         null -> when {
                             detail != null && detailActiveShelf != null -> detailActiveShelf.title

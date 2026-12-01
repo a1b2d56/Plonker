@@ -35,6 +35,7 @@ import com.music.bitchord.ui.screens.DiscordScreen
 import com.music.bitchord.ui.screens.AutoEqPage
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.EqualizerScreen
+import com.music.bitchord.ui.screens.FlowPage
 import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.ListenTogetherScreen
@@ -98,6 +99,8 @@ class RouteActions(
     val createPlaylist: () -> Unit,
     /** A Jam invite has been taken up by the Listen Together page. */
     val inviteHandled: () -> Unit,
+    /** Plays Flow from its top, or shuffled — see [com.music.bitchord.playback.QueueController.startFlow]. */
+    val startFlow: (shuffled: Boolean) -> Unit,
 )
 
 /** Whether [route] is one [RoutePage] draws — the rest are release pages or tabs. */
@@ -106,7 +109,7 @@ fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.Spotify, AppRoute.Tidal, AppRoute.Discord, AppRoute.AccountScrobbling, AppRoute.Sources,
     AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
     AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
-    is AppRoute.SettingsSection, AppRoute.Changelog -> true
+    is AppRoute.SettingsSection, AppRoute.Changelog, AppRoute.Flow -> true
     else -> false
 }
 
@@ -321,6 +324,16 @@ fun RoutePage(
             )
         } else if (pageRoute == AppRoute.Changelog) {
             ChangelogScreen(contentPadding = listPadding)
+        } else if (pageRoute == AppRoute.Flow) {
+            FlowPage(
+                viewModel = viewModel,
+                player = player,
+                onPlay = startFlow,
+                playFrom = playFrom,
+                openSongMenu = openSongMenu,
+                onSongSwipe = onSongSwipe,
+                contentPadding = listPadding,
+            )
         } else if (pageRoute is AppRoute.SettingsChoice) {
             SettingsChoicePage(
                 choice = pageRoute.choice,

@@ -203,6 +203,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // The saved Liked list, drawn before the network answers. Only names
         // the file here: every read and write happens off the main thread.
         com.music.bitchord.data.liked.LikedCache.init(this)
+        // Flow's mood, Tuner, bans, skips and kept mix. The player reads the
+        // skips too, so it is opened for every process, before either side.
+        com.music.bitchord.data.flow.FlowStore.init(this)
         // After both of the things a check reads: the setting and the record.
         PlaylistSync.init(this)
         // The device's own listening record. Opened here rather than in

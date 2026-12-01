@@ -1567,4 +1567,26 @@
     <string name="m3u_import_done">%1$s を読み込みました · %2$d 曲</string>
     <string name="m3u_import_failed">そのファイルに曲が見つかりませんでした</string>
     <string name="m3u_import_default_title">読み込んだプレイリスト</string>
+    <string name="flow_subtitle">終わらないミックス</string>
+    <string name="flow_card_subtitle">高評価した曲に新しい発見をプラス</string>
+    <string name="flow_meta_growing">%1$d 曲 · 再生が続きます</string>
+    <string name="flow_meta_saved">%1$d 曲 · プレイリストに保存済み</string>
+    <string name="flow_new_mix">新しいミックス</string>
+    <string name="flow_ban">Flow で再生しない</string>
+    <string name="flow_tuner">チューナー</string>
+    <string name="flow_save">プレイリストとして保存</string>
+    <string name="flow_personal">パーソナル</string>
+    <string name="flow_adventurous">冒険的</string>
+    <string name="flow_discovery_subtitle">ミックスに入る初めての曲の割合</string>
+    <string name="flow_alltime">これまで全体</string>
+    <string name="flow_recent">最近</string>
+    <string name="flow_memory_subtitle">長年のお気に入りと最近よく聴く曲のどちらを重視するか</string>
+    <string name="flow_genres">ジャンル</string>
+    <string name="flow_apply">適用</string>
+    <string name="flow_locked_title">お気に入りが %1$d 件になると Flow が開きます</string>
+    <string name="flow_locked_subtitle">あと %1$d 曲を高評価するか、アーティストをフォローすると開きます。</string>
+    <string name="flow_banned">Flow から除外した曲</string>
+    <string name="flow_save_default_name">マイ Flow</string>
+    <string name="flow_saved">Flow をプレイリストに保存しました</string>
+    <string name="flow_saved_on_device">Flow をこのデバイスにプレイリストとして保存しました</string>
 </resources>

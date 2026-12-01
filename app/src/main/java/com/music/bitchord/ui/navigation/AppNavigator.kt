@@ -57,6 +57,12 @@ sealed interface AppRoute {
 
     /** Software Update's Changelog: every release on GitHub and its notes. */
     data object Changelog : AppRoute
+
+    /**
+     * Flow: the endless mix built from the listener's likes, plays and skips,
+     * opened from its card on Home or from "Playing from Flow".
+     */
+    data object Flow : AppRoute
 }
 
 /**

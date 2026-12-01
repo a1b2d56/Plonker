@@ -1589,4 +1589,26 @@
     <string name="m3u_import_done">%1$s importiert · %2$d Songs</string>
     <string name="m3u_import_failed">In dieser Datei wurden keine Songs gefunden</string>
     <string name="m3u_import_default_title">Importierte Playlist</string>
+    <string name="flow_subtitle">Dein endloser Mix</string>
+    <string name="flow_card_subtitle">Aus deinen Likes, dazu Neuentdeckungen</string>
+    <string name="flow_meta_growing">%1$d Titel · läuft weiter</string>
+    <string name="flow_meta_saved">%1$d Titel · als Playlist gespeichert</string>
+    <string name="flow_new_mix">Neuer Mix</string>
+    <string name="flow_ban">Nicht in Flow spielen</string>
+    <string name="flow_tuner">Tuner</string>
+    <string name="flow_save">Als Playlist speichern</string>
+    <string name="flow_personal">Persönlich</string>
+    <string name="flow_adventurous">Abenteuerlich</string>
+    <string name="flow_discovery_subtitle">Wie viel vom Mix neu für dich ist</string>
+    <string name="flow_alltime">Allzeit</string>
+    <string name="flow_recent">Kürzlich</string>
+    <string name="flow_memory_subtitle">Setz auf alte Favoriten oder auf das, was du zuletzt gehört hast</string>
+    <string name="flow_genres">Genres</string>
+    <string name="flow_apply">Übernehmen</string>
+    <string name="flow_locked_title">Flow öffnet sich ab %1$d Favoriten</string>
+    <string name="flow_locked_subtitle">Like %1$d weitere Songs oder folge mehr Künstlern, um Flow zu öffnen.</string>
+    <string name="flow_banned">Aus Flow ausgeschlossen</string>
+    <string name="flow_save_default_name">Mein Flow</string>
+    <string name="flow_saved">Flow in deinen Playlists gespeichert</string>
+    <string name="flow_saved_on_device">Flow als Playlist auf diesem Gerät gespeichert</string>
 </resources>

@@ -991,11 +991,18 @@ object YtMusicRepository {
      */
     const val PLAYLISTS_SHELF = "Playlists"
 
+    /**
+     * What the followed-artists shelf is called in a [LibraryPage]: Flow
+     * counts it toward opening (see `MainViewModel.flowStatus`), for the same
+     * reason as [PLAYLISTS_SHELF] is named once here.
+     */
+    const val SUBSCRIPTIONS_SHELF = "Subscriptions"
+
     private val LIBRARY_FEEDS = listOf(
         PLAYLISTS_SHELF to LIBRARY_PLAYLISTS,
         "Albums" to "FEmusic_liked_albums",
         "Artists" to "FEmusic_library_corpus_track_artists",
-        "Subscriptions" to "FEmusic_library_corpus_artists",
+        SUBSCRIPTIONS_SHELF to "FEmusic_library_corpus_artists",
         "Podcasts" to "FEmusic_library_non_music_audio_list",
     )
 

@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
+import com.music.bitchord.data.flow.FlowMood
+import com.music.bitchord.data.flow.FlowRules
+import com.music.bitchord.data.flow.FlowStore
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.EntityType
@@ -50,6 +53,7 @@ import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
+import com.music.bitchord.ui.screens.moodLabel
 import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.libraryDeviceItems
@@ -117,9 +121,32 @@ fun HomeTab(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     var signInBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    val flowStatus by viewModel.flowStatus.collectAsStateWithLifecycle()
+    val flowCover by viewModel.flowCover.collectAsStateWithLifecycle()
+    val flowMood by FlowStore.mood.collectAsStateWithLifecycle()
+    // Flow's card, once Flow is open to the listener: it wears the mix's own
+    // first cover and, when a mood is on, the mood's name.
+    val flowShelf = if (flowStatus.unlocked) {
+        val flowName = stringResource(R.string.flow)
+        HomeShelf(
+            title = stringResource(R.string.flow_subtitle),
+            items = listOf(
+                ShelfItem(
+                    title = if (flowMood == FlowMood.FLOW) flowName else "$flowName · ${moodLabel(flowMood)}",
+                    subtitle = stringResource(R.string.flow_card_subtitle),
+                    thumbnailUrl = flowCover,
+                    videoId = null,
+                    browseId = FlowRules.FLOW_BROWSE_ID,
+                ),
+            ),
+        )
+    } else {
+        null
+    }
+    val homeState = remember(visibleHomeState, flowShelf) { withFlowShelf(visibleHomeState, flowShelf) }
     with(alerts) { with(overlays) { with(actions) {
         HomeScreen(
-            state = visibleHomeState,
+            state = homeState,
             listState = homeListState,
             currentSong = player.song,
             isPlaying = player.isPlaying,
@@ -135,6 +162,8 @@ fun HomeTab(
                 // property declared in another module.
                 val browseId = item.browseId
                 when {
+                    // Flow's card only opens the page: Play there is what plays.
+                    browseId == FlowRules.FLOW_BROWSE_ID -> navigator.push(AppRoute.Flow)
                     song != null -> playRadio(
                         song,
                         QueueSource(shelfTitle, PlaybackSourceType.HOME),
@@ -147,7 +176,8 @@ fun HomeTab(
                     )
                 }
             },
-            onItemLongPress = onShelfLongPress,
+            // Flow's card is a page, not a playlist, so it has no menu to hold for.
+            onItemLongPress = { item -> if (item.browseId != FlowRules.FLOW_BROWSE_ID) onShelfLongPress(item) },
             onRetry = viewModel::loadHome,
             refreshing = MainViewModel.Feed.HOME in refreshing,
             onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
@@ -180,6 +210,18 @@ fun HomeTab(
             },
         )
     } } }
+}
+
+/**
+ * Home with Flow's shelf in it, when there is one: after the feed's lead
+ * shelf, so Recents keeps the top and Find Your Mood still follows it, as
+ * [HomeScreen] lays them out. Anything but a loaded feed is left as it is.
+ */
+internal fun withFlowShelf(state: UiState<List<HomeShelf>>, flow: HomeShelf?): UiState<List<HomeShelf>> {
+    if (flow == null || state !is UiState.Success) return state
+    val shelves = state.data
+    val at = minOf(1, shelves.size)
+    return UiState.Success(shelves.take(at) + flow + shelves.drop(at))
 }
 
 @Composable

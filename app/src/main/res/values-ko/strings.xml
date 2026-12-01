@@ -1439,4 +1439,26 @@
     <string name="m3u_import_done">%1$s 가져옴 · %2$d곡</string>
     <string name="m3u_import_failed">그 파일에서 곡을 찾지 못했습니다</string>
     <string name="m3u_import_default_title">가져온 플레이리스트</string>
+    <string name="flow_subtitle">끝없이 이어지는 믹스</string>
+    <string name="flow_card_subtitle">좋아요한 곡에 새로운 발견을 더해서</string>
+    <string name="flow_meta_growing">%1$d곡 · 계속 이어짐</string>
+    <string name="flow_meta_saved">%1$d곡 · 재생목록으로 저장됨</string>
+    <string name="flow_new_mix">새 믹스</string>
+    <string name="flow_ban">Flow에서 재생 안 함</string>
+    <string name="flow_tuner">튜너</string>
+    <string name="flow_save">재생목록으로 저장</string>
+    <string name="flow_personal">취향</string>
+    <string name="flow_adventurous">모험</string>
+    <string name="flow_discovery_subtitle">믹스에서 처음 듣는 곡의 비중</string>
+    <string name="flow_alltime">전체 기간</string>
+    <string name="flow_recent">최근</string>
+    <string name="flow_memory_subtitle">오래된 즐겨찾기와 최근에 들은 곡 중 어느 쪽을 중심으로 할지</string>
+    <string name="flow_genres">장르</string>
+    <string name="flow_apply">적용</string>
+    <string name="flow_locked_title">즐겨찾기가 %1$d개가 되면 Flow가 열립니다</string>
+    <string name="flow_locked_subtitle">곡 %1$d개에 더 좋아요를 누르거나 아티스트를 더 팔로우하면 열립니다.</string>
+    <string name="flow_banned">Flow에서 제외됨</string>
+    <string name="flow_save_default_name">내 Flow</string>
+    <string name="flow_saved">Flow를 재생목록에 저장했습니다</string>
+    <string name="flow_saved_on_device">Flow를 이 기기에 재생목록으로 저장했습니다</string>
 </resources>

@@ -16,6 +16,13 @@ import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.HomeFeedCache
 import com.music.bitchord.data.liked.LikedCache
+import com.music.bitchord.data.flow.FlowEngine
+import com.music.bitchord.data.flow.FlowMood
+import com.music.bitchord.data.flow.FlowRules
+import com.music.bitchord.data.flow.FlowStatus
+import com.music.bitchord.data.flow.FlowStore
+import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
@@ -97,6 +104,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -4042,6 +4050,250 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _detailStack.value = emptyList()
         navigator.onDetailStackShrunk(0)
         loadHome()
+    }
+
+    // ---- Flow -------------------------------------------------------------
+    //
+    // An endless mix built from the listener's own signals (likes, plays,
+    // skips and bans) and YouTube's radio, adapted from Auris (GPL v3). A mix
+    // is built only when the Flow page or its Play asks for one, and kept for
+    // a day between launches — see [FlowStore].
+
+    /**
+     * Whether Flow is open to this listener yet, and how far off it is: likes
+     * and followed artists, counted from what the library already holds.
+     */
+    val flowStatus: StateFlow<FlowStatus> =
+        combine(_library, likeStatuses) { library, likes ->
+            val followed = (library as? UiState.Success)?.data?.shelves
+                ?.firstOrNull { it.title == YtMusicRepository.SUBSCRIPTIONS_SHELF }
+                ?.items?.size ?: 0
+            val liked = likes.count { it.value == LikeStatus.LIKE }
+            FlowStatus(FlowRules.isUnlocked(liked, followed), liked, followed)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, FlowStatus(false, 0, 0))
+
+    private val _flowQueue = MutableStateFlow<UiState<List<Song>>>(UiState.Success(emptyList()))
+
+    /** The Flow mix as its page shows it: empty until one is built. */
+    val flowQueue: StateFlow<UiState<List<Song>>> = _flowQueue.asStateFlow()
+
+    private val _flowLoading = MutableStateFlow(false)
+
+    /** A mix being built, or grown at its end. */
+    val flowLoading: StateFlow<Boolean> = _flowLoading.asStateFlow()
+
+    private val _flowSaved = MutableStateFlow(false)
+
+    /** Whether the mix on the page has been saved as a playlist. */
+    val flowSaved: StateFlow<Boolean> = _flowSaved.asStateFlow()
+
+    /** The Home card's picture: the mix's own first cover, else the newest like's. */
+    val flowCover: StateFlow<String?> =
+        combine(_flowQueue, _library) { queue, library ->
+            (queue as? UiState.Success)?.data?.firstNotNullOfOrNull { it.thumbnailUrl }
+                ?: (library as? UiState.Success)?.data?.likedSongs?.firstNotNullOfOrNull { it.thumbnailUrl }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The listener the mix in memory was built for. Another one starts from their own. */
+    private var flowOwner: String? = null
+
+    /** When the mix in memory was built. Growing it doesn't move this. */
+    private var flowBuiltAt = 0L
+    private var flowBuildJob: Job? = null
+    private var flowGrowJob: Job? = null
+
+    init {
+        restoreFlow(listenerKey())
+        viewModelScope.launch {
+            combine(_activeAccountId, _activeProfileId) { _, _ -> listenerKey() }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { identity -> if (identity != flowOwner) restoreFlow(identity) }
+        }
+    }
+
+    /** [identity]'s kept mix while it is fresh, or an empty one for the page to build. */
+    private fun restoreFlow(identity: String?) {
+        flowBuildJob?.cancel()
+        flowGrowJob?.cancel()
+        _flowLoading.value = false
+        flowOwner = identity
+        val kept = FlowStore.readSnapshot(identity)
+            ?.takeIf { System.currentTimeMillis() - it.builtAt < FlowStore.FLOW_TTL_MS }
+        val banned = FlowStore.bannedIds
+        _flowQueue.value = UiState.Success(kept?.songs.orEmpty().filterNot { it.videoId in banned })
+        _flowSaved.value = kept?.saved == true
+        flowBuiltAt = kept?.builtAt ?: 0L
+    }
+
+    private fun currentFlowMix(): List<Song> = (_flowQueue.value as? UiState.Success)?.data.orEmpty()
+
+    /**
+     * The Flow page came into view. It shows the mix there is: a first visit,
+     * or one after the mix went stale, is the one time it builds by itself.
+     */
+    fun onFlowShown() {
+        val identity = listenerKey()
+        if (identity != flowOwner) restoreFlow(identity)
+        if (!flowStatus.value.unlocked || flowBuildJob?.isActive == true) return
+        val stale = System.currentTimeMillis() - flowBuiltAt >= FlowStore.FLOW_TTL_MS
+        if (currentFlowMix().isEmpty() || stale) newFlowMix()
+    }
+
+    /** Throws the mix away and builds a new one from where likes, plays and the Tuner stand now. */
+    fun newFlowMix() {
+        flowGrowJob?.cancel()
+        flowBuildJob?.cancel()
+        val identity = listenerKey()
+        flowOwner = identity
+        val hadMix = currentFlowMix().isNotEmpty()
+        // A rebuild keeps showing the mix it replaces until the new one is in.
+        if (!hadMix) _flowQueue.value = UiState.Loading
+        _flowLoading.value = true
+        flowBuildJob = viewModelScope.launch {
+            val mix = FlowEngine.buildInitialQueue(
+                seeds = flowSeeds(identity),
+                likeStatuses = likeStatuses.value,
+                bannedIds = FlowStore.bannedIds,
+                skipCounts = FlowStore.skipCounts.value,
+                config = FlowStore.config,
+                genreOf = ArtistFacts::genresFor,
+            )
+            if (identity != listenerKey()) return@launch
+            _flowLoading.value = false
+            if (mix.isEmpty()) {
+                if (hadMix) toast(R.string.couldnt_load_tracks)
+                else _flowQueue.value = UiState.Error(text(R.string.couldnt_load_tracks))
+                return@launch
+            }
+            flowBuiltAt = System.currentTimeMillis()
+            _flowSaved.value = false
+            _flowQueue.value = UiState.Success(mix)
+            FlowStore.saveSnapshot(mix, saved = false, owner = identity, builtAt = flowBuiltAt)
+        }
+    }
+
+    /**
+     * The mix to play: the one on the page, or a new one built first when
+     * there is none yet. Empty only when no mix could be built.
+     */
+    suspend fun ensureFlowTracks(): List<Song> {
+        val identity = listenerKey()
+        if (identity != flowOwner) restoreFlow(identity)
+        flowBuildJob?.takeIf { it.isActive }?.join()
+        currentFlowMix().takeIf { it.isNotEmpty() }?.let { return it }
+        newFlowMix()
+        flowBuildJob?.join()
+        return currentFlowMix()
+    }
+
+    /**
+     * More for a mix whose end is in sight: one growth at a time, and none
+     * past [FlowEngine.MAX_TRACKS], where AutoPlay is what carries on.
+     */
+    fun growFlow() {
+        val current = currentFlowMix()
+        if (current.isEmpty() || current.size >= FlowEngine.MAX_TRACKS) return
+        if (flowGrowJob?.isActive == true || flowBuildJob?.isActive == true) return
+        val identity = listenerKey()
+        if (identity != flowOwner) return
+        _flowLoading.value = true
+        flowGrowJob = viewModelScope.launch {
+            val grown = FlowEngine.topUp(
+                current = current,
+                seeds = flowSeeds(identity),
+                likeStatuses = likeStatuses.value,
+                bannedIds = FlowStore.bannedIds,
+                skipCounts = FlowStore.skipCounts.value,
+                config = FlowStore.config,
+                genreOf = ArtistFacts::genresFor,
+            )
+            if (identity != listenerKey()) return@launch
+            _flowLoading.value = false
+            // Added to the mix as it stands now, which a ban may have changed
+            // while the radio answered.
+            val now = currentFlowMix()
+            val known = now.mapTo(HashSet()) { it.videoId }
+            val banned = FlowStore.bannedIds
+            val added = grown.filter { it.videoId !in banned && known.add(it.videoId) }
+            if (now.isEmpty() || added.isEmpty()) return@launch
+            val next = now + added
+            _flowQueue.value = UiState.Success(next)
+            FlowStore.saveSnapshot(next, _flowSaved.value, identity, flowBuiltAt)
+        }
+    }
+
+    /**
+     * What a mix is made from: likes (the saved copy, which holds all of
+     * them) and library tracks, plays, and the home feed's own tracks for
+     * fresh finds.
+     */
+    private suspend fun flowSeeds(identity: String?): FlowEngine.SeedPool {
+        val library = (_library.value as? UiState.Success)?.data
+        val liked = LikedCache.read(identity) ?: library?.likedSongs.orEmpty()
+        // Shuffled, so the likes the radio is seeded from change from mix to mix.
+        val favorites = (liked + library?.librarySongs.orEmpty()).distinctBy { it.videoId }.shuffled()
+        val history = ((_history.value as? UiState.Success)?.data
+            ?: if (_signedIn.value) YtMusicRepository.history().getOrNull().orEmpty() else emptyList())
+            .distinctBy { it.videoId }
+        val picks = _homeRaw.value.asSequence()
+            .flatMap { it.items.asSequence() }
+            .mapNotNull { item ->
+                item.videoId?.let { videoId ->
+                    Song(
+                        videoId = videoId,
+                        title = item.title,
+                        artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                        thumbnailUrl = item.thumbnailUrl,
+                        isVideo = item.isVideo,
+                    )
+                }
+            }
+            .distinctBy { it.videoId }
+            .take(FlowEngine.PICK_POOL)
+            .toList()
+        return FlowEngine.SeedPool(favorites = favorites, history = history, quickPicks = picks)
+    }
+
+    /** Keeps [song] out of this mix and every one after it. */
+    fun banFromFlow(song: Song) {
+        FlowStore.ban(song)
+        val current = currentFlowMix()
+        val next = current.filterNot { it.videoId == song.videoId }
+        if (next.size == current.size) return
+        _flowQueue.value = UiState.Success(next)
+        FlowStore.saveSnapshot(next, _flowSaved.value, flowOwner, flowBuiltAt)
+    }
+
+    /** Lets a track back into Flow: mixes from now on may play it again. */
+    fun unbanFromFlow(videoId: String) = FlowStore.unban(videoId)
+
+    /** The Tuner's Apply, or a mood picked with the Tuner shut: kept, then one rebuild. */
+    fun applyFlowConfig(mood: FlowMood, discovery: Float, memory: Float, excludedGenres: Set<String>) {
+        FlowStore.setMood(mood)
+        FlowStore.setDiscovery(discovery)
+        FlowStore.setMemory(memory)
+        FlowStore.setExcludedGenres(excludedGenres)
+        newFlowMix()
+    }
+
+    /** Keeps the mix as a playlist: on YouTube Music when signed in, otherwise on this device. */
+    fun saveFlow(title: String) {
+        val songs = currentFlowMix()
+        if (songs.isEmpty()) return
+        val identity = flowOwner
+        createPlaylistWithVideoIds(
+            title = title,
+            privacy = PlaylistPrivacy.PRIVATE,
+            videoIds = songs.map { it.videoId },
+            songs = songs,
+        ) { _, _, savedLocally ->
+            if (identity == flowOwner && identity == listenerKey()) {
+                _flowSaved.value = true
+                FlowStore.saveSnapshot(currentFlowMix().ifEmpty { songs }, true, identity, flowBuiltAt)
+            }
+            toast(if (savedLocally) R.string.flow_saved_on_device else R.string.flow_saved)
+        }
     }
 
     private fun toast(resId: Int) {

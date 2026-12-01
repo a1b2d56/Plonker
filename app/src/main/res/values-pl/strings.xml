@@ -1629,4 +1629,26 @@
     <string name="m3u_import_done">Zaimportowano %1$s · %2$d utworów</string>
     <string name="m3u_import_failed">W tym pliku nie znaleziono utworów</string>
     <string name="m3u_import_default_title">Zaimportowana playlista</string>
+    <string name="flow_subtitle">Twój nieskończony miks</string>
+    <string name="flow_card_subtitle">Z Twoich polubień, plus nowe odkrycia</string>
+    <string name="flow_meta_growing">Utwory: %1$d · gra dalej</string>
+    <string name="flow_meta_saved">Utwory: %1$d · zapisano jako playlistę</string>
+    <string name="flow_new_mix">Nowy miks</string>
+    <string name="flow_ban">Nie odtwarzaj we Flow</string>
+    <string name="flow_tuner">Strojenie</string>
+    <string name="flow_save">Zapisz jako playlistę</string>
+    <string name="flow_personal">Osobisty</string>
+    <string name="flow_adventurous">Odkrywczy</string>
+    <string name="flow_discovery_subtitle">Jaka część miksu jest dla Ciebie nowa</string>
+    <string name="flow_alltime">Od zawsze</string>
+    <string name="flow_recent">Ostatnio</string>
+    <string name="flow_memory_subtitle">Postaw na dawnych ulubieńców albo na to, czego słuchasz ostatnio</string>
+    <string name="flow_genres">Gatunki</string>
+    <string name="flow_apply">Zastosuj</string>
+    <string name="flow_locked_title">Flow otwiera się przy %1$d ulubionych</string>
+    <string name="flow_locked_subtitle">Polub jeszcze %1$d utworów albo obserwuj więcej wykonawców, aby go otworzyć.</string>
+    <string name="flow_banned">Wykluczone z Flow</string>
+    <string name="flow_save_default_name">Mój Flow</string>
+    <string name="flow_saved">Flow zapisano w Twoich playlistach</string>
+    <string name="flow_saved_on_device">Flow zapisano jako playlistę na tym urządzeniu</string>
 </resources>
