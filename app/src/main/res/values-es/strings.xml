@@ -1589,4 +1589,7 @@
     <string name="flow_save_default_name">Mi Flow</string>
     <string name="flow_saved">Flow guardado en tus playlists</string>
     <string name="flow_saved_on_device">Flow guardado como playlist en este dispositivo</string>
+    <string name="tidal_url_description">Pega la URL de una instancia de la API Tidal Hi-Fi compatible con hifi-api. Plonker la probará primero y luego las instancias comunitarias activas.</string>
+    <string name="tidal_auto_update">Actualizar lista de instancias automáticamente</string>
+    <string name="tidal_auto_update_subtitle">Actualiza el grupo de instancias comunitarias a diario; desactivado solo usa tu URL principal</string>
 </resources>

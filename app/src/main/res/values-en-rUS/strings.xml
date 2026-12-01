@@ -1551,4 +1551,7 @@
     <string name="flow_save_default_name">My Flow</string>
     <string name="flow_saved">Flow saved to your playlists</string>
     <string name="flow_saved_on_device">Flow saved as a playlist on this device</string>
+    <string name="tidal_url_description">Paste a Tidal Hi-Fi API instance URL — a hifi-api-compatible server. Plonker tries it first, then healthy community instances.</string>
+    <string name="tidal_auto_update">Auto-update instance list</string>
+    <string name="tidal_auto_update_subtitle">Refresh the community instance pool daily; off touches only your primary URL</string>
 </resources>

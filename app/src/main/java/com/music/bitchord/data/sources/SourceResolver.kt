@@ -318,7 +318,9 @@ object SourceResolver {
     fun directAddons(): List<MusicSource> {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
-        return rankedAbove(youtube.configId, active).filter { it.kind == SourceKind.ADDON || it.kind == SourceKind.HIRES }
+        return rankedAbove(youtube.configId, active).filter {
+            it.kind == SourceKind.ADDON || it.kind == SourceKind.TIDAL || it.kind == SourceKind.HIRES
+        }
     }
 
     /**

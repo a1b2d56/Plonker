@@ -1595,4 +1595,7 @@
     <string name="flow_save_default_name">マイ Flow</string>
     <string name="flow_saved">Flow をプレイリストに保存しました</string>
     <string name="flow_saved_on_device">Flow をこのデバイスにプレイリストとして保存しました</string>
+    <string name="tidal_url_description">hifi-api 互換の Tidal Hi-Fi API インスタンス URL を貼り付けます。Plonker はまずその URL を試し、次に健全なコミュニティインスタンスを試します。</string>
+    <string name="tidal_auto_update">インスタンス一覧を自動更新</string>
+    <string name="tidal_auto_update_subtitle">コミュニティインスタンスを毎日更新します。オフの場合はプライマリ URL のみを使用します</string>
 </resources>

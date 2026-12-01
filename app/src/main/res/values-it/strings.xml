@@ -1556,4 +1556,7 @@
     <string name="flow_save_default_name">Il mio Flow</string>
     <string name="flow_saved">Flow salvato nelle tue playlist</string>
     <string name="flow_saved_on_device">Flow salvato come playlist su questo dispositivo</string>
+    <string name="tidal_url_description">Incolla l\'URL di un\'istanza API Tidal Hi-Fi compatibile con hifi-api. Plonker la prova per prima, poi le istanze della community attive.</string>
+    <string name="tidal_auto_update">Aggiorna automaticamente l\'elenco delle istanze</string>
+    <string name="tidal_auto_update_subtitle">Aggiorna ogni giorno il pool della community; se disattivato usa solo il tuo URL principale</string>
 </resources>

@@ -1618,4 +1618,7 @@
     <string name="flow_save_default_name">Mon Flow</string>
     <string name="flow_saved">Flow enregistré dans vos playlists</string>
     <string name="flow_saved_on_device">Flow enregistré en playlist sur cet appareil</string>
+    <string name="tidal_url_description">Collez l\'URL d\'une instance API Tidal Hi-Fi compatible hifi-api. Plonker l\'essaie en premier, puis les instances communautaires actives.</string>
+    <string name="tidal_auto_update">Mettre à jour la liste des instances</string>
+    <string name="tidal_auto_update_subtitle">Actualise chaque jour les instances communautaires ; désactivé, seule votre URL principale est utilisée</string>
 </resources>

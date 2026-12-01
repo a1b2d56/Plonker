@@ -1594,4 +1594,7 @@
     <string name="flow_save_default_name">我的 Flow</string>
     <string name="flow_saved">Flow 已保存到你的播放列表</string>
     <string name="flow_saved_on_device">Flow 已作为播放列表保存到此设备</string>
+    <string name="tidal_url_description">粘贴兼容 hifi-api 的 Tidal Hi-Fi API 实例网址。Plonker 会优先尝试该网址，再回退到健康的社区实例。</string>
+    <string name="tidal_auto_update">自动更新实例列表</string>
+    <string name="tidal_auto_update_subtitle">每天刷新社区实例池；关闭后仅使用你的主网址</string>
 </resources>

@@ -265,9 +265,10 @@ fun SourcesScreen(
                         // Anything the user configured is theirs to edit or
                         // delete. JioSaavn and YouTube have no address to
                         // change, so a tap on them would open an empty editor.
+                        // Tidal Hi-Fi is sealed: toggle on/off only.
                         onClick = when {
                             config.kind == SourceKind.HIRES -> ({ onEditMonochrome() })
-                            config.kind.needsServer -> ({ onEditSource(config) })
+                            config.kind.needsServer && config.kind != SourceKind.TIDAL -> ({ onEditSource(config) })
                             else -> null
                         },
                         onChooseQuality = { onChooseSourceQuality(config) },
@@ -317,6 +318,12 @@ fun SourcesScreen(
             AddSourceRow(
                 onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
             )
+            // Community instances rotate, so the pool refreshes daily from the
+            // curated list — off, and only the primary URL is contacted.
+            if (configs.any { it.kind == SourceKind.TIDAL }) {
+                RowDivider()
+                TidalAutoUpdateRow()
+            }
         }
 
         // A personal library rather than a catalogue in the order above: it
@@ -716,6 +723,37 @@ private const val SWAP_THRESHOLD = 0.6f
  * put another one in here".
  */
 @Composable
+private fun TidalAutoUpdateRow() {
+    val autoUpdate by com.music.bitchord.data.tidal.TidalInstances.autoUpdate
+        .collectAsStateWithLifecycle()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.tidal_auto_update),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.tidal_auto_update_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IosSwitch(
+            checked = autoUpdate,
+            onCheckedChange = {
+                com.music.bitchord.data.tidal.TidalInstances.setAutoUpdate(it)
+            },
+        )
+    }
+}
+
+@Composable
 private fun AddSourceRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
@@ -885,6 +923,7 @@ private fun SourceRow(
                 SourceKind.CUSTOM_MODULE -> SfIcons.Extension
                 SourceKind.MODULE -> SfIcons.Extension
                 SourceKind.JIOSAAVN -> SfIcons.GraphicEq
+                SourceKind.TIDAL -> SfIcons.MusicNote
                 SourceKind.HIRES -> SfIcons.MusicNote
                 SourceKind.YOUTUBE -> SfIcons.PlayCircle
             },
@@ -1199,13 +1238,21 @@ internal fun SourceEditorAlert(
         } else {
             config.displayName
         },
-        description = stringResource(R.string.addon_url_description),
+        description = stringResource(
+            when (config.kind) {
+                SourceKind.TIDAL -> R.string.tidal_url_description
+                else -> R.string.addon_url_description
+            },
+        ),
         urlValue = baseUrl,
         // A result describes the address it was run against, so the moment that
         // address is edited it stops being true and is cleared. Left up, it
         // would report "Connected" over a URL nobody has tried.
         onUrlChange = { baseUrl = it; status = null },
-        urlPlaceholder = "https://my-addon.example.com",
+        urlPlaceholder = when (config.kind) {
+            SourceKind.TIDAL -> "https://lossless.example.com"
+            else -> "https://my-addon.example.com"
+        },
         status = status,
         statusIsGood = statusIsGood,
         testing = busy,

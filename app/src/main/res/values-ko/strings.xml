@@ -1467,4 +1467,7 @@
     <string name="flow_save_default_name">내 Flow</string>
     <string name="flow_saved">Flow를 재생목록에 저장했습니다</string>
     <string name="flow_saved_on_device">Flow를 이 기기에 재생목록으로 저장했습니다</string>
+    <string name="tidal_url_description">hifi-api 호환 Tidal Hi-Fi API 인스턴스 URL을 붙여넣으세요. Plonker가 먼저 시도한 뒤 정상 작동하는 커뮤니티 인스턴스를 시도합니다.</string>
+    <string name="tidal_auto_update">인스턴스 목록 자동 업데이트</string>
+    <string name="tidal_auto_update_subtitle">커뮤니티 인스턴스 목록을 매일 새로 고칩니다. 끄면 기본 URL만 사용합니다</string>
 </resources>
