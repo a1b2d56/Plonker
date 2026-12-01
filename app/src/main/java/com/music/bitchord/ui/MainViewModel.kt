@@ -1651,6 +1651,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .debounce(300)
                 .collect { reloadRemoteDetail(com.music.bitchord.data.smb.SmbConfig.BROWSE_ID) }
         }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch {
+            combine(
+                AppSettings.jellyfinUrl,
+                AppSettings.jellyfinUsername,
+                AppSettings.jellyfinPassword,
+            ) { url, username, password -> listOf(url, username, password) }
+                .drop(1)
+                .debounce(300)
+                .collect { reloadRemoteDetail(com.music.bitchord.data.jellyfin.JellyfinConfig.BROWSE_ID) }
+        }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch {
+            combine(
+                AppSettings.subsonicUrl,
+                AppSettings.subsonicUsername,
+                AppSettings.subsonicPassword,
+            ) { url, username, password -> listOf(url, username, password) }
+                .drop(1)
+                .debounce(300)
+                .collect { reloadRemoteDetail(com.music.bitchord.data.subsonic.SubsonicConfig.BROWSE_ID) }
+        }
         viewModelScope.launch {
             // A leftover APK only means "Install Now" for the session that
             // downloaded it — see AppUpdateChecker.clearCache.
@@ -2969,6 +2991,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             RemoteLibrary(
                 R.string.smb_empty,
                 com.music.bitchord.data.smb.SmbRepository::getSongs,
+            )
+        com.music.bitchord.data.jellyfin.JellyfinConfig.BROWSE_ID ->
+            RemoteLibrary(
+                R.string.jellyfin_empty,
+                com.music.bitchord.data.jellyfin.JellyfinRepository::getSongs,
+            )
+        com.music.bitchord.data.subsonic.SubsonicConfig.BROWSE_ID ->
+            RemoteLibrary(
+                R.string.subsonic_empty,
+                com.music.bitchord.data.subsonic.SubsonicRepository::getSongs,
             )
         else -> null
     }

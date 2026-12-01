@@ -688,6 +688,12 @@
     <string name="smb_folder_hint">フォルダー（任意）</string>
     <string name="smb_disconnect">接続を解除</string>
     <string name="smb_test_failed">接続できません: %1$s</string>
+    <string name="jellyfin_subtitle">Jellyfinサーバー上の音楽</string>
+    <string name="jellyfin_empty">Jellyfinサーバーに曲が見つかりません。「ソース」でサーバーを確認してください。</string>
+    <string name="jellyfin_description">PlonkerをJellyfinサーバーに接続して、音楽ライブラリを再生します。曲はタグとジャケットを保ったまま、ロスレスを含む元のファイルで再生されます。</string>
+    <string name="subsonic_subtitle">NavidromeまたはSubsonicサーバー上の音楽</string>
+    <string name="subsonic_empty">Subsonicサーバーに曲が見つかりません。「ソース」でサーバーを確認してください。</string>
+    <string name="subsonic_description">PlonkerをNavidrome、またはGonicやAirsonicなどSubsonic APIに対応したサーバーに接続します。曲はロスレスを含む元のファイルで再生されます。</string>
     <string name="playlist">プレイリスト</string>
     <string name="open">開く</string>
     <string name="open_playlist">プレイリストを開く</string>

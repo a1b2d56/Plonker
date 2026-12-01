@@ -754,6 +754,12 @@
     <string name="smb_folder_hint">Cartella (facoltativa)</string>
     <string name="smb_disconnect">Disconnetti</string>
     <string name="smb_test_failed">Impossibile raggiungerlo: %1$s</string>
+    <string name="jellyfin_subtitle">Musica sul tuo server Jellyfin</string>
+    <string name="jellyfin_empty">Nessun brano trovato sul server Jellyfin. Controlla il server in Sorgenti.</string>
+    <string name="jellyfin_description">Collega Plonker a un server Jellyfin per ascoltare la sua libreria musicale. I brani mantengono tag e copertine e vengono riprodotti dai file originali, lossless compresi.</string>
+    <string name="subsonic_subtitle">Musica sul tuo server Navidrome o Subsonic</string>
+    <string name="subsonic_empty">Nessun brano trovato sul server Subsonic. Controlla il server in Sorgenti.</string>
+    <string name="subsonic_description">Collega Plonker a Navidrome o a qualsiasi server compatibile con l’API Subsonic, come Gonic o Airsonic. I brani vengono riprodotti dai file originali, lossless compresi.</string>
     <string name="playlist">playlist</string>
     <string name="playlist_action">Playlist</string>
     <string name="open">Apri</string>

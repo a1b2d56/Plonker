@@ -284,6 +284,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // The Proxy setting, as Http's clients take it.
             .proxySelector(NetworkProxy.selector)
             .addNetworkInterceptor(NetworkProxy.retireStaleConnections)
+            // Covers on a Jellyfin or Subsonic server need its login, which
+            // their addresses never carry. See MediaServerAuth.
+            .addInterceptor(com.music.bitchord.data.mediaserver.MediaServerAuth.interceptor)
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

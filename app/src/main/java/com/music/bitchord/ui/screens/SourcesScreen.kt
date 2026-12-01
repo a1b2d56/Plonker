@@ -70,7 +70,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
+import com.music.bitchord.data.jellyfin.JellyfinRepository
 import com.music.bitchord.data.smb.SmbRepository
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.webdav.WebDavRepository
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.AddonSource
@@ -123,6 +125,10 @@ fun SourcesScreen(
     onEditWebDav: () -> Unit,
     /** As [onEditWebDav], for the SMB share editor. */
     onEditSmb: () -> Unit,
+    /** As [onEditWebDav], for the Jellyfin server editor. */
+    onEditJellyfin: () -> Unit = {},
+    /** As [onEditWebDav], for the Navidrome / Subsonic server editor. */
+    onEditSubsonic: () -> Unit = {},
     /** As [onEditWebDav], for custom Monochrome Hi-Res mirrors. */
     onEditMonochrome: () -> Unit = {},
     /** Opens the full-window warning before JioSaavn is opted into. */
@@ -142,6 +148,10 @@ fun SourcesScreen(
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
     val smbUsername by AppSettings.smbUsername.collectAsStateWithLifecycle()
     val smbPassword by AppSettings.smbPassword.collectAsStateWithLifecycle()
+    val jellyfinUrl by AppSettings.jellyfinUrl.collectAsStateWithLifecycle()
+    val jellyfinUsername by AppSettings.jellyfinUsername.collectAsStateWithLifecycle()
+    val subsonicUrl by AppSettings.subsonicUrl.collectAsStateWithLifecycle()
+    val subsonicUsername by AppSettings.subsonicUsername.collectAsStateWithLifecycle()
 
     /** Last known reachability per source, filled in as the probes come back. */
     val health = remember { mutableStateMapOf<String, SourceHealth>() }
@@ -364,6 +374,57 @@ fun SourcesScreen(
                 )
             },
             onDisconnect = { AppSettings.clearSmb() },
+        )
+
+        // Music servers, filed with the libraries above for the same reason.
+        // Unlike a folder of files they have read the tags, so their tracks
+        // arrive named, numbered and with covers.
+        RemoteLibrarySection(
+            icon = SfIcons.LibraryMusic,
+            title = stringResource(R.string.jellyfin),
+            description = stringResource(R.string.jellyfin_description),
+            subtitle = if (jellyfinUrl.isBlank()) {
+                stringResource(R.string.webdav_not_configured)
+            } else {
+                "$jellyfinUrl · $jellyfinUsername"
+            },
+            listSubtitle = stringResource(R.string.jellyfin_subtitle),
+            disconnectTitle = stringResource(R.string.webdav_disconnect),
+            configured = jellyfinUrl.isNotBlank(),
+            testFailedRes = R.string.webdav_test_failed,
+            onEdit = onEditJellyfin,
+            onTest = {
+                JellyfinRepository.testConnection(
+                    jellyfinUrl,
+                    jellyfinUsername,
+                    AppSettings.jellyfinPassword.value,
+                )
+            },
+            onDisconnect = { JellyfinRepository.disconnect() },
+        )
+
+        RemoteLibrarySection(
+            icon = SfIcons.Album,
+            title = stringResource(R.string.subsonic),
+            description = stringResource(R.string.subsonic_description),
+            subtitle = if (subsonicUrl.isBlank()) {
+                stringResource(R.string.webdav_not_configured)
+            } else {
+                "$subsonicUrl · $subsonicUsername"
+            },
+            listSubtitle = stringResource(R.string.subsonic_subtitle),
+            disconnectTitle = stringResource(R.string.webdav_disconnect),
+            configured = subsonicUrl.isNotBlank(),
+            testFailedRes = R.string.webdav_test_failed,
+            onEdit = onEditSubsonic,
+            onTest = {
+                SubsonicRepository.testConnection(
+                    subsonicUrl,
+                    subsonicUsername,
+                    AppSettings.subsonicPassword.value,
+                )
+            },
+            onDisconnect = { AppSettings.clearSubsonic() },
         )
 
         SettingsGroup(

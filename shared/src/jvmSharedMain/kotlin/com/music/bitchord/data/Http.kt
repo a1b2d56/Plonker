@@ -146,6 +146,10 @@ object Http {
     }
 
     val client: OkHttpClient = baseClient.newBuilder()
+        // Jellyfin and Subsonic logins go on first, so a WebDAV share on the
+        // same host never puts its Basic login on their requests. See
+        // [com.music.bitchord.data.mediaserver.MediaServerAuth].
+        .addInterceptor(com.music.bitchord.data.mediaserver.MediaServerAuth.interceptor)
         .addInterceptor(webDavInterceptor)
         .build()
 }

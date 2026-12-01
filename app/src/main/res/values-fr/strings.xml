@@ -708,6 +708,12 @@
     <string name="smb_folder_hint">Dossier (facultatif)</string>
     <string name="smb_disconnect">Déconnecter</string>
     <string name="smb_test_failed">Impossible de l\'atteindre : %1$s</string>
+    <string name="jellyfin_subtitle">La musique sur votre serveur Jellyfin</string>
+    <string name="jellyfin_empty">Aucun titre trouvé sur le serveur Jellyfin. Vérifiez le serveur dans Sources.</string>
+    <string name="jellyfin_description">Reliez Plonker à un serveur Jellyfin pour écouter sa bibliothèque musicale. Les titres gardent leurs tags et leurs pochettes, et sont lus depuis les fichiers d’origine, sans perte compris.</string>
+    <string name="subsonic_subtitle">La musique sur votre serveur Navidrome ou Subsonic</string>
+    <string name="subsonic_empty">Aucun titre trouvé sur le serveur Subsonic. Vérifiez le serveur dans Sources.</string>
+    <string name="subsonic_description">Reliez Plonker à Navidrome, ou à tout serveur compatible avec l’API Subsonic, comme Gonic ou Airsonic. Les titres sont lus depuis les fichiers d’origine, sans perte compris.</string>
     <string name="playlist">playlist</string>
     <string name="open">Ouvrir</string>
     <string name="open_playlist">Ouvrir la playlist</string>

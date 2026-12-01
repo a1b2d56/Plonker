@@ -658,6 +658,12 @@
     <string name="smb_folder_hint">Folder (opcjonalnie)</string>
     <string name="smb_disconnect">Rozłącz</string>
     <string name="smb_test_failed">Nie udało się połączyć: %1$s</string>
+    <string name="jellyfin_subtitle">Muzyka na twoim serwerze Jellyfin</string>
+    <string name="jellyfin_empty">Nie znaleziono utworów na serwerze Jellyfin. Sprawdź serwer w Źródłach.</string>
+    <string name="jellyfin_description">Wskaż Plonker serwer Jellyfin, aby odtwarzać jego bibliotekę muzyczną. Utwory zachowują tagi i okładki i grają z oryginalnych plików, także bezstratnych.</string>
+    <string name="subsonic_subtitle">Muzyka na twoim serwerze Navidrome lub Subsonic</string>
+    <string name="subsonic_empty">Nie znaleziono utworów na serwerze Subsonic. Sprawdź serwer w Źródłach.</string>
+    <string name="subsonic_description">Wskaż Plonker serwer Navidrome lub inny obsługujący API Subsonic, np. Gonic albo Airsonic. Utwory grają z oryginalnych plików, także bezstratnych.</string>
     <string name="playlist">playlista</string>
     <string name="open">Otwórz</string>
     <string name="open_playlist">Otwórz playlistę</string>

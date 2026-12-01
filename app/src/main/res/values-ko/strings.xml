@@ -928,6 +928,12 @@
     <string name="smb_folder_hint">공유 서버 내 폴더, 예: media/music (선택)</string>
     <string name="smb_disconnect">연결 해제</string>
     <string name="smb_test_failed">연결 불가: %1$s</string>
+    <string name="jellyfin_subtitle">내 Jellyfin 서버의 음악</string>
+    <string name="jellyfin_empty">Jellyfin 서버에서 노래를 찾을 수 없습니다. 소스에서 서버를 확인하세요.</string>
+    <string name="jellyfin_description">Plonker를 Jellyfin 서버에 연결하면 음악 라이브러리를 재생할 수 있습니다. 곡은 태그와 커버를 그대로 유지하며, 무손실을 포함한 원본 파일로 재생됩니다.</string>
+    <string name="subsonic_subtitle">내 Navidrome 또는 Subsonic 서버의 음악</string>
+    <string name="subsonic_empty">Subsonic 서버에서 노래를 찾을 수 없습니다. 소스에서 서버를 확인하세요.</string>
+    <string name="subsonic_description">Plonker를 Navidrome이나 Gonic, Airsonic 같은 Subsonic API 지원 서버에 연결합니다. 곡은 무손실을 포함한 원본 파일로 재생됩니다.</string>
     <string name="playlist">재생목록</string>
     <string name="playlist_action">재생목록</string>
     <string name="open">열기</string>

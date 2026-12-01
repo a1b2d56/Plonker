@@ -688,6 +688,12 @@
     <string name="smb_folder_hint">文件夹（可选）</string>
     <string name="smb_disconnect">断开连接</string>
     <string name="smb_test_failed">无法连接：%1$s</string>
+    <string name="jellyfin_subtitle">你 Jellyfin 服务器上的音乐</string>
+    <string name="jellyfin_empty">Jellyfin 服务器上没有找到歌曲。请在“来源”中检查服务器。</string>
+    <string name="jellyfin_description">将 Plonker 连接到 Jellyfin 服务器，播放其中的音乐库。歌曲保留标签和封面，并以原始文件播放，包括无损文件。</string>
+    <string name="subsonic_subtitle">你 Navidrome 或 Subsonic 服务器上的音乐</string>
+    <string name="subsonic_empty">Subsonic 服务器上没有找到歌曲。请在“来源”中检查服务器。</string>
+    <string name="subsonic_description">将 Plonker 连接到 Navidrome，或任何支持 Subsonic API 的服务器，例如 Gonic 或 Airsonic。歌曲以原始文件播放，包括无损文件。</string>
     <string name="playlist">播放列表</string>
     <string name="open">打开</string>
     <string name="open_playlist">打开播放列表</string>

@@ -918,6 +918,38 @@ object AppSettings {
     val smbUsername = MutableStateFlow("")
     val smbPassword = MutableStateFlow("")
 
+    // ── Jellyfin ──────────────────────────────────────────────────────────
+
+    /**
+     * Remote music library on a Jellyfin server.
+     *
+     * Address and username in plain prefs; the password and the session
+     * token in [AuthStore], like the WebDAV and SMB secrets. The token comes
+     * from signing in with the password (see JellyfinRepository) and is kept
+     * so a restart doesn't sign in again. A new login drops it. An empty
+     * address means unconfigured, and the library simply reads as empty.
+     */
+    val jellyfinUrl = MutableStateFlow("")
+    val jellyfinUsername = MutableStateFlow("")
+    val jellyfinPassword = MutableStateFlow("")
+
+    /** The signed-in account's id, which listings ask for. Blank until the first sign-in after a save. */
+    val jellyfinUserId = MutableStateFlow("")
+    private var jellyfinToken = ""
+
+    // ── Subsonic ──────────────────────────────────────────────────────────
+
+    /**
+     * Remote music library on a Subsonic server: Navidrome, Gonic, Airsonic
+     * and the rest. Stored like the WebDAV settings. [subsonicPlainPassword]
+     * records that the server turned token sign-in down, see
+     * [SubsonicAuth][com.music.bitchord.data.mediaserver.SubsonicAuth].
+     */
+    val subsonicUrl = MutableStateFlow("")
+    val subsonicUsername = MutableStateFlow("")
+    val subsonicPassword = MutableStateFlow("")
+    val subsonicPlainPassword = MutableStateFlow(false)
+
     /**
      * Browse ids of the playlists pinned to the top of the Library tab, in the
      * order they were pinned.
@@ -1407,6 +1439,17 @@ object AppSettings {
             webdavUsername.value,
             webdavPassword.value,
         )
+        jellyfinUrl.value = prefs.getString(KEY_JELLYFIN_URL, "").orEmpty()
+        jellyfinUsername.value = prefs.getString(KEY_JELLYFIN_USERNAME, "").orEmpty()
+        jellyfinPassword.value = readSecret(KEY_JELLYFIN_PASSWORD)
+        jellyfinUserId.value = prefs.getString(KEY_JELLYFIN_USER_ID, "").orEmpty()
+        jellyfinToken = readSecret(KEY_JELLYFIN_TOKEN)
+        publishJellyfinAuth()
+        subsonicUrl.value = prefs.getString(KEY_SUBSONIC_URL, "").orEmpty()
+        subsonicUsername.value = prefs.getString(KEY_SUBSONIC_USERNAME, "").orEmpty()
+        subsonicPassword.value = readSecret(KEY_SUBSONIC_PASSWORD)
+        subsonicPlainPassword.value = prefs.getBoolean(KEY_SUBSONIC_PLAIN_PASSWORD, false)
+        publishSubsonicAuth()
         pinnedPlaylists.value = readPinnedPlaylists()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
@@ -2836,6 +2879,75 @@ object AppSettings {
     }
 
     /**
+     * Saves a Jellyfin login. The session from the last one is dropped, and
+     * the next listing signs in. Normally reached through
+     * JellyfinRepository.save, which also signs the old session out.
+     */
+    fun setJellyfinServer(url: String, username: String, password: String) {
+        val normalizedUrl = url.trim().trimEnd('/')
+        val normalizedUser = username.trim()
+        jellyfinUrl.value = normalizedUrl
+        jellyfinUsername.value = normalizedUser
+        jellyfinPassword.value = password
+        prefs.edit()
+            .putString(KEY_JELLYFIN_URL, normalizedUrl)
+            .putString(KEY_JELLYFIN_USERNAME, normalizedUser)
+            .apply()
+        writeSecret(KEY_JELLYFIN_PASSWORD, password)
+        setJellyfinSession("", "")
+    }
+
+    /** The session a sign-in returned, or blanks to drop it. The token goes to the encrypted store. */
+    fun setJellyfinSession(userId: String, token: String) {
+        jellyfinUserId.value = userId
+        jellyfinToken = token
+        prefs.edit().putString(KEY_JELLYFIN_USER_ID, userId).apply()
+        writeSecret(KEY_JELLYFIN_TOKEN, token)
+        publishJellyfinAuth()
+    }
+
+    fun clearJellyfin() = setJellyfinServer("", "", "")
+
+    /**
+     * The device id Jellyfin knows this install and [username] by; see
+     * JellyfinConfig.deviceId. The install half is made once and kept.
+     */
+    fun jellyfinDeviceId(username: String = jellyfinUsername.value): String {
+        val install = prefs.getString(KEY_JELLYFIN_INSTALL_ID, null)
+            ?: java.util.UUID.randomUUID().toString().also {
+                prefs.edit().putString(KEY_JELLYFIN_INSTALL_ID, it).apply()
+            }
+        return com.music.bitchord.data.jellyfin.JellyfinConfig.deviceId(install, username)
+    }
+
+    /** Saves a Subsonic login, starting over with token sign-in. */
+    fun setSubsonicServer(url: String, username: String, password: String) {
+        val normalizedUrl = url.trim().trimEnd('/')
+        val normalizedUser = username.trim()
+        subsonicUrl.value = normalizedUrl
+        subsonicUsername.value = normalizedUser
+        subsonicPassword.value = password
+        subsonicPlainPassword.value = false
+        prefs.edit()
+            .putString(KEY_SUBSONIC_URL, normalizedUrl)
+            .putString(KEY_SUBSONIC_USERNAME, normalizedUser)
+            .putBoolean(KEY_SUBSONIC_PLAIN_PASSWORD, false)
+            .apply()
+        writeSecret(KEY_SUBSONIC_PASSWORD, password)
+        publishSubsonicAuth()
+    }
+
+    /** Records that the server turned token sign-in down; see SubsonicAuth.plainPassword. */
+    fun setSubsonicPlainPassword(value: Boolean) {
+        if (subsonicPlainPassword.value == value) return
+        subsonicPlainPassword.value = value
+        prefs.edit().putBoolean(KEY_SUBSONIC_PLAIN_PASSWORD, value).apply()
+        publishSubsonicAuth()
+    }
+
+    fun clearSubsonic() = setSubsonicServer("", "", "")
+
+    /**
      * Reads a credential from the encrypted store, moving it there first if an
      * older build left it in the plain settings file. That file is in Android's
      * cloud backup and device transfer; the encrypted store is in neither.
@@ -2872,6 +2984,31 @@ object AppSettings {
             webdavUrl.value,
             webdavUsername.value,
             webdavPassword.value,
+        )
+    }
+
+    private fun publishJellyfinAuth() {
+        if (!this::prefs.isInitialized || !this::authStore.isInitialized) return
+        // Installed here so a stream or a cover can sign in again on its own,
+        // with the password only this object holds. See JellyfinAuth.refresh.
+        com.music.bitchord.data.mediaserver.JellyfinAuth.signIn =
+            com.music.bitchord.data.jellyfin.JellyfinRepository::signIn
+        com.music.bitchord.data.mediaserver.JellyfinAuth.update(
+            jellyfinUrl.value,
+            jellyfinToken,
+            // No install id is minted for someone who never set Jellyfin up.
+            if (jellyfinUrl.value.isBlank()) "" else jellyfinDeviceId(),
+            BuildConfig.VERSION_NAME,
+        )
+    }
+
+    private fun publishSubsonicAuth() {
+        if (!this::prefs.isInitialized || !this::authStore.isInitialized) return
+        com.music.bitchord.data.mediaserver.SubsonicAuth.update(
+            subsonicUrl.value,
+            subsonicUsername.value,
+            subsonicPassword.value,
+            subsonicPlainPassword.value,
         )
     }
 
@@ -3186,6 +3323,16 @@ object AppSettings {
     private const val KEY_SMB_SHARE = "smb_share"
     private const val KEY_SMB_BASE_PATH = "smb_base_path"
     private const val KEY_SMB_USERNAME = "smb_username"
+    private const val KEY_JELLYFIN_URL = "jellyfin_url"
+    private const val KEY_JELLYFIN_USERNAME = "jellyfin_username"
+    private const val KEY_JELLYFIN_PASSWORD = "jellyfin_password"
+    private const val KEY_JELLYFIN_USER_ID = "jellyfin_user_id"
+    private const val KEY_JELLYFIN_TOKEN = "jellyfin_token"
+    private const val KEY_JELLYFIN_INSTALL_ID = "jellyfin_install_id"
+    private const val KEY_SUBSONIC_URL = "subsonic_url"
+    private const val KEY_SUBSONIC_USERNAME = "subsonic_username"
+    private const val KEY_SUBSONIC_PASSWORD = "subsonic_password"
+    private const val KEY_SUBSONIC_PLAIN_PASSWORD = "subsonic_plain_password"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"

@@ -649,6 +649,8 @@ private fun BitChordApp(
     var showLastfmLogin by overlays::showLastfmLogin
     var showWebDavEditor by overlays::showWebDavEditor
     var showSmbEditor by overlays::showSmbEditor
+    var showJellyfinEditor by overlays::showJellyfinEditor
+    var showSubsonicEditor by overlays::showSubsonicEditor
     // Discord Rich Presence: its own page under Account & integrations (a
     // route), its own full-screen sign-in, and one slot for whichever of its
     // alerts is open. The alerts live out here rather than on the page because
@@ -4070,6 +4072,92 @@ private fun BitChordApp(
                     showSmbEditor = false
                 },
                 onDismiss = { showSmbEditor = false },
+            )
+        }
+
+        IosModalContainer(
+            visible = showJellyfinEditor,
+            onDismiss = { showJellyfinEditor = false },
+        ) {
+            val jellyfinCleartextWarning = stringResource(R.string.webdav_cleartext_warning)
+            ServerEditorHost(
+                hazeState = hazeState,
+                title = stringResource(R.string.jellyfin),
+                description = stringResource(R.string.jellyfin_description),
+                fields = listOf(
+                    FieldConfig(
+                        initial = AppSettings.jellyfinUrl.value,
+                        placeholder = stringResource(R.string.jellyfin_server_url_hint),
+                        keyboardType = KeyboardType.Uri,
+                    ),
+                    FieldConfig(
+                        initial = AppSettings.jellyfinUsername.value,
+                        placeholder = stringResource(R.string.username),
+                    ),
+                    FieldConfig(
+                        initial = AppSettings.jellyfinPassword.value,
+                        placeholder = stringResource(R.string.password),
+                        keyboardType = KeyboardType.Password,
+                        isPassword = true,
+                    ),
+                ),
+                canSubmit = { it[0].isNotBlank() && it[1].isNotBlank() },
+                testFailedRes = R.string.webdav_test_failed,
+                onTest = { (url, username, password) ->
+                    com.music.bitchord.data.jellyfin.JellyfinRepository.testConnection(url.trim(), username.trim(), password)
+                },
+                onSave = { (url, username, password) ->
+                    com.music.bitchord.data.jellyfin.JellyfinRepository.save(url.trim(), username.trim(), password)
+                    showJellyfinEditor = false
+                },
+                onDismiss = { showJellyfinEditor = false },
+                animatedScope = this,
+                caution = { (url) ->
+                    jellyfinCleartextWarning.takeIf { com.music.bitchord.data.Cleartext.exposed(url) }
+                },
+            )
+        }
+
+        IosModalContainer(
+            visible = showSubsonicEditor,
+            onDismiss = { showSubsonicEditor = false },
+        ) {
+            val subsonicCleartextWarning = stringResource(R.string.webdav_cleartext_warning)
+            ServerEditorHost(
+                hazeState = hazeState,
+                title = stringResource(R.string.subsonic),
+                description = stringResource(R.string.subsonic_description),
+                fields = listOf(
+                    FieldConfig(
+                        initial = AppSettings.subsonicUrl.value,
+                        placeholder = stringResource(R.string.subsonic_server_url_hint),
+                        keyboardType = KeyboardType.Uri,
+                    ),
+                    FieldConfig(
+                        initial = AppSettings.subsonicUsername.value,
+                        placeholder = stringResource(R.string.username),
+                    ),
+                    FieldConfig(
+                        initial = AppSettings.subsonicPassword.value,
+                        placeholder = stringResource(R.string.password),
+                        keyboardType = KeyboardType.Password,
+                        isPassword = true,
+                    ),
+                ),
+                canSubmit = { it[0].isNotBlank() && it[1].isNotBlank() },
+                testFailedRes = R.string.webdav_test_failed,
+                onTest = { (url, username, password) ->
+                    com.music.bitchord.data.subsonic.SubsonicRepository.testConnection(url.trim(), username.trim(), password)
+                },
+                onSave = { (url, username, password) ->
+                    AppSettings.setSubsonicServer(url.trim(), username.trim(), password)
+                    showSubsonicEditor = false
+                },
+                onDismiss = { showSubsonicEditor = false },
+                animatedScope = this,
+                caution = { (url) ->
+                    subsonicCleartextWarning.takeIf { com.music.bitchord.data.Cleartext.exposed(url) }
+                },
             )
         }
 

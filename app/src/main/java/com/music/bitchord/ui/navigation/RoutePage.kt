@@ -66,6 +66,8 @@ class AppOverlayState {
     var showLastfmLogin by mutableStateOf(false)
     var showWebDavEditor by mutableStateOf(false)
     var showSmbEditor by mutableStateOf(false)
+    var showJellyfinEditor by mutableStateOf(false)
+    var showSubsonicEditor by mutableStateOf(false)
     var showDiscordLogin by mutableStateOf(false)
     var showSpotifyLogin by mutableStateOf(false)
     var showTidalLogin by mutableStateOf(false)
@@ -281,6 +283,8 @@ fun RoutePage(
                 onExplainOutdatedAddon = { explainingOutdatedAddon = it },
                 onEditWebDav = { showWebDavEditor = true },
                 onEditSmb = { showSmbEditor = true },
+                onEditJellyfin = { showJellyfinEditor = true },
+                onEditSubsonic = { showSubsonicEditor = true },
                 onEditMonochrome = { showMonochromeEditor = true },
                 onConfirmJioSaavn = { confirmJioSaavn = true },
             )

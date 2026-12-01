@@ -707,6 +707,12 @@
     <string name="smb_folder_hint">Ordner (optional)</string>
     <string name="smb_disconnect">Trennen</string>
     <string name="smb_test_failed">Nicht erreichbar: %1$s</string>
+    <string name="jellyfin_subtitle">Musik auf deinem Jellyfin-Server</string>
+    <string name="jellyfin_empty">Keine Titel auf dem Jellyfin-Server gefunden. Prüfe den Server unter „Quellen“.</string>
+    <string name="jellyfin_description">Verbinde Plonker mit einem Jellyfin-Server, um seine Musikbibliothek abzuspielen. Titel behalten ihre Tags und Cover und laufen als Originaldateien, verlustfreie inklusive.</string>
+    <string name="subsonic_subtitle">Musik auf deinem Navidrome- oder Subsonic-Server</string>
+    <string name="subsonic_empty">Keine Titel auf dem Subsonic-Server gefunden. Prüfe den Server unter „Quellen“.</string>
+    <string name="subsonic_description">Verbinde Plonker mit Navidrome oder einem anderen Server mit Subsonic-API, etwa Gonic oder Airsonic. Titel laufen als Originaldateien, verlustfreie inklusive.</string>
     <string name="playlist">Playlist</string>
     <string name="open">Öffnen</string>
     <string name="open_playlist">Playlist öffnen</string>

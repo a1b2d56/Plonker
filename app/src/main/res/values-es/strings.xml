@@ -720,6 +720,12 @@
     <string name="smb_folder_hint">Carpeta (opcional)</string>
     <string name="smb_disconnect">Desconectar</string>
     <string name="smb_test_failed">No se pudo conectar: %1$s</string>
+    <string name="jellyfin_subtitle">Música en tu servidor Jellyfin</string>
+    <string name="jellyfin_empty">No se encontraron canciones en el servidor Jellyfin. Revisa el servidor en Fuentes.</string>
+    <string name="jellyfin_description">Conecta Plonker a un servidor Jellyfin para reproducir su biblioteca de música. Las canciones conservan sus etiquetas y portadas, y suenan desde los archivos originales, sin pérdida incluidos.</string>
+    <string name="subsonic_subtitle">Música en tu servidor Navidrome o Subsonic</string>
+    <string name="subsonic_empty">No se encontraron canciones en el servidor Subsonic. Revisa el servidor en Fuentes.</string>
+    <string name="subsonic_description">Conecta Plonker a Navidrome o a cualquier servidor compatible con la API de Subsonic, como Gonic o Airsonic. Las canciones suenan desde los archivos originales, sin pérdida incluidos.</string>
     <string name="playlist">playlist</string>
     <string name="open">Abrir</string>
     <string name="open_playlist">Abrir playlist</string>
