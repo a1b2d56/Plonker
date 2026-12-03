@@ -210,4 +210,6 @@
     <string name="recognition_history">識別記錄</string>
     <string name="import_m3u">匯入 M3U</string>
     <string name="import_m3u_subtitle">從播放列表檔案</string>
+    <string name="playback_position">播放進度</string>
+    <string name="volume">音量</string>
 </resources>

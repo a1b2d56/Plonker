@@ -210,4 +210,6 @@
     <string name="recognition_history">Historial de reconocimiento</string>
     <string name="import_m3u">Importar M3U</string>
     <string name="import_m3u_subtitle">Desde un archivo de playlist</string>
+    <string name="playback_position">Posición de reproducción</string>
+    <string name="volume">Volumen</string>
 </resources>

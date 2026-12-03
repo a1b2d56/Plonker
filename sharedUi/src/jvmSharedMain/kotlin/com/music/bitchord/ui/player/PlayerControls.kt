@@ -243,6 +243,7 @@ internal fun PlayerScrubber(
             mixing = mixing,
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
+            semanticsLabel = stringResource(Res.string.playback_position),
         )
         Box(
             modifier = Modifier
@@ -258,14 +259,18 @@ internal fun PlayerScrubber(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 val elapsedMs = if (durationMs > 0L) (shown * durationMs).toLong() else 0L
+                // Figures all one width, as Apple's are. Proportional ones made
+                // the remaining time, pinned to the right, shuffle sideways each
+                // second as its digits changed under it.
+                val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                 Text(
                     text = formatTime(elapsedMs),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = timeStyle,
                     color = timeColor,
                 )
                 Text(
-                    text = if (durationMs > 0L) "\u2212" + formatTime((durationMs - elapsedMs).coerceAtLeast(0L)) else "--:--",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = if (durationMs > 0L) "\u2212" + formatTime(remainingShownMs(elapsedMs, durationMs)) else "--:--",
+                    style = timeStyle,
                     color = timeColor,
                 )
             }
@@ -571,6 +576,7 @@ internal fun VolumeRow(
             onValueChangeFinished = onValueChangeFinished,
             idleHeight = 6.dp,
             activeHeight = 10.dp,
+            semanticsLabel = stringResource(Res.string.volume),
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
@@ -1738,6 +1744,18 @@ internal fun Modifier.bleedHorizontally(gutter: Dp): Modifier = layout { measura
     layout(width, placeable.height) {
         placeable.place(-(placeable.width - width) / 2, 0)
     }
+}
+
+/**
+ * What the time on the right under the seek bar counts down from: the time left,
+ * rounded up to the whole second where the elapsed time beside it is rounded
+ * down. Rounded down as well, the two came to a second short of the song: a
+ * three-minute track read −2:59 from its first moment, and −0:00 through
+ * its last second.
+ */
+internal fun remainingShownMs(elapsedMs: Long, durationMs: Long): Long {
+    val left = (durationMs - elapsedMs).coerceAtLeast(0L)
+    return (left + 999L) / 1000L * 1000L
 }
 
 private fun formatTime(ms: Long): String {

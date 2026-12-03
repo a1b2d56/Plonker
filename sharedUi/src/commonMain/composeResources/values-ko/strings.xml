@@ -290,4 +290,6 @@
     <string name="recognition_history">인식 기록</string>
     <string name="import_m3u">M3U 가져오기</string>
     <string name="import_m3u_subtitle">플레이리스트 파일에서</string>
+    <string name="playback_position">재생 위치</string>
+    <string name="volume">음량</string>
 </resources>

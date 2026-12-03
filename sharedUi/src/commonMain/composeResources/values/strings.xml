@@ -297,4 +297,6 @@
     <string name="recognition_history">Recognition history</string>
     <string name="import_m3u">Import M3U</string>
     <string name="import_m3u_subtitle">From a playlist file</string>
+    <string name="playback_position">Playback position</string>
+    <string name="volume">Volume</string>
 </resources>

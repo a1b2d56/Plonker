@@ -1376,11 +1376,14 @@ fun NowPlayingScreen(
         if (controlsLocked) {
             scrub.cancel()
             onBlockedControl()
-        } else if (scrub.scrubbing) {
+        } else {
             // On release only. Ticking the whole way along the bar turns a scrub
             // into a rattle, and the beat that matters is the one that says where
             // the playhead landed.
-            haptics.play(Haptic.Select)
+            if (scrub.scrubbing) haptics.play(Haptic.Select)
+            // Asked whether or not a drag is held: it is also what lets go of a
+            // drag the song changed under, which lands nowhere — see
+            // [PlayerScrub.trackChanged]. With nothing held it seeks nothing.
             scrub.release(onSeekFraction)
         }
     }
