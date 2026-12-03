@@ -220,4 +220,6 @@
     <string name="queue_selection_remove">Usuń</string>
     <string name="queue_download">Pobierz</string>
     <string name="queue_undo">Cofnij</string>
+    <string name="best_part">Najlepszy fragment</string>
+    <string name="best_part_description">Przejdź do najlepszego fragmentu</string>
 </resources>

@@ -283,6 +283,8 @@
     <string name="skip_silence_float_subtitle">32 位浮点输出时不可用</string>
     <string name="equalizer">均衡器</string>
     <string name="equalizer_subtitle">设备的系统面板</string>
+    <string name="show_best_part">精彩片段按钮</string>
+    <string name="show_best_part_subtitle">封面上的按钮，可跳转到歌曲中被重复播放最多的部分</string>
     <string name="show_nerd_stats">显示技术统计信息</string>
     <string name="show_nerd_stats_subtitle">在播放器上显示编解码器、比特率和采样率</string>
     <string name="theme">主题</string>

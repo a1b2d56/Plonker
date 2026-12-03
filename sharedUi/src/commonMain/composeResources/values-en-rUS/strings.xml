@@ -307,4 +307,6 @@
     <string name="queue_selection_remove">Remove</string>
     <string name="queue_download">Download</string>
     <string name="queue_undo">Undo</string>
+    <string name="best_part">Best Part</string>
+    <string name="best_part_description">Skip to the best part</string>
 </resources>

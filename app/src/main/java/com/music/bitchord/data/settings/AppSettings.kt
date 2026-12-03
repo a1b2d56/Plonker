@@ -512,6 +512,12 @@ object AppSettings {
     val showNerdStats = MutableStateFlow(false)
 
     /**
+     * The "Best Part" button on the player's artwork, which skips to the part of
+     * the song listeners replay most. On unless turned off.
+     */
+    val showBestPart = MutableStateFlow(true)
+
+    /**
      * Whether Plonker asks GitHub for a newer release each time it starts.
      * Off leaves it to Settings → Software Update's Check for Updates.
      */
@@ -1297,6 +1303,7 @@ object AppSettings {
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
+        showBestPart.value = prefs.getBoolean(KEY_BEST_PART, true)
         autoCheckUpdates.value = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         skippedUpdateVersion.value = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, "").orEmpty()
         pendingWhatsNew.value = prefs.getString(KEY_PENDING_WHATS_NEW, "").orEmpty()
@@ -2072,6 +2079,11 @@ object AppSettings {
     fun setShowNerdStats(value: Boolean) {
         showNerdStats.value = value
         prefs.edit().putBoolean(KEY_NERD_STATS, value).apply()
+    }
+
+    fun setShowBestPart(value: Boolean) {
+        showBestPart.value = value
+        prefs.edit().putBoolean(KEY_BEST_PART, value).apply()
     }
 
     fun setAutoCheckUpdates(value: Boolean) {
@@ -3253,6 +3265,7 @@ object AppSettings {
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"
     private const val KEY_NERD_STATS = "show_nerd_stats"
+    private const val KEY_BEST_PART = "show_best_part"
     private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
     private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"

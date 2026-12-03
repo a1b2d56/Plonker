@@ -220,4 +220,6 @@
     <string name="queue_selection_remove">移除</string>
     <string name="queue_download">下載</string>
     <string name="queue_undo">復原</string>
+    <string name="best_part">精彩片段</string>
+    <string name="best_part_description">跳到精彩片段</string>
 </resources>

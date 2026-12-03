@@ -220,4 +220,6 @@
     <string name="queue_selection_remove">Remover</string>
     <string name="queue_download">Baixar</string>
     <string name="queue_undo">Desfazer</string>
+    <string name="best_part">Melhor parte</string>
+    <string name="best_part_description">Pular para a melhor parte</string>
 </resources>

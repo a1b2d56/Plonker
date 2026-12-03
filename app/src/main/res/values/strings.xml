@@ -504,6 +504,8 @@
     <string translatable="false" name="fx_reverb_reset">Reset reverb</string>
     <string translatable="false" name="fx_fine_tune_hide">Hide Details</string>
     <string translatable="false" name="fx_volume_reset">Reset volume limit</string>
+    <string name="show_best_part">Best Part button</string>
+    <string name="show_best_part_subtitle">A button on the artwork that skips to the part of the song people replay most</string>
     <string name="show_nerd_stats">Show stats for nerds</string>
     <string name="show_nerd_stats_subtitle">Codec, bitrate and sample rate on the player</string>
     <string name="show_listen_together_button">Show Listen Together button</string>

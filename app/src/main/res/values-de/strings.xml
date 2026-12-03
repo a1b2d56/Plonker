@@ -288,6 +288,8 @@
     <string name="skip_silence_float_subtitle">Bei 32-Bit-Float-Ausgabe nicht verfügbar</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Das Systempanel deines Geräts</string>
+    <string name="show_best_part">Schaltfläche „Bester Teil“</string>
+    <string name="show_best_part_subtitle">Eine Schaltfläche auf dem Cover, die zur meistwiederholten Stelle des Songs springt</string>
     <string name="show_nerd_stats">Technische Details anzeigen</string>
     <string name="show_nerd_stats_subtitle">Codec, Bitrate und Abtastrate im Player</string>
     <string name="theme">Design</string>

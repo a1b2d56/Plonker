@@ -300,4 +300,6 @@
     <string name="queue_selection_remove">제거</string>
     <string name="queue_download">다운로드</string>
     <string name="queue_undo">실행 취소</string>
+    <string name="best_part">베스트 파트</string>
+    <string name="best_part_description">베스트 파트로 건너뛰기</string>
 </resources>

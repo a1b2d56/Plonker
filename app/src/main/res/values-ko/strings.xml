@@ -403,6 +403,8 @@
     <string name="eq_preset_small_speakers">소형 스피커</string>
     <string name="eq_preset_late_night">심야</string>
     <string name="eq_preset_custom">맞춤</string>
+    <string name="show_best_part">베스트 파트 버튼</string>
+    <string name="show_best_part_subtitle">곡에서 가장 많이 다시 듣는 부분으로 이동하는 아트워크 위의 버튼</string>
     <string name="show_nerd_stats">전문가 통계 표시</string>
     <string name="show_nerd_stats_subtitle">플레이어에 코덱, 비트레이트, 샘플 레이트 표시</string>
     <string name="app_icon">앱 아이콘</string>

@@ -220,4 +220,6 @@
     <string name="queue_selection_remove">削除</string>
     <string name="queue_download">ダウンロード</string>
     <string name="queue_undo">元に戻す</string>
+    <string name="best_part">ベストパート</string>
+    <string name="best_part_description">ベストパートへスキップ</string>
 </resources>

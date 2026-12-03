@@ -1900,6 +1900,19 @@ fun NowPlayingScreen(
                                     // Faded with the player rather than flown with
                                     // the sleeve: the cover in the bar has none.
                                     .graphicsLayer { alpha = if (panelOpen) 0f else dockFade() },
+                                // Flat here: the haze under a landscape cover is the
+                                // backdrop beside it, not the cover.
+                                bestPart = {
+                                    BestPartPill(
+                                        song = song,
+                                        lines = lyrics,
+                                        position = position,
+                                        hazeState = null,
+                                        onSeek = onSeek,
+                                        allowed = !panelOpen,
+                                        overlayOpen = { overlayOpen.value },
+                                    )
+                                },
                             )
                         }
                     },
@@ -3283,6 +3296,19 @@ fun NowPlayingScreen(
                                         .graphicsLayer {
                                             alpha = (1f - p() * 2f) * spotifyChromeAlpha
                                         },
+                                    // Under the stats, or in their place with them off.
+                                    bestPart = {
+                                        BestPartPill(
+                                            song = song,
+                                            lines = lyrics,
+                                            position = position,
+                                            hazeState = playerHaze,
+                                            onSeek = onSeek,
+                                            allowed = !queueOpen && !lyricsOpen &&
+                                                (!spotifyCanvasPresentation || spotifyCanvasControlsOpen),
+                                            overlayOpen = { overlayOpen.value },
+                                        )
+                                    },
                                 )
                             }
                         }
