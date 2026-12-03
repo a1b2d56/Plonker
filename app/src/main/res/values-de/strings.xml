@@ -1622,4 +1622,8 @@
     <string name="tidal_url_description">Füge die URL einer Tidal-Hi-Fi-API-Instanz (hifi-api-kompatibel) ein. Plonker versucht sie zuerst, danach gesunde Community-Instanzen.</string>
     <string name="tidal_auto_update">Instanzliste automatisch aktualisieren</string>
     <string name="tidal_auto_update_subtitle">Community-Instanzen täglich aktualisieren; deaktiviert wird nur deine primäre URL verwendet</string>
+    <plurals name="queue_removed_count">
+        <item quantity="one">%1$d Song entfernt</item>
+        <item quantity="other">%1$d Songs entfernt</item>
+    </plurals>
 </resources>

@@ -212,4 +212,12 @@
     <string name="import_m3u_subtitle">Desde un archivo de playlist</string>
     <string name="playback_position">Posición de reproducción</string>
     <string name="volume">Volumen</string>
+    <string name="queue_select">Seleccionar</string>
+    <string name="queue_select_all">Seleccionar todo</string>
+    <string name="queue_close_selection">Salir de la selección</string>
+    <string name="queue_selected_count">Seleccionadas: %1$d</string>
+    <string name="queue_add_to_playlist">Playlist</string>
+    <string name="queue_selection_remove">Quitar</string>
+    <string name="queue_download">Descargar</string>
+    <string name="queue_undo">Deshacer</string>
 </resources>

@@ -1599,4 +1599,7 @@
     <string name="tidal_url_description">貼上兼容 hifi-api 的 Tidal Hi-Fi API 實例網址。Plonker 會優先嘗試該網址，再後備到健康的社群實例。</string>
     <string name="tidal_auto_update">自動更新實例清單</string>
     <string name="tidal_auto_update_subtitle">每日更新社群實例池；關閉後僅使用你的主網址</string>
+    <plurals name="queue_removed_count">
+        <item quantity="other">已移除 %1$d 首歌曲</item>
+    </plurals>
 </resources>

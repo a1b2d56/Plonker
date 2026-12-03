@@ -536,6 +536,17 @@ fun NowPlayingScreen(
      */
     onQueueDragActiveChange: (Boolean) -> Unit = {},
     onClearQueue: () -> Unit,
+    /**
+     * Several queue rows at once, picked in the queue's Select, by timeline
+     * index. Null leaves Select out of the queue.
+     */
+    onRemoveQueueRows: ((List<Int>) -> Unit)? = null,
+    /** Files the picked queue rows' songs in a playlist. */
+    onAddQueueRowsToPlaylist: ((List<Song>) -> Unit)? = null,
+    /** Downloads the picked queue rows' songs. */
+    onDownloadQueueRows: ((List<Song>) -> Unit)? = null,
+    /** The last queue removal, shown under the queue while it can be taken back. */
+    queueUndo: QueueUndoNotice? = null,
     onOpenMenu: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     /**
@@ -2053,6 +2064,10 @@ fun NowPlayingScreen(
                             onRemove = onRemoveFromQueue,
                             onMove = onMoveInQueue,
                             onClear = onClearQueue,
+                            onRemoveRows = onRemoveQueueRows,
+                            onAddRowsToPlaylist = onAddQueueRowsToPlaylist,
+                            onDownloadRows = onDownloadQueueRows,
+                            undoNotice = queueUndo,
                             onDragActiveChange = onQueueDragActiveChange,
                             shuffleEnabled = shuffleEnabled,
                             onToggleShuffle = onToggleShuffle,
@@ -3721,6 +3736,10 @@ fun NowPlayingScreen(
                                     onRemove = onRemoveFromQueue,
                                     onMove = onMoveInQueue,
                                     onClear = onClearQueue,
+                                    onRemoveRows = onRemoveQueueRows,
+                                    onAddRowsToPlaylist = onAddQueueRowsToPlaylist,
+                                    onDownloadRows = onDownloadQueueRows,
+                                    undoNotice = queueUndo,
                                     onScrollingChange = { queueScrolling = it },
                                     onDragActiveChange = onQueueDragActiveChange,
                                     collapsePlayerOnScroll = true,

@@ -143,6 +143,17 @@ const val ACTION_QUEUE_REPLAY_HISTORY = "com.music.bitchord.action.QUEUE_REPLAY_
 const val EXTRA_QUEUE_MOVE_INDEX = "bitchord.queueMove.index"
 const val EXTRA_QUEUE_MOVE_MEDIA = "bitchord.queueMove.media"
 
+/**
+ * Several queue rows taken out together, from the queue's Select. Takes their
+ * timeline indices and media ids, which must still match. See [QueueRowRemoval].
+ */
+const val ACTION_QUEUE_REMOVE_ROWS = "com.music.bitchord.action.QUEUE_REMOVE_ROWS"
+
+/** Puts back what the last [ACTION_QUEUE_REMOVE_ROWS] took, while the queue is as it left it. */
+const val ACTION_QUEUE_UNDO_REMOVE = "com.music.bitchord.action.QUEUE_UNDO_REMOVE"
+const val EXTRA_QUEUE_ROW_INDICES = "bitchord.queueRows.indices"
+const val EXTRA_QUEUE_ROW_MEDIA = "bitchord.queueRows.media"
+
 /** A full first page for an explicitly requested station. */
 private const val INITIAL_STATION_TRACKS = 24
 
@@ -2318,6 +2329,9 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    /** The queue's Select removals, and their Undo. */
+    private val queueRowRemoval = QueueRowRemoval()
+
     /**
      * Carries out one of the app's own session commands — the notification's
      * and Android Auto's buttons, the widget, the watch and the app itself all
@@ -2360,6 +2374,16 @@ class PlaybackService : MediaLibraryService() {
                 val index = args.getInt(EXTRA_QUEUE_MOVE_INDEX, -1)
                 val mediaId = args.getString(EXTRA_QUEUE_MOVE_MEDIA)
                 replayFromHistory(session, index, mediaId)
+            }
+            ACTION_QUEUE_REMOVE_ROWS -> {
+                if (ListenTogether.state.value.controlsLocked) return false
+                val indices = args.getIntArray(EXTRA_QUEUE_ROW_INDICES) ?: return false
+                val mediaIds = args.getStringArrayList(EXTRA_QUEUE_ROW_MEDIA) ?: return false
+                return queueRowRemoval.remove(session.player, indices.toList(), mediaIds) > 0
+            }
+            ACTION_QUEUE_UNDO_REMOVE -> {
+                if (ListenTogether.state.value.controlsLocked) return false
+                return queueRowRemoval.undo(session.player)
             }
             // A widget or watch drawn before the track changed can still
             // send this for one the player offers no Like on.

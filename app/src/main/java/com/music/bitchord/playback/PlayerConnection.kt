@@ -322,6 +322,40 @@ suspend fun MediaController.replayFromHistory(index: Int, song: Song): Boolean =
         false
     }
 
+/**
+ * Takes several queue rows out together: [rows] are timeline indices with the
+ * media id each should still hold. False when the service refused or none
+ * still matched. Undo with [undoQueueRowRemoval].
+ */
+suspend fun MediaController.removeQueueRows(rows: List<Pair<Int, String>>): Boolean =
+    try {
+        val bundle = Bundle().apply {
+            putIntArray(EXTRA_QUEUE_ROW_INDICES, rows.map { it.first }.toIntArray())
+            putStringArrayList(EXTRA_QUEUE_ROW_MEDIA, ArrayList(rows.map { it.second }))
+        }
+        sendCustomCommand(
+            SessionCommand(ACTION_QUEUE_REMOVE_ROWS, Bundle.EMPTY),
+            bundle,
+        ).await().resultCode == SessionResult.RESULT_SUCCESS
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+/** Puts back the rows the last [removeQueueRows] took. False when the queue had moved on. */
+suspend fun MediaController.undoQueueRowRemoval(): Boolean =
+    try {
+        sendCustomCommand(
+            SessionCommand(ACTION_QUEUE_UNDO_REMOVE, Bundle.EMPTY),
+            Bundle.EMPTY,
+        ).await().resultCode == SessionResult.RESULT_SUCCESS
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
 /** Mirrors the controller into Compose state, polling position while playing. */
 @Composable
 fun rememberPlayerState(controller: MediaController?): PlayerState {

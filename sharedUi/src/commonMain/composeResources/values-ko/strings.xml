@@ -292,4 +292,12 @@
     <string name="import_m3u_subtitle">플레이리스트 파일에서</string>
     <string name="playback_position">재생 위치</string>
     <string name="volume">음량</string>
+    <string name="queue_select">선택</string>
+    <string name="queue_select_all">모두 선택</string>
+    <string name="queue_close_selection">선택 모드 닫기</string>
+    <string name="queue_selected_count">%1$d개 선택됨</string>
+    <string name="queue_add_to_playlist">재생목록</string>
+    <string name="queue_selection_remove">제거</string>
+    <string name="queue_download">다운로드</string>
+    <string name="queue_undo">실행 취소</string>
 </resources>

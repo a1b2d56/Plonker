@@ -189,6 +189,7 @@ import com.music.bitchord.playback.autoplaySectionStart
 import com.music.bitchord.playback.beginRadioQueue
 import com.music.bitchord.playback.commitRadioQueue
 import com.music.bitchord.playback.playSongs
+import com.music.bitchord.playback.removeQueueRows
 import com.music.bitchord.playback.replayFromHistory
 import com.music.bitchord.playback.toMediaItem
 import com.music.bitchord.playback.toSong
@@ -213,6 +214,7 @@ import com.music.bitchord.playback.QualityUpgrade
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
 import com.music.bitchord.playback.setQueueDragActive
+import com.music.bitchord.playback.undoQueueRowRemoval
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.SearchSource
 import com.music.bitchord.ui.components.BottomFadeScrim
@@ -286,6 +288,7 @@ import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.ui.player.NowPlayingScreen
+import com.music.bitchord.ui.player.QueueUndoNotice
 import com.music.bitchord.ui.player.MusicVideoEngine
 import com.music.bitchord.ui.player.PlayerSheetMotion
 import androidx.compose.ui.draw.drawWithContent
@@ -1149,6 +1152,16 @@ private fun BitChordApp(
         val shown = queueNotice ?: return@LaunchedEffect
         delay(3_000)
         if (queueNotice?.id == shown.id) queueNotice = null
+    }
+    // The queue's own notice for rows removed in Select, with Undo: drawn under
+    // the queue, where the strip above the mini player can't be seen. Longer
+    // lived than that strip, because it asks for a decision.
+    var queueUndo by remember { mutableStateOf<QueueUndoNotice?>(null) }
+    var queueUndoId by remember { mutableIntStateOf(0) }
+    LaunchedEffect(queueUndo?.id) {
+        val shown = queueUndo ?: return@LaunchedEffect
+        delay(6_000)
+        if (queueUndo?.id == shown.id) queueUndo = null
     }
     // Why a control did nothing, on the same strip above the mini player that
     // already answers "added to queue". Reached from every surface that had a
@@ -2532,6 +2545,46 @@ private fun BitChordApp(
                     QueueCoordinator.clearUserQueue(c)
                 }
             },
+            onRemoveQueueRows = { indices ->
+                val queue = player.queue
+                // Each with the track it should still hold, so a row that moved
+                // between the tap and the service is left alone.
+                val rows = indices.mapNotNull { index -> queue.getOrNull(index)?.let { index to it.videoId } }
+                val c = controller
+                if (c != null && rows.isNotEmpty()) {
+                    scope.launch {
+                        if (!c.removeQueueRows(rows)) return@launch
+                        queueUndoId += 1
+                        queueUndo = QueueUndoNotice(
+                            id = queueUndoId,
+                            message = context.resources.getQuantityString(
+                                R.plurals.queue_removed_count,
+                                rows.size,
+                                rows.size,
+                            ),
+                            onUndo = {
+                                queueUndo = null
+                                scope.launch { c.undoQueueRowRemoval() }
+                            },
+                        )
+                    }
+                }
+            },
+            onAddQueueRowsToPlaylist = { songs ->
+                // Files on this device have no place in an online playlist.
+                val online = songs.filterNot { song ->
+                    song.localUri != null &&
+                        (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))
+                }
+                if (online.isNotEmpty()) {
+                    viewModel.loadPlaylists()
+                    playlistTarget = online
+                    playlistTargetTitle = null
+                    playlistTargetArtwork = null
+                }
+            },
+            onDownloadQueueRows = { songs -> startDownload(songs, null) },
+            queueUndo = queueUndo,
         )
     }
 

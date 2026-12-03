@@ -1623,4 +1623,8 @@
     <string name="tidal_url_description">Collez l\'URL d\'une instance API Tidal Hi-Fi compatible hifi-api. Plonker l\'essaie en premier, puis les instances communautaires actives.</string>
     <string name="tidal_auto_update">Mettre à jour la liste des instances</string>
     <string name="tidal_auto_update_subtitle">Actualise chaque jour les instances communautaires ; désactivé, seule votre URL principale est utilisée</string>
+    <plurals name="queue_removed_count">
+        <item quantity="one">%1$d titre retiré</item>
+        <item quantity="other">%1$d titres retirés</item>
+    </plurals>
 </resources>

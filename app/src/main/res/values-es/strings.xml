@@ -1594,4 +1594,8 @@
     <string name="tidal_url_description">Pega la URL de una instancia de la API Tidal Hi-Fi compatible con hifi-api. Plonker la probará primero y luego las instancias comunitarias activas.</string>
     <string name="tidal_auto_update">Actualizar lista de instancias automáticamente</string>
     <string name="tidal_auto_update_subtitle">Actualiza el grupo de instancias comunitarias a diario; desactivado solo usa tu URL principal</string>
+    <plurals name="queue_removed_count">
+        <item quantity="one">Se quitó %1$d canción</item>
+        <item quantity="other">Se quitaron %1$d canciones</item>
+    </plurals>
 </resources>

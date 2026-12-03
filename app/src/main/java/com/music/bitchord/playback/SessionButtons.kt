@@ -28,6 +28,8 @@ object SessionCommands {
     val swapVersion = SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY)
     val queueDrag = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
     val queueReplayHistory = SessionCommand(ACTION_QUEUE_REPLAY_HISTORY, Bundle.EMPTY)
+    val queueRemoveRows = SessionCommand(ACTION_QUEUE_REMOVE_ROWS, Bundle.EMPTY)
+    val queueUndoRemove = SessionCommand(ACTION_QUEUE_UNDO_REMOVE, Bundle.EMPTY)
     val dismissPlayback = SessionCommand(ACTION_DISMISS_PLAYBACK, Bundle.EMPTY)
 
     /** Media3's default session and library commands, plus every one of ours. */
@@ -48,6 +50,8 @@ object SessionCommands {
             .add(swapVersion)
             .add(queueDrag)
             .add(queueReplayHistory)
+            .add(queueRemoveRows)
+            .add(queueUndoRemove)
             .add(dismissPlayback)
             .build()
 }
