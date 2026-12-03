@@ -165,6 +165,8 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     signInBannerDismissed: Boolean = false,
     onDismissSignInBanner: (() -> Unit)? = null,
+    /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
+    replayYear: ReplayYearBadge? = null,
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
@@ -197,7 +199,14 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, festiveLogo = festiveLogo, onFestiveLogoClick = onFestiveLogoClick) }
+                item {
+                    HomeTitle(
+                        title,
+                        festiveLogo = festiveLogo,
+                        onFestiveLogoClick = onFestiveLogoClick,
+                        replayYear = replayYear,
+                    )
+                }
             }
             if (!signedIn && onSignIn != null && !signInBannerDismissed) {
                 item {
@@ -479,27 +488,39 @@ private fun HomeTitle(
     modifier: Modifier = Modifier,
     festiveLogo: Boolean = false,
     onFestiveLogoClick: (() -> Unit)? = null,
+    replayYear: ReplayYearBadge? = null,
 ) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
     Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        val logoModifier = Modifier
-            .padding(bottom = 14.dp)
-            .height(logoHeight)
-            .aspectRatio(LOGO_ASPECT)
-        if (festiveLogo) {
-            GoldenLogo(
-                painter = painterResource(Res.drawable.ic_logo),
-                modifier = logoModifier,
-                onClick = onFestiveLogoClick,
-            )
-        } else {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = logoModifier,
-            )
+        // The wordmark, and the year story's button right after it when there
+        // is a year to tell. Sized off the wordmark so the two keep their
+        // proportion under the system font scale.
+        Row(
+            modifier = Modifier.padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val logoModifier = Modifier
+                .height(logoHeight)
+                .aspectRatio(LOGO_ASPECT)
+            if (festiveLogo) {
+                GoldenLogo(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    modifier = logoModifier,
+                    onClick = onFestiveLogoClick,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = logoModifier,
+                )
+            }
+            if (replayYear != null) {
+                Spacer(Modifier.width(14.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+            }
         }
         Text(
             text = title,

@@ -54,6 +54,7 @@ import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
 import com.music.bitchord.ui.screens.moodLabel
+import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.libraryDeviceItems
@@ -110,6 +111,8 @@ fun HomeTab(
     signedIn: Boolean,
     artworkMotion: Boolean,
     listPadding: PaddingValues,
+    /** The Replay year story's button beside the wordmark, or null for none. */
+    replayYear: ReplayYearBadge? = null,
 ) {
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
@@ -195,6 +198,7 @@ fun HomeTab(
             onMoodsShowAll = { navigator.push(AppRoute.Moods) },
             // Nothing on Home is seen while the greeting covers it.
             artworkMotion = artworkMotion,
+            replayYear = replayYear,
             onTopPickLongPress = { pick ->
                 pick.browseId?.let { browseId ->
                     onShelfLongPress(
