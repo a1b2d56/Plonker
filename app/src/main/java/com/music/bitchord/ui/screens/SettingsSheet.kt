@@ -202,6 +202,8 @@ fun SettingsScreen(
     onEqualizer: () -> Unit,
     onSoundFx: () -> Unit = onEqualizer,
     onOpenReplay: () -> Unit,
+    /** Opens [DriveBackupScreen], under Your data. */
+    onDriveBackup: () -> Unit,
     onLyricsSources: () -> Unit,
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
@@ -611,6 +613,7 @@ fun SettingsScreen(
                 onOpenReplay = onOpenReplay,
                 onExportData = { exportPicker.launch(Backup.suggestedName()) },
                 onImportData = { confirmImport = true },
+                onDriveBackup = onDriveBackup,
             )
             PrivacySettingsGroup(search = search)
         }
@@ -808,8 +811,10 @@ internal fun <T> ChoiceGroup(
     footer: String?,
     detail: (@Composable (T) -> String)? = null,
     enabled: (T) -> Boolean = { true },
+    /** Set where the card is one of several on its page rather than the whole of it. */
+    header: String? = null,
     onSelect: (T) -> Unit,
-) = com.music.bitchord.ui.screens.settings.ChoiceGroup(options, selected, label, footer, detail, enabled, onSelect)
+) = com.music.bitchord.ui.screens.settings.ChoiceGroup(options, selected, label, footer, detail, enabled, header, onSelect)
 
 @Composable
 internal fun AccountCard(

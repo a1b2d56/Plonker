@@ -41,6 +41,8 @@ import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MoodGridPage
 import com.music.bitchord.ui.screens.ChangelogScreen
+import com.music.bitchord.ui.screens.DriveBackupScreen
+import com.music.bitchord.ui.screens.DriveDevicesScreen
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.SourcesScreen
@@ -111,7 +113,8 @@ fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.Spotify, AppRoute.Tidal, AppRoute.Discord, AppRoute.AccountScrobbling, AppRoute.Sources,
     AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
     AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
-    is AppRoute.SettingsSection, AppRoute.Changelog, AppRoute.Flow -> true
+    is AppRoute.SettingsSection, AppRoute.Changelog, AppRoute.Flow, AppRoute.DriveBackup,
+    AppRoute.DriveDevices -> true
     else -> false
 }
 
@@ -295,6 +298,20 @@ fun RoutePage(
             )
         } else if (pageRoute == AppRoute.WearOs) {
             WearOsScreen(contentPadding = listPadding)
+        } else if (pageRoute == AppRoute.DriveBackup) {
+            DriveBackupScreen(
+                contentPadding = listPadding,
+                onOpenDevices = { navigator.push(AppRoute.DriveDevices) },
+                onConfirmDisconnect = { alerts.drive.disconnect = true },
+                onConfirmRemove = { alerts.drive.remove = it },
+                onRename = { alerts.drive.renaming = it },
+            )
+        } else if (pageRoute == AppRoute.DriveDevices) {
+            DriveDevicesScreen(
+                contentPadding = listPadding,
+                onConfirmRestore = { alerts.drive.restore = it },
+                onDone = { navigator.pop() },
+            )
         } else if (pageRoute == AppRoute.ListenTogether) {
             ListenTogetherScreen(
                 signedIn = signedIn,
@@ -365,6 +382,7 @@ fun RoutePage(
                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
                 onSoundFx = { navigator.push(AppRoute.SoundFx) },
                 onOpenReplay = openReplay,
+                onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                 onLyricsSources = { showLyricsSources = true },
                 onTranslationLanguage = { showTranslationLanguage = true },
                 onSources = { navigator.push(AppRoute.Sources) },

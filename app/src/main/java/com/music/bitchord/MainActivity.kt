@@ -3108,6 +3108,8 @@ private fun BitChordApp(
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                         AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
+                        AppRoute.DriveBackup -> stringResource(R.string.drive_backup_title)
+                        AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                         AppRoute.Equalizer, AppRoute.SoundFx -> stringResource(R.string.sound_effects_title)
                         AppRoute.Settings -> stringResource(R.string.settings)
                         is AppRoute.SettingsSection -> stringResource(route.category.title)
@@ -4585,6 +4587,9 @@ private fun BitChordApp(
             hazeState = hazeState,
             scope = scope,
             downloadNoticeInOwnWindow = playerRaised || songActions != null || browseActions != null,
+            onDriveRestoreStarted = {
+                if (navigator.visibleRoute() == AppRoute.DriveDevices) navigator.pop()
+            },
         )
 
     }

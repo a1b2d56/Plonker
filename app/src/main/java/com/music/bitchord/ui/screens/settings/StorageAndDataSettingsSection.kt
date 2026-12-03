@@ -18,6 +18,7 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
+import com.music.bitchord.ui.screens.DriveBackupSettingsRow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -114,6 +115,8 @@ internal fun YourDataSettingsGroup(
     onOpenReplay: () -> Unit,
     onExportData: () -> Unit,
     onImportData: () -> Unit,
+    /** Opens [com.music.bitchord.ui.screens.DriveBackupScreen]. */
+    onDriveBackup: () -> Unit,
 ) {
     val replayGenres by AppSettings.replayGenres.collectAsStateWithLifecycle()
 
@@ -163,6 +166,10 @@ internal fun YourDataSettingsGroup(
                 subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
                 onClick = onImportData,
             )
+        }
+        val driveBackupTitle = stringResource(R.string.drive_backup_title)
+        row(driveBackupTitle, "backup", "restore", "google", "drive", "cloud", "sync") {
+            DriveBackupSettingsRow(title = driveBackupTitle, onClick = onDriveBackup)
         }
     }
 }

@@ -6,6 +6,9 @@ import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -112,6 +115,8 @@ object ListeningStats {
 
     fun init(context: Context) {
         directory = File(context.filesDir, DIRECTORY)
+        // Other devices' months, added in by [summary]; see PeerListening.
+        PeerListening.init(context)
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long
@@ -345,15 +350,15 @@ object ListeningStats {
             period.needsDayFilter() -> {
                 // Week may span two months: read both, filter by day.
                 val range = period.range(today)!!
-                months().filter { month ->
+                allMonths().filter { month ->
                     val start = month.atDay(1)
                     val end = month.atEndOfMonth()
                     !(end < range.first || start > range.second)
-                }.forEach { month -> read(month.toString())?.let { bucket -> merged.add(bucket, range) } }
+                }.forEach { month -> bucketsOf(month).forEach { bucket -> merged.add(bucket, range) } }
             }
             else -> {
-                months().filter { period.covers(it, today) }
-                    .forEach { month -> read(month.toString())?.let(merged::add) }
+                allMonths().filter { period.covers(it, today) }
+                    .forEach { month -> bucketsOf(month).forEach(merged::add) }
             }
         }
         merged.toSummary(period, today).also {
@@ -370,6 +375,9 @@ object ListeningStats {
      * here would evict the Library's summary from [cached] every time Home was
      * opened.
      *
+     * Other devices' months are merged in exactly as [summary] does, so the
+     * year is every synced device's year.
+     *
      * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
      */
     suspend fun year(year: Int): ReplayYearData = withContext(Dispatchers.IO) {
@@ -378,16 +386,19 @@ object ListeningStats {
         val merged = MergedBucket()
         val dayMs = HashMap<String, Long>()
         val monthTops = ArrayList<ReplayMonthTop>()
-        months().filter { it.year == year }.forEach { month ->
-            val bucket = read(month.toString()) ?: return@forEach
-            merged.add(bucket)
-            bucket.days.forEach { (day, ms) ->
-                val date = "${bucket.month}-%02d".format(Locale.ROOT, day)
-                dayMs[date] = (dayMs[date] ?: 0L) + ms
+        allMonths().filter { it.year == year }.forEach { month ->
+            val buckets = bucketsOf(month)
+            if (buckets.isEmpty()) return@forEach
+            buckets.forEach { bucket ->
+                merged.add(bucket)
+                bucket.days.forEach { (day, ms) ->
+                    val date = "${bucket.month}-%02d".format(Locale.ROOT, day)
+                    dayMs[date] = (dayMs[date] ?: 0L) + ms
+                }
             }
             // A month on its own, for its top song only. Ranked by the same
             // merge as the year, so a month's chart agrees with the Replay's.
-            MergedBucket().apply { add(bucket) }
+            MergedBucket().apply { buckets.forEach { add(it) } }
                 .toSummary(ReplayPeriod.THIS_YEAR, today).songs.firstOrNull()
                 ?.let { monthTops += ReplayMonthTop(month, it) }
         }
@@ -397,7 +408,7 @@ object ListeningStats {
         // entries have none, and the story picks another song.
         val busiestDaySong = summary.busiestDay?.let { date ->
             val month = runCatching { YearMonth.parse(date.take(7)) }.getOrNull() ?: return@let null
-            val best = read(month.toString())?.tracks.orEmpty()
+            val best = bucketsOf(month).flatMap { it.tracks }
                 .groupBy { it.id }
                 .mapValues { (_, entries) -> entries.sumOf { it.days[date]?.ms ?: 0L } }
                 .filterValues { it > 0 }
@@ -408,6 +419,16 @@ object ListeningStats {
         ReplayYearData(year, summary, dayMs, monthTops, busiestDaySong)
     }
 
+    /**
+     * This device's copy of [month] first, then every other device's copy of
+     * it: see [PeerListening]. Each is a separate sum of separate plays, so
+     * adding them is the whole of the merge. Own first so that where two
+     * entries fold into one row (a local file, say), the id that survives is
+     * one this phone can open.
+     */
+    private fun bucketsOf(month: YearMonth): List<StoredBucket> =
+        listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
+
     /** Every month with a file, oldest first. */
     fun months(): List<YearMonth> {
         if (!ready) return emptyList()
@@ -417,6 +438,28 @@ object ListeningStats {
                 ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
         }.sorted()
     }
+
+    /**
+     * Every month with listening on this device or any other synced to it,
+     * oldest first: what the Replay reads, where [months] is what this device
+     * owns and uploads.
+     */
+    fun allMonths(): List<YearMonth> = (months() + PeerListening.months()).distinct().sorted()
+
+    /**
+     * Another device's months have been downloaded or dropped: the summary
+     * held is no longer the answer. See [PeerListening].
+     */
+    fun peersChanged() {
+        version++
+        cached = null
+        _peerRevision.value++
+    }
+
+    private val _peerRevision = MutableStateFlow(0)
+
+    /** Bumped by [peersChanged], for a page that should redraw when it does. */
+    val peerRevision: StateFlow<Int> = _peerRevision.asStateFlow()
 
     private fun read(key: String): StoredBucket? {
         val file = File(directory, "$key.json")
@@ -611,7 +654,7 @@ object ListeningStats {
 
         fun add(bucket: StoredBucket) {
             bucket.tracks.forEach { entry ->
-                tracks.merge(entry.id, entry.copy()) { a, b -> a.also { it.absorb(b) } }
+                tracks.merge(mergeKey(entry), entry.copy()) { a, b -> a.also { it.absorb(b) } }
             }
             bucket.artists.forEach { entry ->
                 val lead = entry.copy(name = primaryArtist(entry.name) ?: entry.name)
@@ -646,7 +689,7 @@ object ListeningStats {
         fun add(bucket: StoredBucket, range: Pair<LocalDate, LocalDate>) {
             // Merge entity-level data (tracks/artists/albums) so weekRange() can read them.
             bucket.tracks.forEach { entry ->
-                tracks.merge(entry.id, entry.copy()) { a, b -> a.also { it.absorb(b) } }
+                tracks.merge(mergeKey(entry), entry.copy()) { a, b -> a.also { it.absorb(b) } }
             }
             bucket.artists.forEach { entry ->
                 val lead = entry.copy(name = primaryArtist(entry.name) ?: entry.name)
@@ -850,6 +893,21 @@ object ListeningStats {
     /** @see albumKey(albumId, name, artist) — overload for keyed lookups. */
     private fun albumKey(albumId: String?, name: String, artist: String): String =
         albumId?.let { it } ?: albumKey(name, artist)
+
+    /**
+     * Which row of the song chart [entry] is added into.
+     *
+     * A track's id, except for a file on the device: its id is a `content://`
+     * or `file://` address that only means something on the phone that played
+     * it, so the same song played from two phones' storage would otherwise be
+     * two rows. Those fold by title and artist instead.
+     */
+    internal fun mergeKey(entry: TrackEntry): String =
+        if (entry.id.startsWith("content://") || entry.id.startsWith("file://")) {
+            "local" + ALBUM_KEY_SEPARATOR + albumKey(entry.title, entry.artist)
+        } else {
+            entry.id
+        }
 
     /** @see albumKey */
     private val ALBUM_KEY_SEPARATOR = Char(UNIT_SEPARATOR).toString()
