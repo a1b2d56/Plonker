@@ -52,6 +52,7 @@ import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.MixesScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
 import com.music.bitchord.ui.screens.moodLabel
 import com.music.bitchord.ui.screens.ReplayYearBadge
@@ -289,6 +290,51 @@ fun ExploreTab(
             contentPadding = listPadding,
         )
     } } }
+}
+
+/**
+ * Radio: YouTube Music's "Mixed for you" mixes, laid out as stations, My
+ * Mixes and a shelf per mood. See [MixesScreen].
+ *
+ * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
+ */
+@Composable
+fun RadioTab(
+    viewModel: MainViewModel,
+    overlays: AppOverlayState,
+    actions: TabActions,
+    mixesListState: LazyListState,
+    mixesPull: PullToRefreshState,
+    signedIn: Boolean,
+    listPadding: PaddingValues,
+) {
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
+    MixesScreen(
+        title = stringResource(R.string.radio),
+        state = mixesState,
+        signedIn = signedIn,
+        listState = mixesListState,
+        // A mix opens as the playlist it is, as its card does on Home and in
+        // the web player.
+        onItemClick = { item ->
+            item.browseId?.let { browseId ->
+                viewModel.openDetail(
+                    browseId = browseId,
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    thumbnailUrl = item.thumbnailUrl,
+                )
+            }
+        },
+        onItemLongPress = actions.onShelfLongPress,
+        onRetry = viewModel::loadMixes,
+        onSignIn = { overlays.webSession = WebSessionMode.SIGN_IN },
+        refreshing = MainViewModel.Feed.MIXES in refreshing,
+        onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
+        pullState = mixesPull,
+        contentPadding = listPadding,
+    )
 }
 
 @Composable

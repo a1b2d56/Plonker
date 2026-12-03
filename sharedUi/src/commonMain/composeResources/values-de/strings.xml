@@ -222,4 +222,6 @@
     <string name="queue_undo">Rückgängig</string>
     <string name="best_part">Bester Teil</string>
     <string name="best_part_description">Zum besten Teil springen</string>
+    <string name="mixes_yours">Deine Mixe</string>
+    <string name="mixes_none">Noch keine Mixe. Hör weiter Musik, dann erstellt YouTube Music welche für dich.</string>
 </resources>

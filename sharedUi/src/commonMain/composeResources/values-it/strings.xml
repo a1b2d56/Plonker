@@ -222,4 +222,6 @@
     <string name="queue_undo">Annulla</string>
     <string name="best_part">Parte migliore</string>
     <string name="best_part_description">Vai alla parte migliore</string>
+    <string name="mixes_yours">I tuoi mix</string>
+    <string name="mixes_none">Ancora nessun mix. Continua ad ascoltare e YouTube Music ne creerà alcuni per te.</string>
 </resources>

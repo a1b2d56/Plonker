@@ -222,4 +222,6 @@
     <string name="queue_undo">撤销</string>
     <string name="best_part">精彩片段</string>
     <string name="best_part_description">跳到精彩片段</string>
+    <string name="mixes_yours">你的混音</string>
+    <string name="mixes_none">暂无混音。继续收听，YouTube Music 会为你生成混音。</string>
 </resources>
