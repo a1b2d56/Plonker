@@ -106,6 +106,18 @@ class PlayerScrubTest {
     }
 
     @Test
+    fun theRightHandTimeCanShowTheWholeSongInsteadOfTheTimeLeft() {
+        assertEquals("\u22122:30", scrubberEndTime(elapsedMs = 30_000L, durationMs = 180_000L, showTotal = false))
+        // The song's length holds still however far in the playhead is.
+        assertEquals("3:00", scrubberEndTime(elapsedMs = 30_000L, durationMs = 180_000L, showTotal = true))
+        assertEquals("3:00", scrubberEndTime(elapsedMs = 179_000L, durationMs = 180_000L, showTotal = true))
+        assertEquals("1:02:03", scrubberEndTime(elapsedMs = 0L, durationMs = 3_723_000L, showTotal = true))
+        // Nothing to show until the length is known, whichever is asked for.
+        assertEquals("--:--", scrubberEndTime(elapsedMs = 0L, durationMs = 0L, showTotal = true))
+        assertEquals("--:--", scrubberEndTime(elapsedMs = 0L, durationMs = 0L, showTotal = false))
+    }
+
+    @Test
     fun aSliderTakesASidewaysDragAndLeavesAnUpOrDownOne() {
         // Still inside the slop: undecided.
         assertNull(sliderClaims(dx = 3f, dy = 4f, touchSlop = 8f))

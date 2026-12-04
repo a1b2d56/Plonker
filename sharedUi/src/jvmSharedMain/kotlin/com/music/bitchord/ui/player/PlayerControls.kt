@@ -205,8 +205,9 @@ internal fun PlaybackOriginCaption(
 internal val SCRUBBER_LABEL_LIFT = 9.dp
 
 /**
- * The seek bar, with elapsed and remaining either side under it and
- * [centerLabel] — the quality badge — between them.
+ * The seek bar, with elapsed and remaining (or the song's length — see
+ * [scrubberEndTime]) either side under it and [centerLabel] — the quality
+ * badge — between them.
  */
 @Composable
 internal fun PlayerScrubber(
@@ -226,6 +227,7 @@ internal fun PlayerScrubber(
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
+    val showTotalDuration by PlayerSettings.showTotalDuration.collectAsStateWithLifecycle()
     // Held as a State and read only inside the bar's draw: the blend republishes
     // every fade tick, and collecting it by value here would recompose the
     // scrubber and its labels thirty times a second for a change only the
@@ -269,7 +271,7 @@ internal fun PlayerScrubber(
                     color = timeColor,
                 )
                 Text(
-                    text = if (durationMs > 0L) "\u2212" + formatTime(remainingShownMs(elapsedMs, durationMs)) else "--:--",
+                    text = scrubberEndTime(elapsedMs, durationMs, showTotalDuration),
                     style = timeStyle,
                     color = timeColor,
                 )
@@ -1773,6 +1775,18 @@ internal fun Modifier.bleedHorizontally(gutter: Dp): Modifier = layout { measura
 internal fun remainingShownMs(elapsedMs: Long, durationMs: Long): Long {
     val left = (durationMs - elapsedMs).coerceAtLeast(0L)
     return (left + 999L) / 1000L * 1000L
+}
+
+/**
+ * The time on the right under the seek bar: the time left, counting down, or
+ * with [showTotal] the song's whole length, which holds still as it plays.
+ * "--:--" either way until the length is known. (The total-length option is
+ * ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun scrubberEndTime(elapsedMs: Long, durationMs: Long, showTotal: Boolean): String = when {
+    durationMs <= 0L -> "--:--"
+    showTotal -> formatTime(durationMs)
+    else -> "\u2212" + formatTime(remainingShownMs(elapsedMs, durationMs))
 }
 
 private fun formatTime(ms: Long): String {

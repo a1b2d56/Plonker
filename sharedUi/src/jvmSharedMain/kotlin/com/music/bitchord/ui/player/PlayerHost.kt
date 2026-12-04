@@ -250,6 +250,12 @@ interface PlayerSettingsSource {
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
     val fullBleedArtwork: StateFlow<Boolean>
+    /**
+     * Show the song's whole length on the right under the seek bar instead of
+     * the time left. (Ported from BitChord, github.com/kushagrasinghx/BitChord,
+     * GPL-3.0.)
+     */
+    val showTotalDuration: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
     val hideVolumeBar: StateFlow<Boolean>
