@@ -2730,6 +2730,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun startSearchPipeline() = viewModelScope.launch {
         searchRequests
             .collectLatest { request ->
+                // The account's library can't be searched without the account.
+                // Asked before the cache, so results kept from before a sign-out
+                // are not what answers. (The Library filter is ported from
+                // BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                if (request.filter.requiresAuth && !_signedIn.value) {
+                    _results.value = UiState.Error(text(R.string.library_sign_in_description))
+                    return@collectLatest
+                }
+                // Signed in for the library however the search was asked for:
+                // a chip or a suggestion is anonymous everywhere else, which here
+                // would search no one's library.
+                val anonymous = request.anonymous && !request.filter.requiresAuth
                 val key = cacheKey(request.query, request.filter)
                 // Something to look at immediately: the exact answer if this
                 // query has been run before, otherwise the closest earlier
@@ -2740,7 +2752,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // An explicit submit still has to reach the server even when
                 // an anonymous lookup cached the same query: that call is what
                 // records it in the account's history.
-                if (exact != null && request.anonymous) {
+                if (exact != null && anonymous) {
                     searchSession = SearchSession(key, request.requestId, request.filter, exact.continuation)
                     return@collectLatest
                 }
@@ -2754,7 +2766,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // see [SourceResolver.substituteForYouTube] — which upgrades
                 // the ones it holds without any of them having to be a
                 // separate row to pick between.
-                val result = YtMusicRepository.searchPage(request.query, request.filter, request.anonymous)
+                val result = YtMusicRepository.searchPage(request.query, request.filter, anonymous)
                 // A search that has been superseded shouldn't land on screen,
                 // whether it succeeded or failed.
                 if (request.requestId != newestRequestId.get()) return@collectLatest

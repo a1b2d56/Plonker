@@ -419,7 +419,12 @@ sealed interface SearchResult {
     data class Browse(val item: BrowseItem) : SearchResult
 }
 
-enum class SearchFilter(val label: String, val params: String?) {
+enum class SearchFilter(
+    val label: String,
+    val params: String?,
+    /** Searches the signed-in account's own data, so it can't be asked anonymously. */
+    val requiresAuth: Boolean = false,
+) {
     /** YouTube Music's mixed search page: songs, artists, albums and playlists. */
     ALL("All", null),
     SONGS("Songs", "EgWKAQIIAWoKEAkQChAFEAMQBA=="),
@@ -428,6 +433,12 @@ enum class SearchFilter(val label: String, val params: String?) {
     ARTISTS("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="),
     PLAYLISTS("Playlists", "EgWKAQIoAWoKEAkQChAFEAMQBA=="),
     COMMUNITY_PLAYLISTS("Community Playlists", "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
+    /**
+     * Only what is in the account's YouTube Music library: saved songs, albums,
+     * artists and playlists, and uploads. (Ported from BitChord,
+     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    LIBRARY("Library", "agIYBA==", requiresAuth = true),
 }
 
 /** A card in a home-feed carousel: either a track (videoId) or an album/playlist (browseId). */
