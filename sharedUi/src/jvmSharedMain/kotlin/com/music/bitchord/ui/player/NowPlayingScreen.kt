@@ -666,6 +666,12 @@ fun NowPlayingScreen(
     val openListenTogetherMembers: () -> Unit = { showListenTogetherMembers = true }
 
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
+    // The current line on the player: gone with lyrics switched off, and gone
+    // as well when only its preview is, the lyrics themselves still a tap on
+    // the lyrics button away. (The preview switch is ported from BitChord,
+    // github.com/kushagrasinghx/BitChord, GPL-3.0.)
+    val lyricStripShown = syncedLyricsEnabled && !hideLyricsPreview
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
@@ -1963,7 +1969,7 @@ fun NowPlayingScreen(
                                     onOpenArtist = onOpenArtist,
                                 )
                             },
-                            lyricStrip = if (syncedLyricsEnabled) {
+                            lyricStrip = if (lyricStripShown) {
                                 {
                                     CurrentLyricStrip(
                                         lines = lyricsTranslation.displayedLyrics,
@@ -3865,6 +3871,8 @@ fun NowPlayingScreen(
                     // accompanied by a dedicated lyrics button in the bottom row. Its
                     // one-line slot remains, invisibly, so opening lyrics cannot grow
                     // the half-player merely to make room for the source label.
+                    // Hiding only the preview empties the slot the same way, with
+                    // the lyrics still loaded behind that button.
                     // One fixed slot for whichever line fills it. They were each
                     // left to their own height — the sung line a 20sp box, the
                     // loading, "not available", status and blank lines titleMedium's
@@ -3876,7 +3884,7 @@ fun NowPlayingScreen(
                             .height(lyricSlotHeight),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                    if (!lyricsOpen && syncedLyricsEnabled) {
+                    if (!lyricsOpen && lyricStripShown) {
                         CurrentLyricStrip(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,
@@ -3892,7 +3900,7 @@ fun NowPlayingScreen(
                             onClick = openLyrics,
                         )
                     }
-                    if (!lyricsOpen && !syncedLyricsEnabled) {
+                    if (!lyricsOpen && !lyricStripShown) {
                         Text(
                             text = "\u00A0",
                             style = MaterialTheme.typography.titleMedium,

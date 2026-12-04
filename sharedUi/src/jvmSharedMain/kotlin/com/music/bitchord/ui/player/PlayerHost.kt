@@ -257,6 +257,13 @@ interface PlayerSettingsSource {
      */
     val showTotalDuration: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
+    /**
+     * Keep the current lyric line off the player, the strip under the sleeve
+     * and the landscape player's alike. The lyrics are still looked up and
+     * still open from the lyrics button. (Ported from BitChord,
+     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    val hideLyricsPreview: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
     val hideVolumeBar: StateFlow<Boolean>
     /** Hide the device status bar while the player is up. Always false where there is none. */

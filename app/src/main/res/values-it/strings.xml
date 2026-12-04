@@ -348,6 +348,8 @@
     <string name="animated_cover_art">Copertina animata</string>
     <string name="synced_lyrics">Testi sincronizzati</string>
     <string name="synced_lyrics_subtitle">Evidenzia le parole sul player mentre vengono cantate</string>
+    <string name="hide_lyrics_preview">Nascondi anteprima del testo</string>
+    <string name="hide_lyrics_preview_subtitle">Nasconde la riga del testo nel player</string>
     <string name="lyrics_sources">Sorgenti testi</string>
     <string name="song_cache_limit">Limite cache brani</string>
     <string name="clear_song_cache">Svuota cache brani</string>

@@ -318,6 +318,8 @@
     <string name="animated_cover_art">Portada animada</string>
     <string name="synced_lyrics">Letras sincronizadas</string>
     <string name="synced_lyrics_subtitle">Ilumina las palabras mientras se cantan</string>
+    <string name="hide_lyrics_preview">Ocultar vista previa de la letra</string>
+    <string name="hide_lyrics_preview_subtitle">Oculta la línea de la letra en el reproductor</string>
     <string name="lyrics_sources">Fuentes de letras</string>
     <string name="song_cache_limit">Límite de caché de canciones</string>
     <string name="clear_song_cache">Borrar caché de canciones</string>

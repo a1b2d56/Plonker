@@ -34,6 +34,7 @@ internal fun LyricsSettingsGroup(
     onEditTranslatorKey: (LyricsTranslation.Provider) -> Unit = {},
 ) {
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
@@ -61,6 +62,7 @@ internal fun LyricsSettingsGroup(
         // Nothing to choose between while the feature is off, and the
         // sources are third-party services being reached on the user's
         // connection — which is the part worth being able to narrow.
+        val hideLyricsPreviewTitle = stringResource(R.string.hide_lyrics_preview)
         val lyricsBlurTitle = stringResource(R.string.blur_unfocused_lyrics)
         val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)
         val translationLanguageTitle = stringResource(R.string.translation_language)
@@ -69,6 +71,7 @@ internal fun LyricsSettingsGroup(
         val apiKeyTitle = stringResource(R.string.translator_api_key)
         row(
             lyricsBlurTitle, "lyrics", "blur", "sources", "translation",
+            hideLyricsPreviewTitle, "hide", "preview",
             "romanize", "romanise", "romaji", "pinyin", "latin", "pronunciation",
             translatorTitle, "translator", "deepl", "openai", "chatgpt", "claude", "gemini", "api key",
             divided = false,
@@ -79,6 +82,23 @@ internal fun LyricsSettingsGroup(
                 exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
             ) {
                 Column {
+                    RowDivider()
+                    // The line on the player only: the lyrics are still looked up
+                    // and still open from its lyrics button, which is why it lives
+                    // under this switch rather than in place of it. (Ported from
+                    // BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                    SettingsRow(
+                        icon = SfIcons.VisibilityOff,
+                        title = hideLyricsPreviewTitle,
+                        subtitle = stringResource(R.string.hide_lyrics_preview_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = hideLyricsPreview,
+                                onCheckedChange = AppSettings::setHideLyricsPreview,
+                            )
+                        },
+                        onClick = { AppSettings.setHideLyricsPreview(!hideLyricsPreview) },
+                    )
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.BlurOn,
