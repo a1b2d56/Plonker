@@ -801,7 +801,8 @@ internal fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) = com.music.bitchord.ui.screens.settings.SegmentedControl(options, selectedIndex, onSelect, modifier, enabled)
+    disabled: Set<Int> = emptySet(),
+) = com.music.bitchord.ui.screens.settings.SegmentedControl(options, selectedIndex, onSelect, modifier, enabled, disabled)
 
 @Composable
 internal fun <T> ChoiceGroup(
