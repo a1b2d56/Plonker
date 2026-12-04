@@ -161,6 +161,8 @@ import com.music.bitchord.ui.components.DacVolumeKeys
 import com.music.bitchord.ui.components.LocalPlayingBarsMotion
 import com.music.bitchord.ui.components.handleDacVolumeKey
 import com.music.bitchord.ui.components.VolumeHud
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
 import com.music.bitchord.ui.components.SpotifyImportAlert
@@ -258,6 +260,7 @@ import com.music.bitchord.ui.components.WhatsNewDialog
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.screens.settings.label
 import com.music.bitchord.ui.navigation.AppAlertHost
+import com.music.bitchord.ui.navigation.glideToTop
 import com.music.bitchord.ui.navigation.BrowseMenuActions
 import com.music.bitchord.ui.navigation.BrowseMenuHost
 import com.music.bitchord.ui.navigation.BrowseMenuState
@@ -3239,10 +3242,18 @@ private fun BitChordApp(
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
 
+                val tabHaptics = rememberHaptics()
                 // One tab handler, whichever bar is drawing it.
                 // A tab is a fresh start: everything pushed over the old one —
                 // routes and release pages alike — goes with it.
                 val onTabSelected: (Int) -> Unit = { index ->
+                    // The tab already open, with nothing over it, climbs back to
+                    // the top of its list, as tapping it does on iOS. With a page
+                    // over it, this tap only clears back to the tab and the next
+                    // one climbs. Search keeps its own answer, below. (Ported
+                    // from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                    val climb = index == selectedTab && index != TAB_SEARCH &&
+                        route == null && detail == null && selectedMoodGenre == null
                     navigator.clear()
                     viewModel.closeMoodGenre()
                     selectedTab = index
@@ -3252,6 +3263,14 @@ private fun BitChordApp(
                     if (index == TAB_SEARCH) {
                         viewModel.onQueryChange("")
                         searchFocusRequested = true
+                    }
+                    if (climb) {
+                        tabHaptics.play(Haptic.Select)
+                        // A second tap mid-climb starts it again, and a finger on
+                        // the list takes it over: the list lets one scroll run
+                        // at a time and the newer, or the user's, wins.
+                        val list = currentListState
+                        scope.launch { list.glideToTop() }
                     }
                 }
 
