@@ -1596,4 +1596,7 @@
     <string name="drive_backup_row_subtitle">모든 기기에서 Replay 백업 및 동기화</string>
     <string name="drive_over_cellular">모바일 데이터로 동기화</string>
     <string name="drive_over_cellular_subtitle">끄면 자동 동기화가 Wi-Fi를 기다립니다</string>
+    <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
+    <string name="find_a_playlist">재생목록 찾기</string>
+    <string name="no_playlists_match">“%1$s”와(과) 일치하는 재생목록이 없습니다</string>
 </resources>
