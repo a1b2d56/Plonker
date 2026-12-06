@@ -25,6 +25,9 @@
     <exclude domain="sharedpref" path="bitchord_last_played.xml" />
     <exclude domain="sharedpref" path="bitchord_bounded_context.xml" />
     <exclude domain="sharedpref" path="bitchord_party_queue_stash.xml" />
+    <!-- Downloads waiting to be fetched, kept so they survive the app being
+         killed (see Downloads): session state too. -->
+    <exclude domain="sharedpref" path="bitchord_download_jobs.xml" />
     <!-- The party server, membership token and device identity: session
          state, not backup data. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
     <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
