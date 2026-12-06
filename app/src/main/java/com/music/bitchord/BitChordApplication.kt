@@ -38,6 +38,7 @@ import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
@@ -178,6 +179,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // choice in Settings → Lyrics. Read on every translation, so a change
         // applies to the next song without a restart.
         LyricsTranslation.translator = { AppSettings.currentTranslator() }
+        // The durable scrobble queue: it has to be open before the first listen
+        // can be accepted, and delivery starts from the flush below.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        ScrobbleRetry.install(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)
@@ -274,6 +279,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // The public "apps open right now" count; see Presence.
         com.music.bitchord.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        // Listens queued before the app was killed go out now rather than
+        // waiting for the next play to trigger a flush. Off the joined thread:
+        // a service that is slow to answer must not delay the first frame.
+        ScrobbleRetry.flushAsync()
     }
 
     /**
