@@ -87,6 +87,11 @@
             android:name="com.samsung.android.support.ongoing_activity"
             android:value="true" />
 
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <!-- The tap on a "new songs in this playlist" notification. See PlaylistSync. -->
         <receiver
             android:name="com.music.bitchord.download.PlaylistSyncApproval"
