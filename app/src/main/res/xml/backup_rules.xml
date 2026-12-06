@@ -28,6 +28,9 @@
     <!-- The party server, membership token and device identity: session
          state, not backup data. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
     <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
+    <!-- The key the party pseudonyms are derived from, in its Keystore-backed
+         store (see ListenTogether). (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+    <exclude domain="sharedpref" path="bitchord_party_secret.xml" />
     <!-- The in-app browser's cookie jar: the Google and Spotify logins. -->
     <exclude domain="root" path="app_webview" />
     <!-- Saved audio: far past the backup quota, and re-downloadable. -->

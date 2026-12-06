@@ -38,6 +38,7 @@ class CredentialBackupPolicyTest {
         "bitchord_addon_auth_secure.xml",
         "bitchord_spotify_tokens.xml",
         "bitchord_listen_together.xml",
+        "bitchord_party_secret.xml",
         "bitchord_drive_backup.xml",
     )
 
