@@ -67,6 +67,17 @@ internal object QuickJsExecutor {
     private const val MAX_RESPONSE_BYTES = 16L * 1024 * 1024
 
     /**
+     * An engine's heap: eight times [MAX_RESPONSE_BYTES], the ratio upstream
+     * BitChord set (64 MB for its 8 MB responses), since a response is held
+     * as a string and then parsed again inside the VM.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private const val MEMORY_LIMIT_BYTES = 128L * 1024 * 1024
+
+    /** JavaScript running time allowed per evaluation, awaited fetches not counted. */
+    private const val EVALUATION_TIMEOUT_MS = 60_000L
+
+    /**
      * How many modules stay resident.
      *
      * Has to cover a whole index, not a working set. A search fans out to
@@ -213,6 +224,14 @@ internal object QuickJsExecutor {
     private suspend fun newEngine(jsCode: String, fetchBase: String): QuickJs {
         val qjs = QuickJs.create(Dispatchers.Default)
         qjs.maxStackSize = 512 * 1024L
+        // A module is untrusted code: bound the heap it can allocate and the
+        // time one evaluation may spend running JavaScript, so a runaway loop
+        // fails its call instead of holding one of the pool's engines for
+        // good. Time awaiting a fetch doesn't count against the timeout, and
+        // cancelling the caller interrupts the engine on its own.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        qjs.memoryLimit = MEMORY_LIMIT_BYTES
+        qjs.evaluationTimeoutMillis = EVALUATION_TIMEOUT_MS
         try {
             bindConsole(qjs)
             bindAsyncFetch(qjs, fetchBase)
