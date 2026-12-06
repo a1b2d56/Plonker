@@ -594,9 +594,10 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          *
          * Derived from [Http.baseClient] rather than the authenticated [Http.client]:
          * addon calls are external third-party requests and must never inherit
-         * or carry internal storage or WebDAV credentials.
+         * or carry internal storage or WebDAV credentials. Internal so a test can
+         * hold it to that.
          */
-        private val client: OkHttpClient by lazy {
+        internal val client: OkHttpClient by lazy {
             Http.baseClient.newBuilder()
                 .readTimeout(60, TimeUnit.SECONDS)
                 .callTimeout(45, TimeUnit.SECONDS)
