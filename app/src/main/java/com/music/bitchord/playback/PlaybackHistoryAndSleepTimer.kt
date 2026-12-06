@@ -2,6 +2,7 @@ package com.music.bitchord.playback
 
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.flow.FlowStore
@@ -36,7 +37,10 @@ import kotlinx.coroutines.launch
  * at the track change that finishes it ([afterTrackChanged]).
  *
  * [player] is read when needed, never captured: the session moves between
- * players at every crossfade.
+ * players at every crossfade. [sessionPlayer] is the session's own player,
+ * which the timer pauses through so Cast or the watch stops too while one of
+ * them is the speaker.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  *
  * [volumeBusy] is whether something else is driving the players' volume right
  * now: a crossfade or a version swap. The timer's fade stays off the volume
@@ -48,6 +52,7 @@ import kotlinx.coroutines.launch
 internal class PlaybackHistoryAndSleepTimer(
     private val scope: CoroutineScope,
     private val player: () -> ExoPlayer?,
+    private val sessionPlayer: () -> Player? = { null },
     private val volumeBusy: () -> Boolean = { false },
 ) {
     /** Last sampled position of the playing track, in seconds. */
@@ -62,6 +67,15 @@ internal class PlaybackHistoryAndSleepTimer(
 
     fun registerCurrentPlay() {
         player()?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+    }
+
+    /**
+     * Pauses through the session wrapper, so a sleep timer stops whichever
+     * destination is actually sounding: the phone, Cast, or the watch.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private fun pauseActiveForSleep() {
+        sleepPauseTarget(sessionPlayer(), player())?.pause()
     }
 
     /**
@@ -111,7 +125,7 @@ internal class PlaybackHistoryAndSleepTimer(
                         }
                     }
 
-                    player()?.pause()
+                    pauseActiveForSleep()
                     SleepTimer.cancel()
                 } finally {
                     SleepFade.running = false
@@ -235,7 +249,7 @@ internal class PlaybackHistoryAndSleepTimer(
         // moment the track the user meant has finished. REPEAT counts
         // too, or the timer would never fire with repeat-one on.
         if (previousEnded && SleepTimer.afterTrack.value) {
-            exoPlayer.pause()
+            pauseActiveForSleep()
             SleepTimer.cancel()
         }
         if (exoPlayer.isPlaying) registerCurrentPlay()
@@ -468,3 +482,10 @@ internal object SleepFade {
     /** The volume at [step], counted down from `STEPS - 1` to 0. */
     fun volumeAt(step: Int): Float = (step.toFloat() / STEPS).coerceIn(0f, 1f)
 }
+
+/**
+ * The session wrapper when present, because it routes pause to the active
+ * speaker.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun sleepPauseTarget(sessionPlayer: Player?, localPlayer: Player?): Player? = sessionPlayer ?: localPlayer

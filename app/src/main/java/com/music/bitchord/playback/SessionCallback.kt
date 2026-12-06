@@ -133,8 +133,15 @@ internal class SessionCallback(
         // other, and off it this threw before the fallback was ever reached.
         val activePlayer = player()
         if (activePlayer != null && activePlayer.mediaItemCount > 0) {
-            val currentItems = (0 until activePlayer.mediaItemCount).map { activePlayer.getMediaItemAt(it) }
-            val startIndex = activePlayer.currentMediaItemIndex.coerceIn(0, currentItems.size - 1)
+            // A head unit gets the same bounded window used for queue
+            // restoration, not a multi-megabyte Binder payload of thousands
+            // of fully-described MediaItems.
+            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+            val count = activePlayer.mediaItemCount
+            val currentIndex = activePlayer.currentMediaItemIndex.coerceIn(0, count - 1)
+            val window = LastPlayed.window(count, currentIndex)
+            val currentItems = window.map { activePlayer.getMediaItemAt(it) }
+            val startIndex = currentIndex - window.first
             val startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
             return@future MediaSession.MediaItemsWithStartPosition(
                 ImmutableList.copyOf(currentItems),
