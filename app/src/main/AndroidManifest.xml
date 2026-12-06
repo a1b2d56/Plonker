@@ -43,6 +43,15 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!--
+      Never requested: the manifest merger adds it on behalf of any library whose
+      manifest declares no minSdk (it reads that as targetSdk < 4). The watch
+      installer's ADB library is one; nothing in the app reads phone state.
+      (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+    -->
+    <uses-permission
+        android:name="android.permission.READ_PHONE_STATE"
+        tools:node="remove" />
 
     <queries>
         <intent>
