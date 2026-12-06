@@ -17,7 +17,9 @@ import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.AudioCache
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -179,6 +181,23 @@ object Downloads {
      */
     private val batchClaims = HashSet<String>()
 
+    /**
+     * Where the decision to accept a download is made.
+     *
+     * Deliberately not the caller's thread, which is the UI thread for every
+     * tap. Accepting a track asks the saved record whether the file is still
+     * there, and that question is a `stat()` for a file URI or a MediaStore
+     * round trip for a content URI — per track, in a loop of forty when an
+     * album is downloaded. Doing that between the tap and the frame that
+     * acknowledges it is what made a batch feel like a freeze.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private val enqueueScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Exposed so a regression test can prove enqueue never moves work back to Main. */
+    internal val enqueueDispatcher: CoroutineDispatcher
+        get() = enqueueScope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
         _saved.value = runCatching {
@@ -213,7 +232,20 @@ object Downloads {
      *   only thing that has to say *why* forty tracks are in the queue.
      */
     fun enqueue(context: Context, song: Song, from: String? = null) {
+        // Returns before anything is decided, so a tap can never wait on the
+        // disk. Everything that decides is below, on [enqueueScope]; the queue
+        // itself is still mutated under [lock], so two fast taps for one track
+        // still resolve to one download.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        val app = context.applicationContext
+        enqueueScope.launch { enqueueNow(app, song, from) }
+    }
+
+    private fun enqueueNow(app: Context, song: Song, from: String?) {
         val id = song.videoId
+        // A track already on disk is never re-queued: re-tapping Download is a
+        // no-op, not a second file with a second format or a second row.
+        if (alreadyDownloaded(_saved.value, id) { DownloadStore.exists(app, it.toUri()) }) return
         // A copy straight out of the song cache spends no data, so the Wi-Fi
         // rule has nothing to say about it.
         if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
@@ -235,7 +267,6 @@ object Downloads {
         _active.update { it + (id to DownloadState.Queued) }
         DownloadSession.queued(song, from)
 
-        val app = context.applicationContext
         runCatching {
             ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
         }.onFailure {
@@ -992,6 +1023,58 @@ object Downloads {
             }
         }
 
+    /**
+     * The offline package directories the records point at.
+     *
+     * A saved uri for an HLS or DASH download is `…/offline-hls/<name>/playlist.m3u8`,
+     * and its `<name>` is what must survive reclamation. Extracted from the
+     * record rather than from the manifests, because the record is the only
+     * thing that says a package is still wanted.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    internal fun referencedPackageNames(saved: Map<String, String> = _saved.value): Set<String> {
+        val names = HashSet<String>()
+        for (uri in saved.values) {
+            if (!uri.endsWith("/playlist.m3u8")) continue
+            val name = uri.substringBeforeLast('/').substringAfterLast('/')
+            if (name.isNotEmpty()) names += name
+        }
+        return names
+    }
+
+    /**
+     * Delete packages nothing points at; see [DownloadStore.orphanedPackages].
+     *
+     * Touches the filesystem, so it is called from a background thread at
+     * startup rather than from [init], which runs on the main thread.
+     */
+    internal suspend fun reclaimOrphanedPackages(context: Context) = withContext(Dispatchers.IO) {
+        runCatching { DownloadStore.reclaimOrphanedPackages(context, referencedPackageNames()) }
+            .onFailure { Log.w(TAG, "could not reclaim orphaned download packages: ${it.message}") }
+        Unit
+    }
+
+    /**
+     * Artwork sidecars the track and collection records still name.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    internal fun referencedArtworkNames(
+        metadata: Map<String, SavedSongMetadata> = _savedMetadata.value,
+        collections: Map<String, SavedCollection> = _collections.value,
+    ): Set<String> = (metadata.values.mapNotNull { it.thumbnailUrl } +
+        collections.values.mapNotNull { it.thumbnailUrl })
+        .asSequence()
+        .filter { it.startsWith("file:") }
+        .map { it.substringAfterLast('/') }
+        .filter { it.isNotBlank() }
+        .toSet()
+
+    internal suspend fun reclaimOrphanedArtwork(context: Context) = withContext(Dispatchers.IO) {
+        runCatching { MediaTagger.reclaimOrphanedArtwork(context, referencedArtworkNames()) }
+            .onFailure { Log.w(TAG, "could not reclaim orphaned artwork: ${it.message}") }
+        Unit
+    }
+
     private fun String.toUri(): Uri = Uri.parse(this)
 
     // ---- Driven by DownloadService -----------------------------------------
@@ -1141,9 +1224,13 @@ object Downloads {
         // Asked on every rung, not just Lossless: High keeps an addon's FLAC
         // when nothing lossy beats YouTube (see [SourceResolver.forDownload]),
         // and a FLAC already on disk is the song whatever the setting.
+        //
+        // Only this song's own earlier file, though: another recording can
+        // sanitise to the same name, and adopting it would file the wrong song.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
             DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
-        }?.let { uri ->
+        }?.takeIf { uri -> isOwnedDownload(song.videoId, uri.toString(), _saved.value) }?.let { uri ->
             return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
         }
 
@@ -1187,6 +1274,16 @@ object Downloads {
         /** A file already in Music that is this download, if there is one. */
         val alreadyAt: Uri?,
     )
+
+    /**
+     * How many bytes apart the mid-transfer storage check runs.
+     *
+     * Frequent enough that a doomed album fails after megabytes rather than
+     * gigabytes, rare enough that a `StatFs` per write chunk is not the cost of
+     * the download.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private const val SPACE_RECHECK_BYTES = 8L * 1024 * 1024
 
     /**
      * Fetch the bytes [plan] points at and publish them.
@@ -1236,7 +1333,10 @@ object Downloads {
 
                 val name = DownloadStore.fileNameFor(track, route.extension)
                 val alreadyThere = DownloadStore.existing(context, name)
-                if (alreadyThere != null) {
+                if (alreadyThere != null && isOwnedDownload(id, alreadyThere.toString(), _saved.value)) {
+                    // Only this song's own earlier file may be adopted. Two
+                    // different recordings can sanitise to the same name.
+                    // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                     Log.d(TAG, "$name is already in Music; adopting it")
                     remember(song, track, alreadyThere)
                     DownloadSession.done(id)
@@ -1279,13 +1379,28 @@ object Downloads {
                     return@coroutineScope
                 }
 
-                val destination = DownloadStore.begin(context, name, route.mimeType)
+                // Reservation and allocation happen together, so two workers
+                // finishing the same artist/title cannot choose one name.
+                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                val destination = DownloadStore.reserveAndBegin(context, name, route.mimeType)
                 pending = destination
                 destination.openStream().use { sink ->
+                    var checkedAt = 0L
                     route.write(sink) { written, total ->
                         val fraction = written.toFloat() / total
                         _active.update { it + (id to DownloadState.Running(fraction)) }
                         DownloadSession.running(id, fraction)
+                        // The length is known here, so the remainder is exact
+                        // rather than estimated: this is the one place a doomed
+                        // transfer can be stopped with a real number to report.
+                        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                        if (written - checkedAt >= SPACE_RECHECK_BYTES) {
+                            checkedAt = written
+                            DownloadStore.requireTransferSpace(
+                                context,
+                                (total - written).takeIf { it > 0 },
+                            )
+                        }
                     }
                 }
                 val words = lyrics?.await()
@@ -1456,7 +1571,7 @@ object Downloads {
                         extension = "m3u8",
                         mimeType = "application/vnd.apple.mpegurl",
                         describe = stream.format.summary,
-                        downloadFormat = stream.format.downloadBadge(),
+                        downloadFormat = offlinePackageBadge(dash),
                         offlineHls = Manifest(stream.url, stream.headers, dash = dash),
                         write = { sink, onProgress ->
                             Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
@@ -1655,7 +1770,7 @@ object Downloads {
      * `Unsupported MIME type audio/webm` at least sends someone looking in the
      * right direction.
      */
-    private fun Exception.friendly(): String = when {
+    private fun Exception.friendly(): String = storageFailureMessage(this) ?: when {
         (this is IllegalStateException || this is IllegalArgumentException) &&
             !message.isNullOrBlank() -> message!!
         else -> "Download failed — check your connection"
@@ -1745,6 +1860,33 @@ object Downloads {
 
     private const val KEY_SAVED = "downloaded_tracks"
 }
+
+/**
+ * The badge of the stored offline package, not of the manifest it was fetched as.
+ *
+ * DASH is rewritten into the same `playlist.m3u8` + fMP4 package as HLS (see
+ * [OfflineDash]), so calling that row "DASH" describes the origin rather than
+ * the bytes on disk and contradicts what the app can actually open.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun offlinePackageBadge(dash: Boolean): String = "HLS"
+
+/**
+ * True when the id has a saved record whose file still exists.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun alreadyDownloaded(saved: Map<String, String>, id: String, exists: (String) -> Boolean): Boolean =
+    saved[id]?.let(exists) == true
+
+/**
+ * True only when [uri] is the file already recorded for [videoId]. A file with
+ * the same sanitised artist/title but no record for this id belongs to a
+ * different recording until proven otherwise.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun isOwnedDownload(videoId: String, uri: String, saved: Map<String, String>): Boolean =
+    saved[videoId] == uri
 
 @kotlinx.serialization.Serializable
 internal data class SavedSongMetadata(
@@ -1916,3 +2058,35 @@ internal class CoalescingWriter(
         }
     }
 }
+
+/**
+ * Whether [this], or anything it was caused by, is the filesystem saying the
+ * destination is full.
+ *
+ * Worth telling apart from every other download failure: a full device is not a
+ * connection problem, and reporting it as one sends the listener to check their
+ * Wi-Fi while the answer is a storage setting. The message text is the only
+ * signal that survives the layers between `write` and here — `IOException` does
+ * not carry the errno — so the cause chain is walked looking for the forms
+ * Linux and Android actually produce.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun Throwable.isOutOfSpace(): Boolean {
+    var cause: Throwable? = this
+    val seen = HashSet<Throwable>()
+    while (cause != null && seen.add(cause)) {
+        val message = cause.message?.lowercase(Locale.ROOT).orEmpty()
+        if (message.contains("enospc") ||
+            message.contains("no space left") ||
+            message.contains("not enough space")
+        ) {
+            return true
+        }
+        cause = cause.cause
+    }
+    return false
+}
+
+/** What to tell the listener about [failure], or null when it is not a storage fault. */
+internal fun storageFailureMessage(failure: Throwable): String? =
+    if (failure.isOutOfSpace()) "Not enough free storage to finish this download" else null
