@@ -242,7 +242,7 @@ export function DiscordSettings() {
                 <span>BitChord button text</span>
                 <input
                   className={settingsUi.input}
-                  placeholder="Visit BitChord"
+                  placeholder="Visit Plonker"
                   value={options.button2Text}
                   onChange={(e) => set({ button2Text: e.currentTarget.value })}
                 />
