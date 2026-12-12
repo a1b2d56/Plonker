@@ -1,0 +1,103 @@
+/* Shared by index.html, privacy.html and terms.html. Colours follow the launcher icon. */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --text: #14161a;
+  --muted: #5b6069;
+  --line: #e3e5ea;
+  --accent: #e11d48;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1015;
+    --surface: #161920;
+    --text: #f3f4f6;
+    --muted: #a3a8b3;
+    --line: #262a33;
+    --accent: #fa233b;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+a { color: var(--accent); text-underline-offset: 2px; }
+
+.wrap { max-width: 44rem; margin: 0 auto; padding: 0 1.25rem; }
+
+header.site { border-bottom: 1px solid var(--line); }
+
+header.site .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 4rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.icon { border-radius: 22%; box-shadow: 0 0 0 1px var(--line); }
+
+nav a { color: var(--muted); text-decoration: none; margin-left: 1rem; }
+nav a:first-child { margin-left: 0; }
+nav a:hover, nav a[aria-current="page"] { color: var(--text); }
+
+main.wrap { padding-top: 2.5rem; padding-bottom: 3rem; }
+
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.5rem; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 2.25rem 0 0.5rem; }
+p, ul { margin: 0 0 1rem; }
+ul { padding-left: 1.25rem; }
+li { margin-bottom: 0.4rem; }
+
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { color: var(--muted); font-size: 0.95rem; }
+
+.hero { text-align: center; }
+.hero .icon { margin-bottom: 1rem; }
+
+.button {
+  display: inline-block;
+  margin: 0.4rem 0.25rem;
+  padding: 0.7rem 1.3rem;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button.secondary { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+
+.card {
+  margin: 1.5rem 0;
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.card h2 { margin-top: 0; }
+
+footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; padding: 1.5rem 0 2.5rem; }
+footer.site a { color: var(--muted); }
