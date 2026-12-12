@@ -38,6 +38,9 @@
  *   the tab on a spring, squashes it with its acceleration, and sheds the glass
  *   back into a flat fill on landing. Horizontal drags pick it up the same way,
  *   resist at the ends, tick across tab boundaries, and settle on release.
+ * - The collapsed row's accessory comes and goes in one motion: its slot
+ *   carries its own share of the row's spacing and keeps its width while it
+ *   shrinks, so the two circles close in on one spring (see [inlineRowGaps]).
  */
 
 package com.music.bitchord.ui.components.floatingtabbar
@@ -52,6 +55,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -89,7 +93,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -462,21 +465,37 @@ private fun SharedTransitionScope.InlineBar(
     }
     val targetInlineAccessory = accessory ?: lastValidInlineAccessory
     val isAccessoryVisible = hasInlineAccessory && targetInlineAccessory != null
+    // Starts as the accessory was when this bar was composed: collapsing with a
+    // song playing shows it at once, and a song that starts while the bar is
+    // already collapsed grows it in rather than popping it in.
+    val accessoryVisibility = remember { MutableTransitionState(isAccessoryVisible) }
+    accessoryVisibility.targetState = isAccessoryVisible
+    val gaps = inlineRowGaps(
+        hasInlineTab = hasInlineTab,
+        hasStandaloneTab = standaloneTab != null,
+        spacing = sizes.inlineComponentSpacing,
+    )
 
     // With an accessory the row spans the full width ([tab][accessory][standalone],
     // iOS 26 Apple Music style); without one, the cluster is packed and centered.
-    // The outer Box ensures the compact 2-button cluster stays dead-centered horizontally.
-    // animateContentSize glides the outer buttons together smoothly on dismiss.
+    // The outer Box keeps the row centred, so as the accessory's slot narrows the
+    // two circles close in from both sides at once.
+    //
+    // That slot is the only thing that moves, on one spring. It is weighted
+    // without fill, so it keeps the width it had while it shrinks (rather than
+    // grabbing all the room left and squeezing the circle after it) and the row
+    // is only as wide as what is left of it. The gap it brought with it is
+    // inside it ([inlineRowGaps]), so it closes in the same motion. Spaced by
+    // the row instead, that gap outlived the slot: once the slot had shrunk to
+    // nothing, the row still held a gap for it until the exit finished, then
+    // dropped it, and the circles stopped and stepped in again by 14dp.
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(sizes.inlineComponentSpacing),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .then(if (hasInlineAccessory) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                 .padding(sizes.inlineBarPadding)
                 .height(IntrinsicSize.Max)
         ) {
@@ -496,14 +515,15 @@ private fun SharedTransitionScope.InlineBar(
 
             if (targetInlineAccessory != null) {
                 this@Row.AnimatedVisibility(
-                    visible = isAccessoryVisible,
+                    visibleState = accessoryVisibility,
                     enter = fadeIn(tween(180)) + expandHorizontally(
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
                     ),
                     exit = fadeOut(tween(140)) + shrinkHorizontally(
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
                     ),
-                    modifier = (if (isAccessoryVisible) Modifier.weight(1f) else Modifier)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
                         .fillMaxHeight(),
                 ) {
                     InlineAccessory(
@@ -513,12 +533,15 @@ private fun SharedTransitionScope.InlineBar(
                         colors = colors,
                         elevations = elevations,
                         animatedVisibilityScope = this@AnimatedVisibility,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .padding(start = gaps.accessoryStart, end = gaps.accessoryEnd)
+                            .fillMaxSize()
                     )
                 }
             }
 
             if (standaloneTab != null) {
+                Spacer(Modifier.width(gaps.betweenTabs))
                 InlineStandaloneTab(
                     standaloneTab = standaloneTab,
                     shapes = shapes,
@@ -534,6 +557,33 @@ private fun SharedTransitionScope.InlineBar(
         }
     }
 }
+
+/**
+ * The spacing of the collapsed row, [tab] [accessory] [standalone], split by
+ * who owns it. [accessoryStart] and [accessoryEnd] go inside the accessory's
+ * animated slot, so they open and close with it; [betweenTabs] is the gap the
+ * two circles keep with no accessory. With the accessory there is one gap
+ * between each pair of neighbours, and once it has gone exactly the gap the
+ * circles keep without it is left, so nothing is left over to close in a
+ * second step after the accessory has shrunk away.
+ */
+@Immutable
+internal data class InlineRowGaps(
+    val accessoryStart: Dp,
+    val accessoryEnd: Dp,
+    val betweenTabs: Dp,
+)
+
+internal fun inlineRowGaps(
+    hasInlineTab: Boolean,
+    hasStandaloneTab: Boolean,
+    spacing: Dp,
+): InlineRowGaps = InlineRowGaps(
+    // Beside the tab when there is one, otherwise beside the standalone tab.
+    accessoryStart = if (hasInlineTab) spacing else 0.dp,
+    accessoryEnd = if (!hasInlineTab && hasStandaloneTab) spacing else 0.dp,
+    betweenTabs = if (hasInlineTab && hasStandaloneTab) spacing else 0.dp,
+)
 
 @Composable
 private fun SharedTransitionScope.InlineTab(
