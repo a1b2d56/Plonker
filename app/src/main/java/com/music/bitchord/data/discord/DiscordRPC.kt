@@ -149,7 +149,11 @@ class DiscordRPC(
         context.getString(R.string.app_name).removeSuffix(" Dev")
 
     companion object {
-        const val PROJECT_URL = "https://github.com/Plonker/Plonker"
+        /**
+         * Where the second button sends people, on Discord and in the Discord
+         * screen's preview: the same repo Settings and the updater point at.
+         */
+        const val PROJECT_URL = "https://github.com/a1b2d56/Plonker"
 
         const val DEFAULT_BUTTON_1 = "Listen on YouTube Music"
         const val DEFAULT_BUTTON_2 = "Visit Plonker"
