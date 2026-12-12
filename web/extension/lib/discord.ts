@@ -33,7 +33,7 @@ const API = 'https://discord.com/api/v9';
 const PROJECT_URL = 'https://github.com/a1b2d56/Plonker';
 const DEFAULT_BUTTON_1 = 'Listen on YouTube Music';
 const DEFAULT_BUTTON_2 = 'Visit Plonker';
-const APP_NAME = 'BitChord';
+const APP_NAME = 'Plonker';
 
 const INITIAL_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 60_000;
