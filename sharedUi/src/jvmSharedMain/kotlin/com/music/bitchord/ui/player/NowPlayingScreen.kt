@@ -561,6 +561,8 @@ fun NowPlayingScreen(
     /** The last queue removal, shown under the queue while it can be taken back. */
     queueUndo: QueueUndoNotice? = null,
     onOpenMenu: () -> Unit,
+    /** The queue's clock: the same menu as [onOpenMenu], opened on its sleep timer. */
+    onOpenSleepTimer: () -> Unit = onOpenMenu,
     onOpenAlbum: (String) -> Unit,
     /**
      * Opens an artist's page. [browseId] is null for anyone but the lead credit:
@@ -2116,7 +2118,7 @@ fun NowPlayingScreen(
                             repeatMode = repeatMode,
                             onCycleRepeat = onCycleRepeat,
                             onToggleAutoplay = onToggleAutoplay,
-                            onOpenSleepTimer = onOpenMenu,
+                            onOpenSleepTimer = onOpenSleepTimer,
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
@@ -3809,7 +3811,7 @@ fun NowPlayingScreen(
                                     repeatMode = repeatMode,
                                     onCycleRepeat = onCycleRepeat,
                                     onToggleAutoplay = onToggleAutoplay,
-                                    onOpenSleepTimer = onOpenMenu,
+                                    onOpenSleepTimer = onOpenSleepTimer,
                                     modifier = Modifier.weight(1f),
                                 )
                             }

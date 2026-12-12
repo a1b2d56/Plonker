@@ -158,6 +158,12 @@ fun SongActionsMenu(
      */
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
+    /**
+     * Opens on the sleep timer page instead of the rows, for the queue's
+     * clock: a shortcut to the timer, not a second ⋯. Back still leads to the
+     * rows. Only with [showSleepTimer].
+     */
+    startOnSleepTimer: Boolean = false,
     fromPlayer: Boolean = showSleepTimer,
     /**
      * Sends the playing track back to YouTube's own upload, and keeps it there.
@@ -217,7 +223,9 @@ fun SongActionsMenu(
     resolvingLinks: Boolean = false,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
-    var currentSubmenu by remember { mutableStateOf(SongSubmenu.Main) }
+    var currentSubmenu by remember(startOnSleepTimer) {
+        mutableStateOf(if (startOnSleepTimer && showSleepTimer) SongSubmenu.SleepTimer else SongSubmenu.Main)
+    }
     val chosenSleepTimer by SleepTimer.minutes.collectAsStateWithLifecycle()
     val customMinutes = chosenSleepTimer?.takeIf { it !in SleepTimer.PRESETS }
     val mainScrollState = rememberScrollState()

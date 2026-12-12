@@ -50,6 +50,8 @@ import kotlinx.coroutines.withContext
 interface SongMenuEnv {
     /** Opened from the player's ⋯ — see the activity's `menuFromPlayer`. */
     val fromPlayer: Boolean
+    /** Opened by the queue's clock: the player's menu, starting on its sleep timer. */
+    val sleepTimerFirst: Boolean get() = false
     val fromHistory: Boolean
     val isSignedIn: Boolean
     /** The release page on screen, if any. */
@@ -262,6 +264,7 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
         // looked up as the menu opens — see `needsLinks` above.
         resolvingLinks = if (fromPlayer) env.playerLinksLoading else needsLinks && menuLinksLoading,
         showSleepTimer = fromPlayer,
+        startOnSleepTimer = fromPlayer && env.sleepTimerFirst,
         fromPlayer = fromPlayer,
         // Offered for every playing track with a YouTube upload
         // behind it, not only for one an upgrade visibly swapped:

@@ -688,6 +688,8 @@ private fun BitChordApp(
      * question has to be answered by whoever opened the menu.
      */
     var menuFromPlayer by remember { mutableStateOf(false) }
+    /** Whether the player's menu opens on its sleep timer page: the queue's clock asked for it. */
+    var menuOnSleepTimer by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from the History screen. */
     var menuFromHistory by remember { mutableStateOf(false) }
     /**
@@ -723,6 +725,7 @@ private fun BitChordApp(
     /** Holding a row anywhere but the player — the menu without the player's rows. */
     val openSongMenu: (Song) -> Unit = { song ->
         menuFromPlayer = false
+        menuOnSleepTimer = false
         songMenuOrigin = LongPressOrigin.consume()
         songMenuAnchor = MenuAnchor.consume()
         songActions = song
@@ -2332,6 +2335,21 @@ private fun BitChordApp(
                         it.memberId == playback.startedBy
                     }?.displayName?.takeIf(String::isNotBlank)
             }
+        // The player's ⋯, and the queue's clock, which opens the same menu
+        // straight onto its sleep timer page.
+        val openPlayerMenu: (Boolean) -> Unit = { onSleepTimer ->
+            menuFromPlayer = true
+            menuOnSleepTimer = onSleepTimer
+            songMenuOrigin = null
+            songMenuAnchor = MenuAnchor.consume()
+            // The enriched copy, not player.song — otherwise the menu
+            // hides the album and artist rows even once their browse
+            // ids have been resolved.
+            songActions = song
+            // Taken on the frame the menu opens on, which is long anyway,
+            // rather than on one of its spring's.
+            if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
+        }
         NowPlayingScreen(
             song = displayedSong,
             playedBy = playedBy,
@@ -2452,18 +2470,8 @@ private fun BitChordApp(
             onRemoveFromQueue = { controller?.removeMediaItem(it) },
             onMoveInQueue = { from, to -> controller?.moveMediaItem(from, to) },
             onQueueDragActiveChange = { active -> controller?.setQueueDragActive(active) },
-            // The enriched copy, not player.song — otherwise the menu
-            // hides the album and artist rows even once their browse
-            // ids have been resolved.
-            onOpenMenu = {
-                menuFromPlayer = true
-                songMenuOrigin = null
-                songMenuAnchor = MenuAnchor.consume()
-                songActions = song
-                // Taken on the frame the menu opens on, which is long anyway,
-                // rather than on one of its spring's.
-                if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
-            },
+            onOpenMenu = { openPlayerMenu(false) },
+            onOpenSleepTimer = { openPlayerMenu(true) },
             // Pushed over whatever page is under the player, so back from it
             // returns there.
             onOpenAlbum = { id ->
@@ -3345,6 +3353,7 @@ private fun BitChordApp(
         // same-named override would call itself.
         val songMenuEnv = object : SongMenuEnv {
             override val fromPlayer get() = menuFromPlayer
+            override val sleepTimerFirst get() = menuOnSleepTimer
             override val fromHistory get() = menuFromHistory
             override val isSignedIn get() = signedIn
             override val openDetailId get() = detail?.browseId

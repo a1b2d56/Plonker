@@ -4,6 +4,7 @@ import com.music.bitchord.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.ExplicitSongTitle
+import com.music.bitchord.ui.components.menuAnchor
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -1194,6 +1195,8 @@ internal fun QueueStadiumControls(
             modifier = Modifier
                 .weight(1.1f)
                 .height(38.dp)
+                // The timer's panel hangs off this pill, not the ⋯.
+                .menuAnchor()
                 .clip(pillShape)
                 .background(timerBg)
                 .clickable(enabled = onOpenSleepTimer != null) {
