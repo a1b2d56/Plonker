@@ -99,13 +99,23 @@ object SessionButtonRules {
  *
  * The phone/lock-screen notification is driven by Media3's own internal
  * controller, so it gets an explicit override limited to Favorite/Shuffle;
- * every other connected controller falls back to the broadcast layout, which
+ * every other connected controller falls back to the broadcast list, which
  * also carries Radio/Revert.
  *
- * Media3 mirrors the notification controller's layout into the platform
+ * Media3 mirrors the notification controller's buttons into the platform
  * session's custom actions, and Android Auto reads the platform session, not
- * the broadcast layout. So while a car is connected the notification override
+ * the broadcast list. So while a car is connected the notification override
  * carries the car buttons too, or Radio/Revert vanish from Auto.
+ *
+ * Every button goes out as a media button preference pinned to the overflow,
+ * not as a custom layout. A custom layout lets its first
+ * button stand in for Next whenever there is no next track (one song queued
+ * and AutoPlay still fetching more, say), which put Like where Next belongs
+ * on the lock screen and the notification. Pinned to the overflow, Media3
+ * reserves the previous and next slots for skipping instead, and Next comes
+ * back as soon as there is something to skip to. Media3 still leaves the next
+ * slot open on the stock media controls of a few makers (Google, Motorola,
+ * vivo, Sony, Nothing), whose seek bar doesn't stretch over an empty slot.
  */
 @UnstableApi
 class SessionButtons(
@@ -136,9 +146,9 @@ class SessionButtons(
         val session = session() ?: return
         val plan = plan()
         val car = carButtons(plan)
-        session.setCustomLayout(car)
+        session.setMediaButtonPreferences(car)
         session.mediaNotificationControllerInfo?.let {
-            session.setCustomLayout(it, if (carControllers.isEmpty()) notificationButtons(plan) else car)
+            session.setMediaButtonPreferences(it, if (carControllers.isEmpty()) notificationButtons(plan) else car)
         }
     }
 
@@ -164,6 +174,7 @@ class SessionButtons(
                 .setCustomIconResId(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart)
                 .setSessionCommand(SessionCommands.favorite)
                 .setDisplayName(if (liked) "Unlike" else "Like")
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build()
         }
         val shuffle = CommandButton.Builder(
@@ -171,6 +182,7 @@ class SessionButtons(
         )
             .setSessionCommand(SessionCommands.shuffle)
             .setDisplayName(if (plan.shuffleOn) "Shuffle off" else "Shuffle on")
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
         return listOfNotNull(favorite, shuffle)
     }
@@ -180,10 +192,12 @@ class SessionButtons(
         val station = if (!plan.station) null else CommandButton.Builder(CommandButton.ICON_RADIO)
             .setSessionCommand(SessionCommands.startStation)
             .setDisplayName(context.getString(R.string.start_radio))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
         val revert = if (!plan.revert) null else CommandButton.Builder(CommandButton.ICON_SYNC)
             .setSessionCommand(SessionCommands.revertToOriginal)
             .setDisplayName(context.getString(R.string.revert_to_original))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
         return notificationButtons(plan) + listOfNotNull(station, revert)
     }
