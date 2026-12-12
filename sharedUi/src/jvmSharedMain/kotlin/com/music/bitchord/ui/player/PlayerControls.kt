@@ -17,7 +17,6 @@ import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -133,23 +132,6 @@ import com.music.bitchord.data.model.Song
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
-
-/**
- * How long the shuffle glyph ignores further taps after one lands.
- *
- * Toggling shuffle replaces the upcoming stretch of the live queue. A second
- * tap while that command is crossing the session boundary could otherwise ask
- * to undo work that has not landed yet. One tap is all a toggle can usefully
- * mean in that window, so the rest are dropped rather than queued behind it.
- */
-private const val SHUFFLE_TAP_WINDOW_MS = 400L
-/**
- * The same gate for AutoPlay, held longer because its work is heavier: the
- * toggle crosses to the playback service, tears down the in-flight suggestion
- * load, and then either strips AutoPlay's tracks out of the queue or goes back
- * to the network for a fresh set of them.
- */
-private const val AUTOPLAY_TAP_WINDOW_MS = 700L
 
 /**
  * "Playing from …", "Played by …" or the radio station — what the player is
@@ -609,24 +591,20 @@ internal fun VolumeRow(
 }
 
 /**
- * Lyrics, the capsule, and the queue — the row both layouts end on.
+ * Lyrics, output, and the queue — the row both layouts end on, and the same
+ * three in every state, as Apple Music's is.
  *
- * The capsule swaps: output and party normally, the three playback modes while
- * the queue is up, since that is when they are what you are about to reach for.
- * It stays centred between the two glyphs either way.
+ * Shuffle, repeat and AutoPlay are at the top of the queue instead (see
+ * [QueueStadiumControls]). This row used to swap the output glyph for them
+ * while the queue was up, which put shuffle and repeat on screen twice and
+ * took the way to the speakers away just while the queue was being looked at.
  */
 @Composable
 internal fun PlayerActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
-    shuffleEnabled: Boolean,
-    repeatMode: Int,
-    autoplayEnabled: Boolean,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleAutoplay: () -> Unit,
     onOpenOutput: () -> Unit,
     onListenTogether: () -> Unit,
     /** Opens [ListenTogetherMembersSheet] rather than settings directly. */
@@ -635,6 +613,8 @@ internal fun PlayerActionRow(
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
     val isCasting = cast.connectedName != null
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Spaced for the three-segment capsule the middle used to swap in, so
+        // the lyrics and queue glyphs stay exactly where they have always sat.
         val widestRow = BOTTOM_ACTION_SIZE * 2 + pillWidth(3)
         val edgeInset = ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp)
         Row(
@@ -649,65 +629,13 @@ internal fun PlayerActionRow(
                 highlighted = lyricsOpen,
                 vibrant = true,
             )
-            AnimatedContent(
-                targetState = queueOpen,
-                transitionSpec = {
-                    (fadeIn(tween(180, delayMillis = 140)) togetherWith fadeOut(tween(140)))
-                        .using(SizeTransform(clip = false) { _, _ -> tween(220) })
-                },
-                label = "playerBottomPill",
-            ) { showQueueModes ->
-                if (showQueueModes) {
-                    Pill {
-                        PillSegment(
-                            icon = BitChordIcons.PlayerShuffle,
-                            contentDescription = stringResource(
-                                if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off,
-                            ),
-                            onClick = onToggleShuffle,
-                            highlighted = shuffleEnabled,
-                            haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
-                            tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
-                        )
-                        PillDivider()
-                        PillSegment(
-                            icon = if (repeatMode == RepeatModes.ONE) null else BitChordIcons.PlayerRepeat,
-                            label = if (repeatMode == RepeatModes.ONE) "1" else null,
-                            contentDescription = when (repeatMode) {
-                                RepeatModes.ONE -> stringResource(Res.string.repeat_one)
-                                RepeatModes.ALL -> stringResource(Res.string.repeat_all)
-                                else -> stringResource(Res.string.repeat_off)
-                            },
-                            onClick = onCycleRepeat,
-                            highlighted = repeatMode != RepeatModes.OFF,
-                            haptic = when (repeatMode) {
-                                RepeatModes.OFF -> Haptic.ToggleOn
-                                RepeatModes.ONE -> Haptic.ToggleOff
-                                else -> Haptic.Select
-                            },
-                        )
-                        PillDivider()
-                        PillSegment(
-                            icon = BitChordIcons.PlayerAutoplay,
-                            contentDescription = stringResource(
-                                if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off,
-                            ),
-                            onClick = onToggleAutoplay,
-                            highlighted = autoplayEnabled,
-                            haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
-                            tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
-                        )
-                    }
-                } else {
-                    BottomGlyph(
-                        icon = BitChordIcons.PlayerAirPlay,
-                        contentDescription = stringResource(Res.string.audio_output),
-                        onClick = onOpenOutput,
-                        highlighted = isCasting,
-                        vibrant = true,
-                    )
-                }
-            }
+            BottomGlyph(
+                icon = BitChordIcons.PlayerAirPlay,
+                contentDescription = stringResource(Res.string.audio_output),
+                onClick = onOpenOutput,
+                highlighted = isCasting,
+                vibrant = true,
+            )
             BottomGlyph(
                 icon = BitChordIcons.PlayerQueue,
                 contentDescription = stringResource(Res.string.up_next),

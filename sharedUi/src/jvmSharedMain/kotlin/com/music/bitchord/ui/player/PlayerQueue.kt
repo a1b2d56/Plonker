@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -265,6 +266,7 @@ internal fun InlineQueue(
     onToggleShuffle: (() -> Unit)? = null,
     repeatMode: Int = 0,
     onCycleRepeat: (() -> Unit)? = null,
+    onToggleAutoplay: (() -> Unit)? = null,
     onOpenSleepTimer: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -326,6 +328,8 @@ internal fun InlineQueue(
             onToggleShuffle = onToggleShuffle,
             repeatMode = repeatMode,
             onCycleRepeat = onCycleRepeat,
+            autoplayEnabled = autoplayEnabled,
+            onToggleAutoplay = onToggleAutoplay,
             onOpenSleepTimer = onOpenSleepTimer,
             reorderLocked = reorderLocked,
             onToggleReorderLock = { reorderLocked = !reorderLocked },
@@ -1042,12 +1046,50 @@ private fun InlineQueueRow(
     }
 }
 
+/**
+ * How long the shuffle pill ignores further taps after one lands.
+ *
+ * Toggling shuffle replaces the upcoming stretch of the live queue. A second
+ * tap while that command is crossing the session boundary could otherwise ask
+ * to undo work that has not landed yet. One tap is all a toggle can usefully
+ * mean in that window, so the rest are dropped rather than queued behind it.
+ */
+private const val SHUFFLE_TAP_WINDOW_MS = 400L
+/**
+ * The same gate for AutoPlay, held longer because its work is heavier: the
+ * toggle crosses to the playback service, tears down the in-flight suggestion
+ * load, and then either strips AutoPlay's tracks out of the queue or goes back
+ * to the network for a fresh set of them.
+ */
+private const val AUTOPLAY_TAP_WINDOW_MS = 700L
+
+/**
+ * One tap per [windowMs]: true for a tap to act on, false for one that lands
+ * inside the window of the last and is dropped.
+ */
+@Composable
+private fun rememberTapWindow(windowMs: Long): () -> Boolean {
+    val lastTap = remember { mutableLongStateOf(-windowMs) }
+    return {
+        val now = uptimeMillis()
+        (now - lastTap.longValue >= windowMs).also { if (it) lastTap.longValue = now }
+    }
+}
+
+/**
+ * The pills along the top of the queue: shuffle, repeat and AutoPlay (how the
+ * queue plays, in Apple Music's order), then the sleep timer and the reorder
+ * lock. The player's one home for the three playback modes, so the row under
+ * the transport keeps its output button while the queue is up.
+ */
 @Composable
 internal fun QueueStadiumControls(
     shuffleEnabled: Boolean,
     onToggleShuffle: (() -> Unit)?,
     repeatMode: Int,
     onCycleRepeat: (() -> Unit)?,
+    autoplayEnabled: Boolean,
+    onToggleAutoplay: (() -> Unit)?,
     onOpenSleepTimer: (() -> Unit)?,
     reorderLocked: Boolean,
     onToggleReorderLock: () -> Unit,
@@ -1055,6 +1097,8 @@ internal fun QueueStadiumControls(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val shuffleTap = rememberTapWindow(SHUFFLE_TAP_WINDOW_MS)
+    val autoplayTap = rememberTapWindow(AUTOPLAY_TAP_WINDOW_MS)
     val ink = LocalPlayerInk.current
     val pillShape = RoundedCornerShape(percent = 50)
     val activeBg = ink.copy(alpha = 0.88f)
@@ -1078,14 +1122,16 @@ internal fun QueueStadiumControls(
                 .clip(pillShape)
                 .background(shuffleBg)
                 .clickable(enabled = onToggleShuffle != null && !controlsLocked) {
-                    haptics.play(Haptic.Select)
-                    onToggleShuffle?.invoke()
+                    if (shuffleTap()) {
+                        haptics.play(Haptic.Select)
+                        onToggleShuffle?.invoke()
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = BitChordIcons.PlayerShuffle,
-                contentDescription = stringResource(Res.string.shuffle),
+                contentDescription = stringResource(if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off),
                 tint = shuffleContent,
                 modifier = Modifier.size(19.dp),
             )
@@ -1108,8 +1154,36 @@ internal fun QueueStadiumControls(
         ) {
             Icon(
                 imageVector = if (repeatMode == 1) BitChordIcons.RepeatOne else BitChordIcons.PlayerRepeat,
-                contentDescription = stringResource(Res.string.repeat),
+                contentDescription = when (repeatMode) {
+                    RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                    RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                    else -> stringResource(Res.string.repeat_off)
+                },
                 tint = repeatContent,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+
+        val autoplayBg by animateColorAsState(if (autoplayEnabled) activeBg else inactiveBg, label = "queueAutoplayBg")
+        val autoplayContent by animateColorAsState(if (autoplayEnabled) activeTint else inactiveTint, label = "queueAutoplayTint")
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(38.dp)
+                .clip(pillShape)
+                .background(autoplayBg)
+                .clickable(enabled = onToggleAutoplay != null && !controlsLocked) {
+                    if (autoplayTap()) {
+                        haptics.play(Haptic.Select)
+                        onToggleAutoplay?.invoke()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = BitChordIcons.PlayerAutoplay,
+                contentDescription = stringResource(if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off),
+                tint = autoplayContent,
                 modifier = Modifier.size(19.dp),
             )
         }
