@@ -151,6 +151,7 @@ import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
@@ -927,8 +928,14 @@ private fun BitChordApp(
     }
 
     // A crash in the background last time, or a crash screen Android didn't
-    // let open: offered once, ahead of the other launch alerts. See CrashReporter.
-    var crashNotice by rememberSaveable { mutableStateOf(CrashReporter.hasUnseenReport(context)) }
+    // let open: offered once, ahead of the other launch alerts. Checked off the
+    // main thread so first composition does not block on disk stat. See CrashReporter.
+    var crashNotice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        if (crashNotice == null) {
+            crashNotice = withContext(Dispatchers.IO) { CrashReporter.hasUnseenReport(context) }
+        }
+    }
 
     // What's New: the installed version's release notes, once, on the first
     // launch after an update. Fetched only where updates are checked for
@@ -2247,12 +2254,17 @@ private fun BitChordApp(
     // An artist page is coloured from Apple's art when it has some, so this has
     // to read the same source the page does or the bars stay the YouTube photo's
     // colour while the page beneath them has moved on.
-    val appleArtVersion by AppleArtistArtRepository.updates.collectAsStateWithLifecycle()
-    val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
-    val detailApple = remember(topDetail?.browseId, topDetail?.type, appleArtVersion) {
-        topDetail?.takeIf { it.type == BrowseType.ARTIST }
-            ?.let { AppleArtistArtRepository.cached(it.browseId) }
-    }
+    val artistBrowseId = topDetail?.takeIf { it.type == BrowseType.ARTIST }?.browseId
+    val detailApple by remember(artistBrowseId) {
+        AppleArtistArtRepository.updatesFor(artistBrowseId)
+    }.collectAsStateWithLifecycle(
+        initialValue = artistBrowseId?.let { AppleArtistArtRepository.cached(it) },
+    )
+    val disableArtistVideo by remember(detailApple != null) {
+        if (detailApple != null) AppSettings.disableArtistVideo else flowOf(false)
+    }.collectAsStateWithLifecycle(
+        initialValue = if (detailApple != null) AppSettings.disableArtistVideo.value else false,
+    )
     val detailPalette = rememberArtworkPalette(
         imageUrl = detailApple?.heroUrl ?: topDetail?.thumbnailUrl,
         keyColors = if (disableArtistVideo) detailApple?.stillKeyColors else detailApple?.keyColors(),
@@ -3949,7 +3961,7 @@ private fun BitChordApp(
         val heldWhatsNew = remember { arrayOfNulls<Changelog.Entry>(1) }
         whatsNew?.let { heldWhatsNew[0] = it }
         IosModalContainer(
-            visible = whatsNew != null && onboardingComplete && !showUpdateDialog && !crashNotice,
+            visible = whatsNew != null && onboardingComplete && !showUpdateDialog && crashNotice == false,
             onDismiss = Changelog::dismissWhatsNew,
         ) {
             (whatsNew ?: heldWhatsNew[0])?.let { entry ->
@@ -3970,7 +3982,7 @@ private fun BitChordApp(
 
         // ---- Last time's crash report, when it hasn't been seen ----
         IosModalContainer(
-            visible = crashNotice && onboardingComplete,
+            visible = crashNotice == true && onboardingComplete,
             onDismiss = {
                 crashNotice = false
                 CrashReporter.markSeen(context)

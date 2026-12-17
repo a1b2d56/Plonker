@@ -8,8 +8,12 @@ import com.music.bitchord.data.model.UiState
 import androidx.compose.ui.graphics.Color
 import com.music.bitchord.ui.theme.ArtworkKeyColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
@@ -95,6 +99,23 @@ object AppleArtistArtRepository {
      */
     fun cached(browseId: String): AppleArtistArt? =
         synchronized(cache) { cache[browseId] }?.art
+
+    /**
+     * Scoped stream for a single artist [browseId]: avoids triggering root
+     * collectors when no artist page is visible (`browseId == null`) or when
+     * unrelated artist lookups settle.
+     */
+    fun updatesFor(browseId: String?): Flow<AppleArtistArt?> =
+        if (browseId == null) {
+            flowOf(null)
+        } else {
+            updates.map { cached(browseId) }.distinctUntilChanged()
+        }
+
+    internal fun putForTest(browseId: String, art: AppleArtistArt?) {
+        synchronized(cache) { cache[browseId] = Entry(art) }
+        _updates.value++
+    }
 
     /**
      * The header art for the YouTube artist [browseId], billed as [artistName],
