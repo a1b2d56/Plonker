@@ -7,7 +7,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 
 /** How far a pressed tile or pill gives under the finger. */
@@ -28,6 +30,19 @@ fun animatePressScale(pressed: Boolean, pressedScale: Float = TILE_PRESS_SCALE):
         label = "pressScale",
     )
 
+/** Applies a press scale [State] inside a `graphicsLayer` so animation ticks stay out of composition. */
+@Composable
+fun Modifier.pressScaleLayer(scale: State<Float>): Modifier {
+    val block = remember<GraphicsLayerScope.() -> Unit>(scale) {
+        {
+            val s = scale.value
+            scaleX = s
+            scaleY = s
+        }
+    }
+    return graphicsLayer(block)
+}
+
 /**
  * Shrinks this a touch while [interaction] is pressed, as a UIKit cell or
  * button gives under the finger, and springs back on release.
@@ -45,11 +60,7 @@ fun Modifier.pressBounce(
     pressedScale: Float = TILE_PRESS_SCALE,
 ): Modifier {
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animatePressScale(pressed, pressedScale)
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
+    return pressScaleLayer(animatePressScale(pressed, pressedScale))
 }
 
 /**
@@ -73,13 +84,10 @@ fun Modifier.glyphPressBounce(
     pressedScale: Float = GLYPH_PRESS_SCALE,
 ): Modifier {
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scale = animateFloatAsState(
         targetValue = if (pressed && LocalUiMotion.current) pressedScale else 1f,
         animationSpec = spring(dampingRatio = GLYPH_SPRING_DAMPING, stiffness = GLYPH_SPRING_STIFFNESS),
         label = "glyphPressScale",
     )
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
+    return pressScaleLayer(scale)
 }

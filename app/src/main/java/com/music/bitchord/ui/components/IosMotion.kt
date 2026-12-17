@@ -203,12 +203,9 @@ fun Modifier.iosTouchFeedback(
     var watchedPressed by remember { mutableStateOf(false) }
     // The same give, spring and Reduce animation check as every tile's —
     // see [pressBounce].
-    val scale by animatePressScale(clickPressed || watchedPressed, pressedScale)
+    val scale = animatePressScale(clickPressed || watchedPressed, pressedScale)
     // Read inside the layer block so a press animates on the draw phase alone.
-    val base = this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
+    val base = this.pressScaleLayer(scale)
     return if (onClick != null) {
         base.clickable(
             interactionSource = interactionSource,
