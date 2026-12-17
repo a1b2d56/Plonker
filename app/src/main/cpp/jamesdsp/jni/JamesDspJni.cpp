@@ -202,31 +202,61 @@ Java_com_music_bitchord_playback_audio_JamesDspNative_nativeSetSampleRate(
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_music_bitchord_playback_audio_JamesDspNative_nativeProcessFloat(
-        JNIEnv* env, jobject, jlong handle, jfloatArray inputObj, jfloatArray outputObj,
-        jint offset, jint size) {
+        JNIEnv* env, jobject, jlong handle,
+        jfloatArray inputObj, jint inputOffsetFloats,
+        jfloatArray outputObj, jint outputOffsetFloats,
+        jint frameCount, jint blockFrames) {
     auto* engine = fromHandle(handle);
-    if (engine == nullptr) return;
+    if (engine == nullptr || inputObj == nullptr || outputObj == nullptr) return;
+    if (frameCount <= 0 || blockFrames <= 0) return;
+    if (inputOffsetFloats < 0 || outputOffsetFloats < 0) return;
 
-    jsize inputLength = size < 0 ? env->GetArrayLength(inputObj) : size;
-    if (offset < 0) offset = 0;
-    if (inputLength <= 0) return;
+    const jlong totalFloats = static_cast<jlong>(frameCount) * 2;
+    if (static_cast<jlong>(inputOffsetFloats) + totalFloats > env->GetArrayLength(inputObj)) return;
+    if (static_cast<jlong>(outputOffsetFloats) + totalFloats > env->GetArrayLength(outputObj)) return;
 
-    jfloat* input = env->GetFloatArrayElements(inputObj, nullptr);
-    jfloat* output = env->GetFloatArrayElements(outputObj, nullptr);
-    if (input == nullptr || output == nullptr) {
-        if (input != nullptr) env->ReleaseFloatArrayElements(inputObj, input, JNI_ABORT);
-        if (output != nullptr) env->ReleaseFloatArrayElements(outputObj, output, JNI_ABORT);
-        return;
+    // Stage up to 16 blocks (2048 stereo frames = 4096 floats = 16 KB) on the stack
+    // so the audio thread avoids heap allocations and locks once per batch.
+    constexpr jint kMaxBatchFrames = 2048;
+    float ioScratch[kMaxBatchFrames * 2];
+
+    jint remainingFrames = frameCount;
+    jint processedFrames = 0;
+    while (remainingFrames > 0) {
+        const jint chunkFrames = remainingFrames < kMaxBatchFrames ? remainingFrames : kMaxBatchFrames;
+        const jint chunkFloats = chunkFrames * 2;
+        const jint floatOffset = processedFrames * 2;
+
+        env->GetFloatArrayRegion(
+                inputObj, inputOffsetFloats + floatOffset, chunkFloats, ioScratch);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return;
+        }
+
+        {
+            std::lock_guard<std::recursive_mutex> lock(engine->mutex);
+            jint chunkOffset = 0;
+            while (chunkOffset < chunkFrames) {
+                const jint stepFrames =
+                        (chunkFrames - chunkOffset) < blockFrames ? (chunkFrames - chunkOffset) : blockFrames;
+                float* blockPtr = ioScratch + (chunkOffset * 2);
+                engine->dsp.processFloatMultiplexd(
+                        &engine->dsp, blockPtr, blockPtr, static_cast<size_t>(stepFrames));
+                chunkOffset += stepFrames;
+            }
+        }
+
+        env->SetFloatArrayRegion(
+                outputObj, outputOffsetFloats + floatOffset, chunkFloats, ioScratch);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return;
+        }
+
+        processedFrames += chunkFrames;
+        remainingFrames -= chunkFrames;
     }
-
-    {
-        std::lock_guard<std::recursive_mutex> lock(engine->mutex);
-        engine->dsp.processFloatMultiplexd(
-                &engine->dsp, input + offset, output, static_cast<size_t>(inputLength / 2));
-    }
-
-    env->ReleaseFloatArrayElements(inputObj, input, JNI_ABORT);
-    env->ReleaseFloatArrayElements(outputObj, output, 0);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

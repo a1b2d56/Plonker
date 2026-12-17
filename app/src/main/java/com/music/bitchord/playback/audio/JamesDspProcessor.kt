@@ -32,7 +32,28 @@ import kotlin.math.pow
  * modules whose value actually changed, so dragging one slider does not reload
  * the convolver or recompile a Liveprog script.
  */
-class JamesDspProcessor : FloatAudioProcessor {
+class JamesDspProcessor internal constructor(
+    private val bridge: Bridge,
+) : FloatAudioProcessor {
+    constructor() : this(NativeBridge)
+
+    internal interface Bridge {
+        val available: Boolean
+        fun alloc(): Long
+        fun free(handle: Long)
+        fun setSampleRate(handle: Long, sampleRate: Float, forceRefresh: Boolean)
+        fun processFloat(
+            handle: Long,
+            input: FloatArray,
+            inputOffsetFloats: Int,
+            output: FloatArray,
+            outputOffsetFloats: Int,
+            frameCount: Int,
+            blockFrames: Int,
+        )
+        fun applySettings(handle: Long, old: JamesDspSettings?, next: JamesDspSettings)
+    }
+
     @Volatile
     private var settings: JamesDspSettings = JamesDspSettings()
 
@@ -51,17 +72,8 @@ class JamesDspProcessor : FloatAudioProcessor {
     private var engine: Long = 0L
     private var failed: Boolean = false
 
-    // Interleaved stereo scratch for the fixed-size engine call.
-    private var blockIn: FloatArray = FloatArray(BLOCK_FRAMES * 2)
-    private var blockOut: FloatArray = FloatArray(BLOCK_FRAMES * 2)
-
-    // Input accumulator: [0, inCount) frames waiting for a full block.
-    private var inBuffer: FloatArray = FloatArray(0)
-    private var inCount: Int = 0
-
-    // Output FIFO: [outRead, outCount) frames produced but not yet delivered.
-    private var outBuffer: FloatArray = FloatArray(0)
-    private var outCount: Int = 0
+    private val inFifo = PcmFifo()
+    private val outFifo = PcmFifo()
 
     /** Published by the settings collector; the audio thread picks it up at a block boundary. */
     fun update(next: JamesDspSettings, nextRevision: Long) {
@@ -77,11 +89,9 @@ class JamesDspProcessor : FloatAudioProcessor {
         this.channelCount = channelCount
         appliedSettings = null
         appliedRevision = -1L
-        inCount = 0
-        outCount = 0
-        val capacity = maxOf(AudioBlock.DEFAULT_CAPACITY_FRAMES, 4096)
-        inBuffer = FloatArray((capacity + BLOCK_FRAMES * 2) * 2)
-        outBuffer = FloatArray((capacity + BLOCK_FRAMES * 2) * 2)
+        val capacity = maxOf(AudioBlock.DEFAULT_CAPACITY_FRAMES, 4096) + BLOCK_FRAMES * 2
+        inFifo.allocate(capacity)
+        outFifo.allocate(capacity)
     }
 
     override fun process(block: AudioBlock) {
@@ -92,8 +102,8 @@ class JamesDspProcessor : FloatAudioProcessor {
             releaseEngine()
             appliedSettings = null
             appliedRevision = -1L
-            inCount = 0
-            outCount = 0
+            inFifo.clear()
+            outFifo.clear()
             return
         }
         if (block.frameCount <= 0) return
@@ -114,7 +124,7 @@ class JamesDspProcessor : FloatAudioProcessor {
         if (engine == 0L && !ensureEngine()) return
 
         if (appliedSettings !== target || appliedRevision != revision) {
-            applySettings(appliedSettings, target)
+            bridge.applySettings(engine, appliedSettings, target)
             appliedSettings = target
             appliedRevision = revision
         }
@@ -130,47 +140,44 @@ class JamesDspProcessor : FloatAudioProcessor {
 
     private fun processStereo(block: AudioBlock) {
         val frames = block.frameCount
-        ensureInputCapacity(frames)
-        System.arraycopy(block.samples, 0, inBuffer, inCount * 2, frames * 2)
-        inCount += frames
+        inFifo.prepareAppend(frames)
+        System.arraycopy(block.samples, 0, inFifo.data, (inFifo.read + inFifo.count) * 2, frames * 2)
+        inFifo.count += frames
         runEngine()
         drain(block, channels = 2)
     }
 
     private fun processMono(block: AudioBlock) {
         val frames = block.frameCount
-        ensureInputCapacity(frames)
-        var write = inCount * 2
+        inFifo.prepareAppend(frames)
+        val data = inFifo.data
+        var write = (inFifo.read + inFifo.count) * 2
         for (frame in 0 until frames) {
             val sample = block.samples[frame]
-            inBuffer[write++] = sample
-            inBuffer[write++] = sample
+            data[write++] = sample
+            data[write++] = sample
         }
-        inCount += frames
+        inFifo.count += frames
         runEngine()
         drain(block, channels = 1)
     }
 
-    /** Processes every complete fixed block currently accumulated. */
+    /** Processes every complete fixed block currently accumulated in a single bridge call. */
     private fun runEngine() {
-        if (inCount < BLOCK_FRAMES) return
-        ensureOutputCapacity(inCount)
-        while (inCount >= BLOCK_FRAMES) {
-            JamesDspNative.nativeProcessFloat(
-                engine,
-                blockIn.also { System.arraycopy(inBuffer, 0, it, 0, BLOCK_FRAMES * 2) },
-                blockOut,
-                0,
-                BLOCK_FRAMES * 2,
-            )
-            System.arraycopy(blockOut, 0, outBuffer, outCount * 2, BLOCK_FRAMES * 2)
-            outCount += BLOCK_FRAMES
-            val remaining = inCount - BLOCK_FRAMES
-            if (remaining > 0) {
-                System.arraycopy(inBuffer, BLOCK_FRAMES * 2, inBuffer, 0, remaining * 2)
-            }
-            inCount = remaining
-        }
+        val readyFrames = (inFifo.count / BLOCK_FRAMES) * BLOCK_FRAMES
+        if (readyFrames <= 0) return
+        outFifo.prepareAppend(readyFrames)
+        bridge.processFloat(
+            engine,
+            inFifo.data,
+            inFifo.read * 2,
+            outFifo.data,
+            (outFifo.read + outFifo.count) * 2,
+            readyFrames,
+            BLOCK_FRAMES,
+        )
+        outFifo.count += readyFrames
+        inFifo.consume(readyFrames)
     }
 
     /**
@@ -181,30 +188,28 @@ class JamesDspProcessor : FloatAudioProcessor {
      */
     private fun drain(block: AudioBlock, channels: Int) {
         val frames = block.frameCount
-        val deliverable = minOf(frames, outCount)
+        val deliverable = minOf(frames, outFifo.count)
+        val outData = outFifo.data
+        val readStart = outFifo.read * 2
         if (channels == 2) {
             if (deliverable > 0) {
-                System.arraycopy(outBuffer, 0, block.samples, 0, deliverable * 2)
+                System.arraycopy(outData, readStart, block.samples, 0, deliverable * 2)
             }
             if (deliverable < frames) {
                 block.samples.fill(0f, deliverable * 2, frames * 2)
             }
         } else {
             var write = 0
+            var readIdx = readStart
             for (frame in 0 until deliverable) {
-                block.samples[write++] =
-                    (outBuffer[frame * 2] + outBuffer[frame * 2 + 1]) * 0.5f
+                block.samples[write++] = (outData[readIdx] + outData[readIdx + 1]) * 0.5f
+                readIdx += 2
             }
             if (deliverable < frames) {
                 block.samples.fill(0f, deliverable, frames)
             }
         }
-
-        val remaining = outCount - deliverable
-        if (remaining > 0) {
-            System.arraycopy(outBuffer, deliverable * 2, outBuffer, 0, remaining * 2)
-        }
-        outCount = remaining
+        outFifo.consume(deliverable)
     }
 
     /**
@@ -233,150 +238,6 @@ class JamesDspProcessor : FloatAudioProcessor {
         }
     }
 
-    // ---- applying settings ----------------------------------------------
-
-    /**
-     * Applies only the modules that changed.  Mirrors the order and the exact
-     * native calls of RootlessJamesDSP's `JamesDspBaseEngine.syncPreferences`.
-     */
-    private fun applySettings(old: JamesDspSettings?, next: JamesDspSettings) {
-        if (old == null || old.output != next.output) {
-            JamesDspNative.nativeSetLimiter(
-                engine,
-                next.output.limiterThreshold,
-                next.output.limiterRelease,
-            )
-            JamesDspNative.nativeSetPostGain(engine, next.output.postGain)
-        }
-
-        if (old == null || old.compander != next.compander) {
-            val (freq, gain) = JamesDspSettings.parseCompanderResponse(next.compander.response)
-            JamesDspNative.nativeSetCompander(
-                engine,
-                next.compander.enabled,
-                next.compander.timeConstant,
-                next.compander.granularity,
-                next.compander.tfTransform,
-                concat(freq, gain),
-            )
-        }
-
-        if (old == null || old.bass != next.bass) {
-            JamesDspNative.nativeSetBassBoost(
-                engine,
-                next.bass.enabled,
-                next.bass.maxGain,
-            )
-        }
-
-        if (old == null || old.equalizer != next.equalizer) {
-            val (gains, frequencies) = JamesDspSettings.parseEqBands(next.equalizer.bands)
-            JamesDspNative.nativeSetMultiEqualizer(
-                engine,
-                next.equalizer.enabled,
-                next.equalizer.filterType,
-                next.equalizer.interpolation,
-                // libjamesdsp takes the frequency axis first, then the gains.
-                concat(frequencies, gains),
-            )
-        }
-
-        if (old == null || old.graphicEq != next.graphicEq || old.parametricEq != next.parametricEq) {
-            val merged = next.mergedGraphicEq
-            JamesDspNative.nativeSetGraphicEq(
-                engine,
-                merged.contains("GraphicEQ:", ignoreCase = true) && merged.length > 12,
-                merged,
-            )
-        }
-
-        if (old == null || old.reverb != next.reverb) {
-            JamesDspNative.nativeSetReverb(engine, next.reverb.enabled, next.reverb.preset)
-        }
-
-        if (old == null || old.stereoWide != next.stereoWide) {
-            JamesDspNative.nativeSetStereoEnhancement(
-                engine,
-                next.stereoWide.enabled,
-                next.stereoWide.level,
-            )
-        }
-
-        if (old == null || old.crossfeed != next.crossfeed) {
-            if (next.crossfeed.mode == CUSTOM_CROSSFEED_MODE) {
-                JamesDspNative.nativeSetCrossfeed(
-                    engine,
-                    next.crossfeed.enabled,
-                    CUSTOM_CROSSFEED_MODE,
-                    next.crossfeed.customFcut,
-                    next.crossfeed.customFeed,
-                )
-            } else {
-                JamesDspNative.nativeSetCrossfeed(
-                    engine,
-                    next.crossfeed.enabled,
-                    next.crossfeed.mode,
-                    0,
-                    0,
-                )
-            }
-        }
-
-        if (old == null || old.tube != next.tube) {
-            JamesDspNative.nativeSetVacuumTube(engine, next.tube.enabled, next.tube.drive)
-        }
-
-        if (old == null || old.ddc != next.ddc) {
-            JamesDspNative.nativeSetVdc(
-                engine,
-                next.ddc.enabled && next.ddc.contents != null,
-                next.ddc.contents ?: "",
-            )
-        }
-
-        if (old == null || old.liveprog != next.liveprog) {
-            val script = next.liveprog.script
-            if (script.isNullOrBlank()) {
-                JamesDspNative.nativeSetLiveprog(engine, false, "", "")
-            } else {
-                JamesDspNative.nativeSetLiveprog(
-                    engine,
-                    next.liveprog.enabled,
-                    next.liveprog.scriptName,
-                    script,
-                )
-            }
-        }
-
-        if (old == null || old.convolver != next.convolver) {
-            val convolver = next.convolver
-            if (convolver.enabled && convolver.impulse != null && convolver.frames > 0) {
-                JamesDspNative.nativeSetConvolver(
-                    engine,
-                    true,
-                    convolver.impulse,
-                    convolver.channels,
-                    convolver.frames,
-                )
-            } else {
-                JamesDspNative.nativeSetConvolver(
-                    engine,
-                    false,
-                    FloatArray(0),
-                    0,
-                    0,
-                )
-            }
-        }
-    }
-
-    private fun concat(first: DoubleArray, second: DoubleArray): DoubleArray {
-        val out = DoubleArray(first.size + second.size)
-        System.arraycopy(first, 0, out, 0, first.size)
-        System.arraycopy(second, 0, out, first.size, second.size)
-        return out
-    }
-
     // ---- lifecycle -------------------------------------------------------
 
     override fun flush() {
@@ -385,8 +246,8 @@ class JamesDspProcessor : FloatAudioProcessor {
         // reload a DDC table or an impulse response on the audio thread at
         // every seek, which is exactly the gap this processor exists to avoid.
         // The reference keeps its engine running across seeks too.
-        inCount = 0
-        outCount = 0
+        inFifo.clear()
+        outFifo.clear()
         // The bypass path skips process(), so this is where a disabled engine
         // is actually released and its tails cannot come back on re-enable.
         if (!settings.enabled) releaseEngine()
@@ -399,26 +260,24 @@ class JamesDspProcessor : FloatAudioProcessor {
         failed = false
         sampleRate = 0
         channelCount = 0
-        inCount = 0
-        outCount = 0
-        inBuffer = FloatArray(0)
-        outBuffer = FloatArray(0)
+        inFifo.reset()
+        outFifo.reset()
     }
 
     private fun ensureEngine(): Boolean {
         if (failed) return false
-        if (!JamesDspNative.available) {
+        if (!bridge.available) {
             failed = true
             Log.w(TAG, "DSP enabled but native library is unavailable; bypassing")
             return false
         }
-        engine = JamesDspNative.nativeAlloc(NoopJamesDspCallbacks)
+        engine = bridge.alloc()
         if (engine == 0L) {
             failed = true
             Log.w(TAG, "DSP engine allocation failed; bypassing")
             return false
         }
-        JamesDspNative.nativeSetSampleRate(engine, sampleRate.toFloat(), false)
+        bridge.setSampleRate(engine, sampleRate.toFloat(), false)
         appliedSettings = null
         appliedRevision = -1L
         return true
@@ -426,22 +285,225 @@ class JamesDspProcessor : FloatAudioProcessor {
 
     private fun releaseEngine() {
         if (engine != 0L) {
-            JamesDspNative.nativeFree(engine)
+            bridge.free(engine)
             engine = 0L
         }
     }
 
-    private fun ensureInputCapacity(frames: Int) {
-        val needed = (inCount + frames + BLOCK_FRAMES) * 2
-        if (inBuffer.size < needed) {
-            inBuffer = inBuffer.copyOf(maxOf(needed, inBuffer.size * 2))
+    private class PcmFifo {
+        var data: FloatArray = FloatArray(0)
+        var read: Int = 0
+        var count: Int = 0
+
+        fun allocate(capacityFrames: Int) {
+            data = FloatArray(capacityFrames * 2)
+            read = 0
+            count = 0
+        }
+
+        fun clear() {
+            read = 0
+            count = 0
+        }
+
+        fun reset() {
+            data = FloatArray(0)
+            read = 0
+            count = 0
+        }
+
+        fun prepareAppend(incomingFrames: Int) {
+            if (count == 0) {
+                read = 0
+                if (incomingFrames * 2 <= data.size) return
+            }
+            if ((read + count + incomingFrames) * 2 <= data.size) return
+            if ((count + incomingFrames) * 2 <= data.size) {
+                System.arraycopy(data, read * 2, data, 0, count * 2)
+                read = 0
+                return
+            }
+            val needed = (count + incomingFrames + BLOCK_FRAMES) * 2
+            val next = FloatArray(maxOf(needed, data.size * 2))
+            if (count > 0) {
+                System.arraycopy(data, read * 2, next, 0, count * 2)
+            }
+            data = next
+            read = 0
+        }
+
+        fun consume(frames: Int) {
+            read += frames
+            count -= frames
+            if (count == 0) read = 0
         }
     }
 
-    private fun ensureOutputCapacity(frames: Int) {
-        val needed = (outCount + frames + BLOCK_FRAMES * 2) * 2
-        if (outBuffer.size < needed) {
-            outBuffer = outBuffer.copyOf(maxOf(needed, outBuffer.size * 2))
+    private object NativeBridge : Bridge {
+        override val available: Boolean get() = JamesDspNative.available
+        override fun alloc(): Long = JamesDspNative.nativeAlloc(NoopJamesDspCallbacks)
+        override fun free(handle: Long) = JamesDspNative.nativeFree(handle)
+        override fun setSampleRate(handle: Long, sampleRate: Float, forceRefresh: Boolean) =
+            JamesDspNative.nativeSetSampleRate(handle, sampleRate, forceRefresh)
+
+        override fun processFloat(
+            handle: Long,
+            input: FloatArray,
+            inputOffsetFloats: Int,
+            output: FloatArray,
+            outputOffsetFloats: Int,
+            frameCount: Int,
+            blockFrames: Int,
+        ) = JamesDspNative.nativeProcessFloat(
+            handle,
+            input,
+            inputOffsetFloats,
+            output,
+            outputOffsetFloats,
+            frameCount,
+            blockFrames,
+        )
+
+        /**
+         * Applies only the modules that changed. Mirrors the order and the exact
+         * native calls of RootlessJamesDSP's `JamesDspBaseEngine.syncPreferences`.
+         */
+        override fun applySettings(handle: Long, old: JamesDspSettings?, next: JamesDspSettings) {
+            if (old == null || old.output != next.output) {
+                JamesDspNative.nativeSetLimiter(
+                    handle,
+                    next.output.limiterThreshold,
+                    next.output.limiterRelease,
+                )
+                JamesDspNative.nativeSetPostGain(handle, next.output.postGain)
+            }
+
+            if (old == null || old.compander != next.compander) {
+                val (freq, gain) = JamesDspSettings.parseCompanderResponse(next.compander.response)
+                JamesDspNative.nativeSetCompander(
+                    handle,
+                    next.compander.enabled,
+                    next.compander.timeConstant,
+                    next.compander.granularity,
+                    next.compander.tfTransform,
+                    concat(freq, gain),
+                )
+            }
+
+            if (old == null || old.bass != next.bass) {
+                JamesDspNative.nativeSetBassBoost(
+                    handle,
+                    next.bass.enabled,
+                    next.bass.maxGain,
+                )
+            }
+
+            if (old == null || old.equalizer != next.equalizer) {
+                val (gains, frequencies) = JamesDspSettings.parseEqBands(next.equalizer.bands)
+                JamesDspNative.nativeSetMultiEqualizer(
+                    handle,
+                    next.equalizer.enabled,
+                    next.equalizer.filterType,
+                    next.equalizer.interpolation,
+                    // libjamesdsp takes the frequency axis first, then the gains.
+                    concat(frequencies, gains),
+                )
+            }
+
+            if (old == null || old.graphicEq != next.graphicEq || old.parametricEq != next.parametricEq) {
+                val merged = next.mergedGraphicEq
+                JamesDspNative.nativeSetGraphicEq(
+                    handle,
+                    merged.contains("GraphicEQ:", ignoreCase = true) && merged.length > 12,
+                    merged,
+                )
+            }
+
+            if (old == null || old.reverb != next.reverb) {
+                JamesDspNative.nativeSetReverb(handle, next.reverb.enabled, next.reverb.preset)
+            }
+
+            if (old == null || old.stereoWide != next.stereoWide) {
+                JamesDspNative.nativeSetStereoEnhancement(
+                    handle,
+                    next.stereoWide.enabled,
+                    next.stereoWide.level,
+                )
+            }
+
+            if (old == null || old.crossfeed != next.crossfeed) {
+                if (next.crossfeed.mode == CUSTOM_CROSSFEED_MODE) {
+                    JamesDspNative.nativeSetCrossfeed(
+                        handle,
+                        next.crossfeed.enabled,
+                        CUSTOM_CROSSFEED_MODE,
+                        next.crossfeed.customFcut,
+                        next.crossfeed.customFeed,
+                    )
+                } else {
+                    JamesDspNative.nativeSetCrossfeed(
+                        handle,
+                        next.crossfeed.enabled,
+                        next.crossfeed.mode,
+                        0,
+                        0,
+                    )
+                }
+            }
+
+            if (old == null || old.tube != next.tube) {
+                JamesDspNative.nativeSetVacuumTube(handle, next.tube.enabled, next.tube.drive)
+            }
+
+            if (old == null || old.ddc != next.ddc) {
+                JamesDspNative.nativeSetVdc(
+                    handle,
+                    next.ddc.enabled && next.ddc.contents != null,
+                    next.ddc.contents ?: "",
+                )
+            }
+
+            if (old == null || old.liveprog != next.liveprog) {
+                val script = next.liveprog.script
+                if (script.isNullOrBlank()) {
+                    JamesDspNative.nativeSetLiveprog(handle, false, "", "")
+                } else {
+                    JamesDspNative.nativeSetLiveprog(
+                        handle,
+                        next.liveprog.enabled,
+                        next.liveprog.scriptName,
+                        script,
+                    )
+                }
+            }
+
+            if (old == null || old.convolver != next.convolver) {
+                val convolver = next.convolver
+                if (convolver.enabled && convolver.impulse != null && convolver.frames > 0) {
+                    JamesDspNative.nativeSetConvolver(
+                        handle,
+                        true,
+                        convolver.impulse,
+                        convolver.channels,
+                        convolver.frames,
+                    )
+                } else {
+                    JamesDspNative.nativeSetConvolver(
+                        handle,
+                        false,
+                        FloatArray(0),
+                        0,
+                        0,
+                    )
+                }
+            }
+        }
+
+        private fun concat(first: DoubleArray, second: DoubleArray): DoubleArray {
+            val out = DoubleArray(first.size + second.size)
+            System.arraycopy(first, 0, out, 0, first.size)
+            System.arraycopy(second, 0, out, first.size, second.size)
+            return out
         }
     }
 

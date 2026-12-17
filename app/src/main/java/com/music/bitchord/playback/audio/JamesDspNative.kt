@@ -37,9 +37,11 @@ internal object JamesDspNative {
     external fun nativeProcessFloat(
         handle: Long,
         input: FloatArray,
+        inputOffsetFloats: Int,
         output: FloatArray,
-        offset: Int,
-        size: Int,
+        outputOffsetFloats: Int,
+        frameCount: Int,
+        blockFrames: Int,
     )
 
     external fun nativeSetLimiter(handle: Long, threshold: Float, release: Float): Boolean
