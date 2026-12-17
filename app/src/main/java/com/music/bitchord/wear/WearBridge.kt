@@ -68,6 +68,8 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -206,6 +208,19 @@ object WearBridge {
 
     internal fun publishQueue(context: Context, rows: List<QueueRow>, currentIndex: Int, currentMediaId: String?) {
         val app = context.applicationContext
+        val artRows = minOf(QUEUE_ART_ROWS, rows.size)
+        val artAssets = if (artRows > 0) {
+            runBlocking {
+                (0 until artRows).map { idx ->
+                    async(Dispatchers.IO) {
+                        loadBitmap(app, rows[idx].artworkUrl, ROW_ART_PX, P.ROW_ART_PX)
+                            ?.let { Asset.createFromBytes(it.jpeg(80)) }
+                    }
+                }.awaitAll()
+            }
+        } else {
+            emptyList()
+        }
         val request = PutDataMapRequest.create(P.PATH_QUEUE)
         val items = ArrayList<DataMap>(rows.size)
         rows.forEachIndexed { position, row ->
@@ -213,10 +228,7 @@ object WearBridge {
                 putInt(P.KEY_INDEX, row.index)
                 putString(P.KEY_TITLE, row.title)
                 putString(P.KEY_ARTIST, row.artist)
-                if (position < QUEUE_ART_ROWS) {
-                    runBlocking { loadBitmap(app, row.artworkUrl, ROW_ART_PX, P.ROW_ART_PX) }
-                        ?.let { putAsset(P.KEY_ART, Asset.createFromBytes(it.jpeg(80))) }
-                }
+                artAssets.getOrNull(position)?.let { putAsset(P.KEY_ART, it) }
             }
         }
         request.dataMap.apply {

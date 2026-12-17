@@ -31,6 +31,7 @@ import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.download.Downloads
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +45,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -297,6 +299,7 @@ object AudioCache {
         // the first switch after a wipe asks for its head from a clean slate —
         // [discardBadRendition] clears one track's claim for the same reason.
         analysisHeads.clear()
+        analysisHeadsInFlight.values.forEach { it.complete(Unit) }
         analysisHeadsInFlight.clear()
         analysisHeadWant.clear()
         renditionKeys.clear()
@@ -943,7 +946,7 @@ object AudioCache {
         if (!::cache.isInitialized || mediaId.isBlank()) return@withContext 0
         playedIds.remove(mediaId)
         analysisHeads.remove(mediaId)
-        analysisHeadsInFlight.remove(mediaId)
+        analysisHeadsInFlight.remove(mediaId)?.complete(Unit)
         analysisHeadWant.remove(mediaId)
         renditionKeys.remove(mediaId)
         var removed = 0
@@ -1182,35 +1185,57 @@ object AudioCache {
      * through, and anything already there is served without a request.
      * Local file and content URIs bypass disk caching to prevent redundant writes.
      */
-    fun playbackFactory(upstream: DataSource.Factory): DataSource.Factory = DataSource.Factory {
-        val cacheDs = cacheFactory(upstream).createDataSource()
-        val upstreamDs = upstream.createDataSource()
-        object : DataSource {
-            private var activeDs: DataSource = cacheDs
+    fun playbackFactory(upstream: DataSource.Factory): DataSource.Factory =
+        routePlaybackFactory(upstream, cacheFactory(upstream), ::settleDirectEntry)
 
-            override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
-                cacheDs.addTransferListener(transferListener)
-                upstreamDs.addTransferListener(transferListener)
+    internal fun routePlaybackFactory(
+        upstream: DataSource.Factory,
+        cachedFactory: DataSource.Factory,
+        onCachedOpen: (Uri) -> Unit = ::settleDirectEntry,
+    ): DataSource.Factory = DataSource.Factory {
+        object : DataSource {
+            private val listeners = ArrayList<TransferListener>(2)
+            private var cacheDs: DataSource? = null
+            private var upstreamDs: DataSource? = null
+            private var activeDs: DataSource? = null
+
+            private fun getCacheDataSource(): DataSource =
+                cacheDs ?: cachedFactory.createDataSource().also { ds ->
+                    listeners.forEach { ds.addTransferListener(it) }
+                    cacheDs = ds
+                }
+
+            private fun getUpstreamDataSource(): DataSource =
+                upstreamDs ?: upstream.createDataSource().also { ds ->
+                    listeners.forEach { ds.addTransferListener(it) }
+                    upstreamDs = ds
+                }
+
+            override fun addTransferListener(transferListener: TransferListener) {
+                listeners += transferListener
+                cacheDs?.addTransferListener(transferListener)
+                upstreamDs?.addTransferListener(transferListener)
             }
 
             override fun open(dataSpec: DataSpec): Long {
                 val scheme = dataSpec.uri.scheme
-                activeDs = if (scheme == "file" || scheme == "content") {
-                    upstreamDs
+                val chosen = if (scheme == "file" || scheme == "content") {
+                    getUpstreamDataSource()
                 } else {
-                    settleDirectEntry(dataSpec.uri)
-                    cacheDs
+                    onCachedOpen(dataSpec.uri)
+                    getCacheDataSource()
                 }
-                return activeDs.open(dataSpec)
+                activeDs = chosen
+                return chosen.open(dataSpec)
             }
 
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-                activeDs.read(buffer, offset, length)
+                activeDs?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
 
-            override fun getUri(): Uri? = activeDs.uri
+            override fun getUri(): Uri? = activeDs?.uri
 
             override fun close() {
-                activeDs.close()
+                activeDs?.close()
             }
         }
     }
@@ -1703,8 +1728,8 @@ object AudioCache {
      */
     private val analysisHeads = ConcurrentHashMap<String, Boolean>()
 
-    /** Video ids with a head fetch in the air, so a tick cannot stack another on top. */
-    private val analysisHeadsInFlight = ConcurrentHashMap.newKeySet<String>()
+    /** Video ids with a head fetch in the air, mapped to their completion gate. */
+    private val analysisHeadsInFlight = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
 
     /**
      * How many bytes each track's last round asked for — the only way for
@@ -1814,19 +1839,25 @@ object AudioCache {
         val opus = Uri.parse(AutomixAnalysisSource.opusUri(videoId))
         // A previous round that wrote nothing would otherwise block retries
         // for the rest of the session.
-        if (videoId !in analysisHeadsInFlight) {
+        if (!analysisHeadsInFlight.containsKey(videoId)) {
             analysisHeads.remove(videoId)
         }
         requestAnalysisHead(opus)
         var rounds = 1
         var askedAt = SystemClock.elapsedRealtime()
         val deadline = askedAt + timeoutMs
-        while (SystemClock.elapsedRealtime() < deadline) {
+        while (true) {
             if (alignmentHeadComplete(videoId)) return true
-            if (videoId !in analysisHeadsInFlight) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0L) break
+            val inFlight = analysisHeadsInFlight[videoId]
+            if (inFlight != null) {
+                withTimeoutOrNull(remaining) { inFlight.await() }
+            } else {
                 if (rounds >= MAX_ALIGNMENT_HEAD_ROUNDS) return alignmentHeadComplete(videoId)
                 val now = SystemClock.elapsedRealtime()
-                if (now - askedAt >= HEAD_ROUND_SETTLE_MS) {
+                val elapsed = now - askedAt
+                if (elapsed >= HEAD_ROUND_SETTLE_MS) {
                     // A round that got as far as its lock probe — the few
                     // dozen kilobytes written before the stream underneath
                     // them was refused — used to count as bytes on disk and
@@ -1844,9 +1875,10 @@ object AudioCache {
                         rounds++
                     }
                     askedAt = now
+                } else {
+                    delay(minOf(HEAD_ROUND_SETTLE_MS - elapsed, remaining))
                 }
             }
-            delay(40)
         }
         return alignmentHeadComplete(videoId)
     }
@@ -1864,7 +1896,7 @@ object AudioCache {
         val held = alignmentPrefixBytes(videoId)
         if (held >= MIN_ALIGNMENT_PREFIX_BYTES) return true
         val want = analysisHeadWant[videoId] ?: return false
-        if (videoId in analysisHeadsInFlight) return false
+        if (analysisHeadsInFlight.containsKey(videoId)) return false
         return held >= want
     }
 
@@ -1908,10 +1940,11 @@ object AudioCache {
         // rather than grown into. See [analysisHeadSize] for why growing it was
         // the wrong shape.
         if (analysisHeads.putIfAbsent(videoId, true) != null) return
-        // Checked before the round is claimed, so the playback thread pays a set
+        // Checked before the round is claimed, so the playback thread pays a map
         // lookup per tick rather than queueing coroutines four times a second on
         // top of a fetch that is still running.
-        if (!analysisHeadsInFlight.add(videoId)) return
+        val gate = CompletableDeferred<Unit>()
+        if (analysisHeadsInFlight.putIfAbsent(videoId, gate) != null) return
         scope.launch {
             try {
                 val total = runCatching { StreamResolver.contentLength(videoId) }
@@ -1976,7 +2009,8 @@ object AudioCache {
                     )
                 }
             } finally {
-                analysisHeadsInFlight.remove(videoId)
+                analysisHeadsInFlight.remove(videoId, gate)
+                gate.complete(Unit)
             }
         }
     }
