@@ -1,5 +1,7 @@
 package com.music.bitchord.download
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,6 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A saved package is only ever replaced by a finished one. */
 class OfflinePackageTest {
@@ -70,5 +73,42 @@ class OfflinePackageTest {
             File(staging, "playlist.m3u8").writeText("new playlist")
         }
         assertEquals(listOf("playlist.m3u8"), root.list()?.toList())
+    }
+
+    @Test
+    fun `fetchSegments downloads in bounded parallel batches with monotonic progress and throttled space checks`() = runBlocking {
+        val root = folder.newFolder("segments")
+        val segments = (0 until 17).map { i -> "https://example.test/seg-$i" to "segment-$i.m4s" }
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val spaceChecks = AtomicInteger(0)
+        val progressHistory = mutableListOf<Long>()
+
+        OfflinePackage.fetchSegments(
+            segments = segments,
+            root = root,
+            fetch = { url, dest ->
+                val active = inFlight.incrementAndGet()
+                peakInFlight.accumulateAndGet(active, ::maxOf)
+                delay(15L)
+                dest.writeText(url)
+                inFlight.decrementAndGet()
+            },
+            onProgress = { done, total ->
+                assertEquals(17L, total)
+                progressHistory += done
+            },
+            checkSpace = { spaceChecks.incrementAndGet() },
+        )
+
+        assertTrue("Expected parallel fetches, peak=$peakInFlight", peakInFlight.get() > 1)
+        assertTrue("Expected peak <= ${OfflinePackage.SEGMENT_CONCURRENCY}", peakInFlight.get() <= OfflinePackage.SEGMENT_CONCURRENCY)
+        assertEquals(17L, progressHistory.last())
+        assertEquals(progressHistory, progressHistory.sorted())
+        // Initial segment (1), multiples of 8 (8/9..), and final segment (17) -> far fewer than 17 checks.
+        assertTrue("Expected throttled space checks (<17), got ${spaceChecks.get()}", spaceChecks.get() in 2..6)
+        segments.forEach { (url, local) ->
+            assertEquals(url, File(root, local).readText())
+        }
     }
 }

@@ -8,7 +8,10 @@ import com.music.bitchord.data.webdav.WebDavCoilAuth
 import com.music.bitchord.data.webdav.WebDavConfig
 import com.music.bitchord.data.webdav.WebDavRepository
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.MockResponse
+import okio.buffer
+import okio.sink
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -390,5 +393,31 @@ ${rows.joinToString("\n")}
             WebDavClient.ensureCollection(dir, "", "").getOrThrow()
             assertEquals("MKCOL", server.takeRequest().method)
         }
+    }
+
+    @Test
+    fun `streamBody writes complete payload without excessive flushes`() {
+        val payload = ByteArray(150_000) { (it % 251).toByte() }
+        val progress = mutableListOf<Long>()
+        val raw = java.io.ByteArrayOutputStream()
+        var sinkFlushCalls = 0
+        val forwardingSink = object : okio.ForwardingSink(raw.sink()) {
+            override fun flush() {
+                sinkFlushCalls++
+                super.flush()
+            }
+        }
+        val bufferedSink = forwardingSink.buffer()
+        val body = WebDavClient.StreamBody(
+            stream = payload.inputStream(),
+            length = payload.size.toLong(),
+            mime = "audio/flac".toMediaType(),
+            onProgress = { progress += it },
+        )
+        body.writeTo(bufferedSink)
+
+        assertTrue(payload.contentEquals(raw.toByteArray()))
+        assertEquals(payload.size.toLong(), progress.last())
+        assertEquals(1, sinkFlushCalls)
     }
 }

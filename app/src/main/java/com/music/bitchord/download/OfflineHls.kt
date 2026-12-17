@@ -5,12 +5,18 @@ import android.net.Uri
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.lyrics.WORD_LYRICS_FIELD
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * An offline copy of an unencrypted HLS media playlist.  This deliberately
@@ -52,6 +58,81 @@ internal object OfflinePackage {
     }
 
     const val STAGING_SUFFIX = ".part"
+    internal const val SEGMENT_CONCURRENCY = 4
+    internal const val SPACE_CHECK_INTERVAL = 8
+
+    /**
+     * Fetches manifest segments concurrently with bounded parallelism and throttled
+     * free-space checks, writing directly into [root].
+     */
+    internal suspend fun fetchSegments(
+        segments: List<Pair<String, String>>,
+        root: File,
+        fetch: suspend (remoteUrl: String, destination: File) -> Unit,
+        onProgress: (done: Long, total: Long) -> Unit,
+        checkSpace: () -> Unit,
+    ) = coroutineScope {
+        val total = segments.size
+        if (total == 0) return@coroutineScope
+        val nextIndex = AtomicInteger(0)
+        val completed = AtomicInteger(0)
+        val progressLock = Any()
+        var maxProgress = 0
+        val spaceLock = Any()
+        var lastSpaceCheckAt = 0
+
+        val workers = minOf(SEGMENT_CONCURRENCY, total)
+        List(workers) {
+            async(Dispatchers.IO) {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val index = nextIndex.getAndIncrement()
+                    if (index >= total) break
+                    val (remoteUrl, localName) = segments[index]
+                    fetch(remoteUrl, File(root, localName))
+
+                    val finished = completed.incrementAndGet()
+                    synchronized(progressLock) {
+                        if (finished > maxProgress) {
+                            maxProgress = finished
+                            onProgress(finished.toLong(), total.toLong())
+                        }
+                    }
+                    if (finished == 1 || finished == total || finished - lastSpaceCheckAt >= SPACE_CHECK_INTERVAL) {
+                        synchronized(spaceLock) {
+                            if (finished == 1 || finished == total || finished - lastSpaceCheckAt >= SPACE_CHECK_INTERVAL) {
+                                lastSpaceCheckAt = finished
+                                checkSpace()
+                            }
+                        }
+                    }
+                }
+            }
+        }.awaitAll()
+    }
+
+    internal suspend fun downloadSegment(
+        request: (String) -> Request,
+        remoteUrl: String,
+        destination: File,
+    ) {
+        val call = Http.client.newCall(request(remoteUrl))
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) error("Segment failed (HTTP ${response.code})")
+                response.body.byteStream().use { input ->
+                    destination.outputStream().buffered(DownloadStore.IO_BUFFER_BYTES).use { out ->
+                        input.copyTo(out, DownloadStore.IO_BUFFER_BYTES)
+                    }
+                }
+            }
+        } finally {
+            cancelHandle?.dispose()
+        }
+    }
 }
 
 internal object OfflineHls {
@@ -86,21 +167,22 @@ internal object OfflineHls {
             }
             if (references.isEmpty()) error("HLS playlist has no fragments")
             val localNames = linkedMapOf<String, String>()
-            references.distinct().forEachIndexed { index, remote ->
-                coroutineContext.ensureActive()
-                val target = base.resolve(remote)?.toString() ?: error("Invalid HLS fragment")
+            val segments = references.distinct().mapIndexed { index, remote ->
+                val resolved = base.resolve(remote)?.toString() ?: error("Invalid HLS fragment")
                 val local = "segment-${index.toString().padStart(5, '0')}.m4s"
-                Http.client.newCall(request(target)).execute().use { response ->
-                    if (!response.isSuccessful) error("HLS fragment failed (HTTP ${response.code})")
-                    response.body.byteStream().use { input -> File(root, local).outputStream().use(input::copyTo) }
-                }
                 localNames[remote] = local
-                onProgress((index + 1).toLong(), references.distinct().size.toLong())
+                resolved to local
+            }
+            OfflinePackage.fetchSegments(
+                segments = segments,
+                root = root,
+                fetch = { remoteUrl, dest -> OfflinePackage.downloadSegment(::request, remoteUrl, dest) },
+                onProgress = onProgress,
                 // Segment lengths are not known ahead of the fetch, so this can
                 // only ask for the headroom — but a package that has filled the
                 // device should stop here rather than after the last segment.
-                DownloadStore.requireTransferSpace(context, null)
-            }
+                checkSpace = { DownloadStore.requireTransferSpace(context, null) },
+            )
             val localPlaylist = playlist
                 .replace(Regex("""(URI=\")([^\"]+)(\")""")) { match ->
                     match.groupValues[1] + (localNames[match.groupValues[2]] ?: match.groupValues[2]) + match.groupValues[3]

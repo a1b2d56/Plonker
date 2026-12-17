@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.music.bitchord.data.Http
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -93,19 +92,19 @@ internal object OfflineDash {
             // matches what OfflineHls produces for the same stream — the
             // `#EXT-X-MAP` fragment is index 0 there too.
             val remotes = listOf(plan.initialization) + plan.media
-            remotes.forEachIndexed { index, remote ->
-                coroutineContext.ensureActive()
-                val target = base.resolve(remote)?.toString() ?: error("Invalid DASH segment")
-                Http.client.newCall(request(target)).execute().use { response ->
-                    if (!response.isSuccessful) error("DASH segment failed (HTTP ${response.code})")
-                    val body = response.body.byteStream()
-                    body.use { input -> File(root, localName(index)).outputStream().use(input::copyTo) }
-                }
-                onProgress((index + 1).toLong(), remotes.size.toLong())
+            val segments = remotes.mapIndexed { index, remote ->
+                val resolved = base.resolve(remote)?.toString() ?: error("Invalid DASH segment")
+                resolved to localName(index)
+            }
+            OfflinePackage.fetchSegments(
+                segments = segments,
+                root = root,
+                fetch = { remoteUrl, dest -> OfflinePackage.downloadSegment(::request, remoteUrl, dest) },
+                onProgress = onProgress,
                 // Headroom only, as in [OfflineHls]: segment lengths are not
                 // known ahead, but a full device stops the package here.
-                DownloadStore.requireTransferSpace(context, null)
-            }
+                checkSpace = { DownloadStore.requireTransferSpace(context, null) },
+            )
 
             File(root, "playlist.m3u8").writeText(playlist(plan))
             lyrics?.let { File(root, "lyrics.lrc").writeText(it.enhanced ?: it.plain.orEmpty()) }

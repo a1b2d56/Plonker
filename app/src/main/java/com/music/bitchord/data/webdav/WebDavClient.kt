@@ -11,7 +11,6 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.Source
-import okio.buffer
 import okio.source
 import org.w3c.dom.Element
 import java.io.IOException
@@ -375,7 +374,7 @@ object WebDavClient {
 
     class WebDavException(message: String) : Exception(message)
 
-    private class StreamBody(
+    internal class StreamBody(
         private val stream: InputStream,
         private val length: Long,
         private val mime: MediaType?,
@@ -388,18 +387,19 @@ object WebDavClient {
             var written = 0L
             stream.use { input ->
                 val source: Source = input.source()
-                source.buffer().use { buffered ->
-                    var read: Long
-                    while (buffered.read(sink.buffer, 8192).also { read = it } != -1L) {
-                        written += read
-                        sink.flush()
-                        onProgress?.invoke(written)
-                    }
+                var read: Long
+                while (source.read(sink.buffer, UPLOAD_CHUNK_BYTES).also { read = it } != -1L) {
+                    written += read
+                    sink.emitCompleteSegments()
+                    onProgress?.invoke(written)
                 }
+                sink.flush()
             }
             if (length >= 0 && written != length) {
                 throw IOException("Short upload: wrote $written of $length bytes")
             }
         }
     }
+
+    private const val UPLOAD_CHUNK_BYTES = 64L * 1024L
 }

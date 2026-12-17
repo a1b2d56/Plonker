@@ -123,6 +123,8 @@ object DownloadStore {
         }
     }
 
+    internal const val IO_BUFFER_BYTES = 64 * 1024
+
     /** Distinct from a network failure: a full device must say so. */
     internal fun requireFreeSpace(availableBytes: Long, minimumBytes: Long) {
         if (availableBytes < minimumBytes) {
@@ -376,9 +378,10 @@ object DownloadStore {
         val tagUri: Uri get() = part?.let(Uri::fromFile) ?: uri
 
         fun openStream(): OutputStream =
-            part?.outputStream()
+            (part?.outputStream()
                 ?: context.contentResolver.openOutputStream(uri)
-                ?: error("Could not open $name for writing")
+                ?: error("Could not open $name for writing"))
+                .buffered(IO_BUFFER_BYTES)
 
         /** @return the uri the finished file can be reached at. */
         fun commit(): Uri {
