@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.playback.audio.AudioBlock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -192,5 +193,54 @@ class SingMethodsTest {
             listOf("ORIGINAL", "BAND_LIMITED", "VOICE_GATE"),
             SingMethod.entries.map { it.name },
         )
+    }
+
+    @Test
+    fun `idle processor bypasses engine completely and resets once when turned off`() {
+        var spanCalls = 0
+        var resetCalls = 0
+        val spyEngine = object : SingEngine {
+            override fun configure(sampleRate: Int) = Unit
+            override fun processSpan(samples: FloatArray, sampleCount: Int, cut: Float) {
+                spanCalls++
+            }
+            override fun processFrame(left: Float, right: Float, cut: Float): FloatArray = floatArrayOf(left, right)
+            override fun reset() {
+                resetCalls++
+            }
+        }
+
+        val processor = VocalCutProcessor().apply {
+            configure(sampleRate, 2)
+            setEngineForTest(spyEngine)
+        }
+        resetCalls = 0
+
+        val frames = 128
+        val block = AudioBlock(channelCount = 2, capacityFrames = frames)
+        val raw = FloatArray(frames * 2) { (it % 7) * 0.1f }
+        System.arraycopy(raw, 0, block.samples, 0, raw.size)
+        block.reset(frames)
+
+        // While idle, engine is never invoked and samples remain untouched.
+        processor.level = 0f
+        processor.process(block)
+        processor.process(block)
+        assertEquals(0, spanCalls)
+        assertEquals(0, resetCalls)
+        assertTrue(block.samples.copyOf(raw.size).contentEquals(raw))
+
+        // Active engages the engine.
+        processor.level = 0.5f
+        processor.process(block)
+        assertEquals(1, spanCalls)
+        assertEquals(0, resetCalls)
+
+        // Returning to idle resets the engine once and skips subsequent idle blocks.
+        processor.level = 0f
+        processor.process(block)
+        processor.process(block)
+        assertEquals(1, spanCalls)
+        assertEquals(1, resetCalls)
     }
 }

@@ -35,7 +35,7 @@ class VocalCutOriginal : SingEngine {
     override fun reset() = Unit
 
     override fun processSpan(samples: FloatArray, sampleCount: Int, cut: Float) {
-        val active = cut > 0.001f
+        if (cut <= 0.001f) return
         val c = cut.coerceIn(0f, 1f)
         // Headroom is preserved rather than clamped: the makeup gain is what
         // brings a full cut back to a listenable level, and clamping first
@@ -46,12 +46,8 @@ class VocalCutOriginal : SingEngine {
             val left = samples[idx]
             val right = samples[idx + 1]
             val mid = (left + right) * 0.5f
-            val l = (left - c * mid) * gain
-            val r = (right - c * mid) * gain
-            if (active) {
-                samples[idx] = l
-                samples[idx + 1] = r
-            }
+            samples[idx] = (left - c * mid) * gain
+            samples[idx + 1] = (right - c * mid) * gain
             idx += 2
         }
     }

@@ -18,10 +18,10 @@ import java.nio.ByteOrder
  * which kind of mix it suits. This is a thin shell over whichever pure kernel
  * is selected, so all the math stays testable without an audio stack.
  *
- * At cut = 0 every engine tracks its own state but writes nothing, so a
- * disabled Sing leaves the block byte-identical — see [DspChain]'s exactness
- * contract. That holds for all three, including [VocalCutOriginal], whose
- * makeup gain is unity at zero cut.
+ * At cut <= 0.001f both the float [process] path and 16-bit [queueInput] path
+ * bypass the engine completely so a disabled Sing leaves blocks byte-identical
+ * at zero CPU cost (see [DspChain]'s exactness contract). Moving back to idle
+ * resets the active engine so stale filter state does not bleed into a later turn.
  */
 @UnstableApi
 class VocalCutProcessor : BaseAudioProcessor(), FloatAudioProcessor {
@@ -46,6 +46,15 @@ class VocalCutProcessor : BaseAudioProcessor(), FloatAudioProcessor {
     private var engine: SingEngine = engineFor(AppSettings.singMethod.value)
 
     private var configuredSampleRate: Int = VocalCutDsp.DEFAULT_SAMPLE_RATE
+    @Volatile
+    private var wasActive: Boolean = false
+
+    internal fun setEngineForTest(testEngine: SingEngine) {
+        engine = testEngine
+        wasActive = false
+        testEngine.configure(configuredSampleRate)
+        testEngine.reset()
+    }
 
     /**
      * Switch engines, configured for the rate this processor is already
@@ -57,6 +66,7 @@ class VocalCutProcessor : BaseAudioProcessor(), FloatAudioProcessor {
      */
     fun setMethod(method: SingMethod) {
         if (method == currentMethod()) return
+        wasActive = false
         engine = engineFor(method).apply {
             configure(configuredSampleRate)
             reset()
@@ -81,7 +91,16 @@ class VocalCutProcessor : BaseAudioProcessor(), FloatAudioProcessor {
      */
     override fun process(block: AudioBlock) {
         if (block.channelCount != 2 || block.frameCount == 0) return
-        engine.processSpan(block.samples, block.frameCount * 2, level)
+        val cut = level
+        if (cut <= 0.001f) {
+            if (wasActive) {
+                wasActive = false
+                engine.reset()
+            }
+            return
+        }
+        wasActive = true
+        engine.processSpan(block.samples, block.frameCount * 2, cut)
     }
 
     /**
@@ -99,9 +118,15 @@ class VocalCutProcessor : BaseAudioProcessor(), FloatAudioProcessor {
         return inputAudioFormat
     }
 
-    override fun onFlush() = engine.reset()
+    override fun onFlush() {
+        wasActive = false
+        engine.reset()
+    }
 
-    override fun onReset() = engine.reset()
+    override fun onReset() {
+        wasActive = false
+        engine.reset()
+    }
 
     override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
         val frameCount = inputBuffer.remaining() / BYTES_PER_FRAME
@@ -110,10 +135,15 @@ class VocalCutProcessor : BaseAudioProcessor(), FloatAudioProcessor {
 
         val cut = level
         if (cut <= 0.001f) {
+            if (wasActive) {
+                wasActive = false
+                engine.reset()
+            }
             outputBuffer.put(inputBuffer)
             outputBuffer.flip()
             return
         }
+        wasActive = true
 
         inputBuffer.order(ByteOrder.nativeOrder())
         outputBuffer.order(ByteOrder.nativeOrder())
