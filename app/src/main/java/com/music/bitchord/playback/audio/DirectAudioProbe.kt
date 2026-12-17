@@ -17,6 +17,7 @@ import android.media.AudioManager
 import android.media.AudioProfile
 import android.os.Build
 import androidx.annotation.RequiresApi
+import java.util.concurrent.TimeUnit
 
 /**
  * Live capability probe testing Android's official runtime direct-playback APIs (API 33+).
@@ -26,6 +27,39 @@ import androidx.annotation.RequiresApi
  * path for a given sample rate, channel count, and PCM format.
  */
 object DirectAudioProbe {
+
+    internal const val CACHE_TTL_MS = 3_000L
+    private const val MAX_CACHE_ENTRIES = 16
+    private const val NO_DEVICE = -1
+
+    internal data class ProbeCacheKey(
+        val managerId: Int,
+        val deviceId: Int,
+        val deviceType: Int,
+        val sampleRateHz: Int,
+        val channelCount: Int,
+    )
+
+    private data class CacheEntry(
+        val support: DirectSupport,
+        val timestampMs: Long,
+        val generation: Long,
+    )
+
+    private val cacheLock = Any()
+    private var cacheGeneration = 0L
+    private val probeCache = object : LinkedHashMap<ProbeCacheKey, CacheEntry>(MAX_CACHE_ENTRIES + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ProbeCacheKey, CacheEntry>?): Boolean =
+            size > MAX_CACHE_ENTRIES
+    }
+
+    /** Clears cached probe results (e.g. when an output device is added or removed). */
+    fun invalidate() {
+        synchronized(cacheLock) {
+            cacheGeneration++
+            probeCache.clear()
+        }
+    }
 
     data class DirectSupport(
         val isDirectSupported: Boolean,
@@ -72,11 +106,57 @@ object DirectAudioProbe {
             return DirectSupport.NONE
         }
 
+        val key = ProbeCacheKey(
+            managerId = System.identityHashCode(audioManager),
+            deviceId = activeDevice?.id ?: NO_DEVICE,
+            deviceType = activeDevice?.type ?: NO_DEVICE,
+            sampleRateHz = sampleRateHz,
+            channelCount = channelCount,
+        )
+
         return try {
-            probeDirectSupportApi33(audioManager, sampleRateHz, channelCount, activeDevice)
+            probeDirectSupportCached(
+                key = key,
+                nowMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
+            ) {
+                probeDirectSupportApi33(audioManager, sampleRateHz, channelCount, activeDevice)
+            }
         } catch (_: Throwable) {
             DirectSupport.NONE
         }
+    }
+
+    internal fun probeDirectSupportCached(
+        key: ProbeCacheKey,
+        nowMs: Long,
+        ttlMs: Long = CACHE_TTL_MS,
+        probe: () -> DirectSupport,
+    ): DirectSupport {
+        val observedGeneration = synchronized(cacheLock) {
+            val cached = probeCache[key]
+            if (cached != null &&
+                cached.generation == cacheGeneration &&
+                nowMs >= cached.timestampMs &&
+                nowMs - cached.timestampMs < ttlMs
+            ) {
+                return cached.support
+            }
+            cacheGeneration
+        }
+
+        val fresh = probe()
+
+        synchronized(cacheLock) {
+            if (cacheGeneration == observedGeneration) {
+                probeCache[key] = CacheEntry(
+                    support = fresh,
+                    timestampMs = nowMs,
+                    generation = observedGeneration,
+                )
+            }
+        }
+
+        return fresh
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)

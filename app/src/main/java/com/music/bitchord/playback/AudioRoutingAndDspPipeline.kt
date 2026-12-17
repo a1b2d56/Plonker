@@ -108,6 +108,7 @@ internal class AudioRoutingAndDspPipeline(
     var currentAudioInputFormat: Format? = null
     private val outputDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
+            DirectAudioProbe.invalidate()
             // Plugging something in moves the music to it. Always — a choice
             // made an hour ago about the speaker is not a standing instruction
             // to ignore the headphones now going in, and there is no row in the
@@ -127,6 +128,7 @@ internal class AudioRoutingAndDspPipeline(
             if (connected > 0) announceBluetoothOutput()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
+            DirectAudioProbe.invalidate()
             removedDevices.forEach { connectedBluetoothOutputs.remove(it.id) }
             // A chosen output that has been unplugged is no longer a choice.
             // Left set, its id matches nothing — and ids are reused, so it
@@ -590,6 +592,7 @@ internal class AudioRoutingAndDspPipeline(
     }
 
     fun requestOutputReconfiguration(rebuild: Boolean = false) {
+        DirectAudioProbe.invalidate()
         outputReconfigureJob?.cancel()
         outputReconfigureJob = scope.launch {
             // Replacing two renderers during a blend would cut one half of it.
