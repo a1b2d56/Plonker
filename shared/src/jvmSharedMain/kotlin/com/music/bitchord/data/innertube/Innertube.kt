@@ -509,8 +509,8 @@ object Innertube {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val client = HttpClient(OkHttp) {
-        // Same OkHttp instance ExoPlayer streams through — see Http.
-        engine { preconfigured = com.music.bitchord.data.Http.client }
+        // Shares Http.baseClient's connection pool and proxy without private WebDAV/media auth interceptors.
+        engine { preconfigured = com.music.bitchord.data.Http.baseClient }
         install(ContentNegotiation) { json(json) }
         // Without this the only bound is OkHttp's own read timeout, and the
         // failure it raises reads as "Socket timeout has expired […]

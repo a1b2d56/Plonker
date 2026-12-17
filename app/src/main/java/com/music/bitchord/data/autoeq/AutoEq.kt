@@ -128,7 +128,7 @@ object AutoEq {
     // ── Network ───────────────────────────────────────────────────────
 
     private val client: OkHttpClient by lazy {
-        Http.client.newBuilder()
+        Http.baseClient.newBuilder()
             .callTimeout(30, TimeUnit.SECONDS)
             .connectTimeout(10, TimeUnit.SECONDS)
             .build()

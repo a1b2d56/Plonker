@@ -154,7 +154,7 @@ object InnerTubeXResolver {
     }
 
     private val http = HttpClient(OkHttp) {
-        engine { preconfigured = Http.client }
+        engine { preconfigured = Http.baseClient }
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true })
         }

@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.crash.CrashReporter
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.Http
 import com.music.bitchord.data.NetworkProxy
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsTranslation
@@ -314,10 +315,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
     private val coilHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            // The Proxy setting, as Http's clients take it.
-            .proxySelector(NetworkProxy.selector)
-            .addNetworkInterceptor(NetworkProxy.retireStaleConnections)
+        Http.baseClient.newBuilder()
             // Covers on a Jellyfin or Subsonic server need its login, which
             // their addresses never carry. See MediaServerAuth.
             .addInterceptor(com.music.bitchord.data.mediaserver.MediaServerAuth.interceptor)

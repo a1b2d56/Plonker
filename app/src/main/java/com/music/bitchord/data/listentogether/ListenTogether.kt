@@ -9,6 +9,7 @@ import com.music.bitchord.BitChordApplication
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.EncryptedPrefs
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.Http
 import com.music.bitchord.data.settings.AppSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -222,17 +223,13 @@ object ListenTogether {
 
     private val http = HttpClient(OkHttp) {
         engine {
-            config {
-                // Not the shared [Http.client]: that one is tuned for streaming
-                // media, and its read timeout would take down a socket that is
-                // merely quiet. A party can sit paused for ten minutes and the
-                // connection is not in trouble — the server's own heartbeat and
-                // the ping below are what say whether it is.
-                readTimeout(0, TimeUnit.MILLISECONDS)
-                connectTimeout(15, TimeUnit.SECONDS)
-                pingInterval(20, TimeUnit.SECONDS)
-                retryOnConnectionFailure(true)
-            }
+            // Not [Http.client]: shares [Http.baseClient]'s connection pool and proxy
+            // while disabling the read timeout so a paused party socket can sit idle.
+            preconfigured = Http.baseClient.newBuilder()
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .pingInterval(20, TimeUnit.SECONDS)
+                .build()
         }
         install(ContentNegotiation) { json(json) }
         // Installed with no defaults so it changes nothing on its own — the

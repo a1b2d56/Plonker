@@ -244,7 +244,7 @@ object HiResMonochromeBackend {
     }
 
     private val client: OkHttpClient by lazy {
-        Http.client.newBuilder()
+        Http.baseClient.newBuilder()
             .callTimeout(8, TimeUnit.SECONDS)
             .connectTimeout(4, TimeUnit.SECONDS)
             .build()

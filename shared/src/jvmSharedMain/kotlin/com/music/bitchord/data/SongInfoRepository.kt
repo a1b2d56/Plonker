@@ -57,7 +57,7 @@ fun compactCount(raw: String): String {
 /** Loaded only when requested. Counts belong to this exact upload, never a search match. */
 object SongInfoRepository {
     private val client = HttpClient(OkHttp) {
-        engine { preconfigured = Http.client }
+        engine { preconfigured = Http.baseClient }
         install(HttpTimeout) { requestTimeoutMillis = 15_000 }
     }
 

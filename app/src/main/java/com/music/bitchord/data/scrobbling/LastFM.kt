@@ -1,7 +1,9 @@
 package com.music.bitchord.data.scrobbling
 
+import com.music.bitchord.data.Http
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.forms.FormDataContent
@@ -66,8 +68,14 @@ object LastFM {
 
     private val client by lazy {
         HttpClient(OkHttp) {
+            engine { preconfigured = Http.baseClient }
             install(ContentNegotiation) {
                 json(json)
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 15_000
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 15_000
             }
             expectSuccess = false
         }

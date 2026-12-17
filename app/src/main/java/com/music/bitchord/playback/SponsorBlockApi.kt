@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -21,7 +22,7 @@ object SponsorBlockApi {
     private const val DEFAULT_SERVER_URL = "https://sponsor.ajay.app"
 
     private val client by lazy {
-        OkHttpClient.Builder()
+        Http.baseClient.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .build()

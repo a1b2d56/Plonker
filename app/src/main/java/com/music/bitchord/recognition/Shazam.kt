@@ -7,9 +7,11 @@ package com.music.bitchord.recognition
 // import RecognitionResult
 // import ShazamRequestJson
 // import ShazamResponseJson
+import com.music.bitchord.data.Http
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -74,6 +76,7 @@ object Shazam {
     // HTTP Client Configuration
     private val client by lazy {
         HttpClient(OkHttp) {
+            engine { preconfigured = Http.baseClient }
             install(ContentNegotiation) {
                 json(
                     Json {
@@ -82,6 +85,11 @@ object Shazam {
                         encodeDefaults = true
                     },
                 )
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 15_000
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 15_000
             }
             expectSuccess = false
         }

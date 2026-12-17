@@ -1,6 +1,7 @@
 package com.music.bitchord.data.sources.module
 
 import android.util.Log
+import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.AsyncFunctionBinding
@@ -160,7 +161,7 @@ internal object QuickJsExecutor {
     internal fun moduleHttpClient(
         dns: Dns = safeDns,
         blocked: (InetSocketAddress) -> Boolean = { isPrivateOrLocalAddress(it.address) },
-    ): OkHttpClient = OkHttpClient.Builder()
+    ): OkHttpClient = Http.baseClient.newBuilder()
         .dns(dns)
         .addNetworkInterceptor(Interceptor { chain ->
             val request = chain.request()
