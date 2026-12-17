@@ -91,7 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -165,25 +165,23 @@ private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = F
 /** Softens the list where it meets the header and the scrubber. */
 internal fun Modifier.fadingEdges(): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
+    .drawWithCache {
         val fade = 28.dp.toPx()
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black),
-                startY = 0f,
-                endY = fade,
-            ),
-            blendMode = BlendMode.DstIn,
+        val topBrush = Brush.verticalGradient(
+            colors = listOf(Color.Transparent, Color.Black),
+            startY = 0f,
+            endY = fade,
         )
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Black, Color.Transparent),
-                startY = size.height - fade,
-                endY = size.height,
-            ),
-            blendMode = BlendMode.DstIn,
+        val bottomBrush = Brush.verticalGradient(
+            colors = listOf(Color.Black, Color.Transparent),
+            startY = size.height - fade,
+            endY = size.height,
         )
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush = topBrush, blendMode = BlendMode.DstIn)
+            drawRect(brush = bottomBrush, blendMode = BlendMode.DstIn)
+        }
     }
 
 /** One track in [InlineQueue], and where it sits in the player's timeline. */

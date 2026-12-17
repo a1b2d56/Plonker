@@ -15,10 +15,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.Constraints
-import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
-import com.music.bitchord.ui.graphics.FADE_CURVE_T_TABLE
-import com.music.bitchord.ui.graphics.SMOOTHER_STEP_TABLE
-import com.music.bitchord.ui.graphics.smootherStep
+import com.music.bitchord.ui.graphics.BLACK_SMOOTHER_STEP_IN_STOPS
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
 
@@ -2998,6 +2995,7 @@ fun NowPlayingScreen(
                         // [sleeveRect]. Separate from the slot below, which keeps the
                         // card's place for the stats line and the gestures: a banner
                         // is not where the stats sit, nor where a drag should start.
+                        val sleeveFadeCache = remember { SleeveFadeCache() }
                         Box(
                             modifier = Modifier
                                 // Measured and placed at layout time rather than in
@@ -3122,20 +3120,37 @@ fun NowPlayingScreen(
                                     drawContent()
                                     val shown = sleeveShown()
                                     if (shown > 0f) {
-                                        drawRect(
-                                            // Along smootherstep, not a straight ramp,
-                                            // so neither end of the dissolve shows as a line.
-                                            brush = Brush.verticalGradient(
-                                                colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
-                                                    FADE_CURVE_T_TABLE[i] to Color.Black.copy(
-                                                        alpha = 1f - shown * SMOOTHER_STEP_TABLE[i]
-                                                    )
-                                                },
-                                                startY = size.height * (1f - stillFadeFraction()),
-                                                endY = size.height,
-                                            ),
-                                            blendMode = BlendMode.DstIn,
-                                        )
+                                        val endY = size.height
+                                        val startY = endY * (1f - stillFadeFraction())
+                                        if (endY > startY) {
+                                            val fadeBrush = if (
+                                                sleeveFadeCache.startY == startY &&
+                                                sleeveFadeCache.endY == endY
+                                            ) {
+                                                sleeveFadeCache.brush
+                                            } else {
+                                                Brush.verticalGradient(
+                                                    colorStops = BLACK_SMOOTHER_STEP_IN_STOPS,
+                                                    startY = startY,
+                                                    endY = endY,
+                                                ).also {
+                                                    sleeveFadeCache.startY = startY
+                                                    sleeveFadeCache.endY = endY
+                                                    sleeveFadeCache.brush = it
+                                                }
+                                            }
+                                            if (fadeBrush != null) {
+                                                // Along smootherstep, not a straight ramp,
+                                                // so neither end of the dissolve shows as a line.
+                                                drawRect(
+                                                    brush = fadeBrush,
+                                                    topLeft = Offset(0f, startY),
+                                                    size = Size(size.width, endY - startY),
+                                                    alpha = shown,
+                                                    blendMode = BlendMode.DstOut,
+                                                )
+                                            }
+                                        }
                                     }
                                 },
                         ) {
@@ -4105,3 +4120,9 @@ private suspend fun AwaitPointerEventScope.dragQueueIn(
     onHold(false)
     onSettle(open)
 }
+
+private class SleeveFadeCache(
+    var startY: Float = Float.NaN,
+    var endY: Float = Float.NaN,
+    var brush: Brush? = null,
+)

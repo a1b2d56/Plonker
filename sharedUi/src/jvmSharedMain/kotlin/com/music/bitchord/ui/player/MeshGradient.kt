@@ -31,9 +31,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import coil3.compose.LocalPlatformContext
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
+import com.music.bitchord.ui.graphics.FADE_CURVE_T_TABLE
+import com.music.bitchord.ui.graphics.SMOOTHER_STEP_TABLE
 import com.music.bitchord.ui.graphics.forPixelAccess
 import com.music.bitchord.ui.graphics.paletteSwatches
-import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.graphics.toImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -231,8 +232,7 @@ private val MeshScrim = Brush.verticalGradient(
 /** One blob's falloff, centred on the origin so a single shader serves every drift frame. */
 private fun blobBrush(color: Color, radius: Float): Brush = Brush.radialGradient(
     colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
-        val t = i / FADE_CURVE_STOPS.toFloat()
-        t to color.copy(alpha = BLOB_ALPHA * (1f - smootherStep(t)))
+        FADE_CURVE_T_TABLE[i] to color.copy(alpha = BLOB_ALPHA * (1f - SMOOTHER_STEP_TABLE[i]))
     },
     center = Offset.Zero,
     radius = radius,

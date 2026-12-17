@@ -187,8 +187,7 @@ import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
-import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
-import com.music.bitchord.ui.graphics.smootherStep
+import com.music.bitchord.ui.graphics.BLACK_SMOOTHER_STEP_OUT_STOPS
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
 import com.music.bitchord.ui.theme.ArtworkPalette
 import com.music.bitchord.ui.theme.rememberArtworkPalette
@@ -1018,21 +1017,18 @@ private fun ReleaseHeader(
                         // The mask below erases part of what this layer drew,
                         // which it can only do in a buffer of its own.
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
+                        .drawWithCache {
                             // The player banner's dissolve, along smootherstep so
                             // neither end of it shows as a line.
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
-                                        val t = i / FADE_CURVE_STOPS.toFloat()
-                                        t to Color.Black.copy(alpha = 1f - smootherStep(t))
-                                    },
-                                    startY = size.height * (1f - FULL_BLEED_FADE_FRACTION),
-                                    endY = size.height,
-                                ),
-                                blendMode = BlendMode.DstIn,
+                            val fadeBrush = Brush.verticalGradient(
+                                colorStops = BLACK_SMOOTHER_STEP_OUT_STOPS,
+                                startY = size.height * (1f - FULL_BLEED_FADE_FRACTION),
+                                endY = size.height,
                             )
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
+                            }
                         }
                         .background(palette.elevated),
                 )

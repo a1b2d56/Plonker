@@ -54,7 +54,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
-import com.music.bitchord.ui.graphics.smootherStep
+import com.music.bitchord.ui.graphics.FADE_CURVE_T_TABLE
+import com.music.bitchord.ui.graphics.SMOOTHER_STEP_TABLE
 import com.music.bitchord.ui.rememberIsForeground
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.music.bitchord.data.Http
@@ -776,6 +777,10 @@ private fun TextureView.applyContentTransform(
  * [RenderEffect] is API 31+; below that [FadingBottomFrame] does the same job
  * the older way, with a saveLayer and a Porter-Duff mask.
  */
+private val FADE_ARGB_COLORS = IntArray(FADE_CURVE_STOPS + 1) { i ->
+    android.graphics.Color.argb(1f - SMOOTHER_STEP_TABLE[i], 0f, 0f, 0f)
+}
+
 @RequiresApi(Build.VERSION_CODES.S)
 private fun TextureView.setBottomFade(fraction: Float, bounds: IntSize, endPx: Float?) {
     val endY = endPx?.coerceIn(0f, bounds.height.toFloat()) ?: bounds.height.toFloat()
@@ -790,10 +795,8 @@ private fun TextureView.setBottomFade(fraction: Float, bounds: IntSize, endPx: F
         endY * (1f - fraction.coerceAtMost(1f)),
         0f,
         endY,
-        IntArray(FADE_CURVE_STOPS + 1) { i ->
-            android.graphics.Color.argb(1f - smootherStep(i / FADE_CURVE_STOPS.toFloat()), 0f, 0f, 0f)
-        },
-        FloatArray(FADE_CURVE_STOPS + 1) { i -> i / FADE_CURVE_STOPS.toFloat() },
+        FADE_ARGB_COLORS,
+        FADE_CURVE_T_TABLE,
         Shader.TileMode.CLAMP,
     )
     // createOffsetEffect(0, 0) is the identity effect over the node's own
@@ -914,10 +917,8 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             endY * (1f - fade),
             0f,
             endY,
-            IntArray(FADE_CURVE_STOPS + 1) { i ->
-                android.graphics.Color.argb(1f - smootherStep(i / FADE_CURVE_STOPS.toFloat()), 0f, 0f, 0f)
-            },
-            FloatArray(FADE_CURVE_STOPS + 1) { i -> i / FADE_CURVE_STOPS.toFloat() },
+            FADE_ARGB_COLORS,
+            FADE_CURVE_T_TABLE,
             Shader.TileMode.CLAMP,
         ).also {
             gradient = it

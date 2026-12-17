@@ -433,6 +433,16 @@ private val PhotoEyebrow = Color.White.copy(alpha = 0.62f)
  * With a [motion] source, the release's motion cover plays over the square
  * once found, dissolving into the blur the same way the still does.
  */
+private val ReleaseArtScrimBrush = Brush.verticalGradient(
+    0.6f to Color.Black.copy(alpha = 0.08f),
+    1f to Color.Black.copy(alpha = 0.38f),
+)
+
+private val ReleaseArtFadeMask = Brush.verticalGradient(
+    0.78f to Color.Black,
+    1f to Color.Transparent,
+)
+
 @Composable
 private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSource? = null) {
     // How much of the still the clip has covered. Two faded layers stacked
@@ -454,12 +464,7 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.6f to Color.Black.copy(alpha = 0.08f),
-                        1f to Color.Black.copy(alpha = 0.38f),
-                    ),
-                ),
+                .background(ReleaseArtScrimBrush),
         )
         AsyncImage(
             model = url.croppedAt(HEADER_ART_PX).whenArtworkReady(),
@@ -478,10 +483,7 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
                 }
                 .drawWithContent {
                     drawContent()
-                    drawRect(
-                        Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    drawRect(ReleaseArtFadeMask, blendMode = BlendMode.DstIn)
                 },
         )
         CardMotion(

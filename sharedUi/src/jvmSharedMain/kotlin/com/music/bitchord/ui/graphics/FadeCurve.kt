@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.graphics
 
+import androidx.compose.ui.graphics.Color
+
 /**
  * Smootherstep, `6t⁵ − 15t⁴ + 10t³`, for a fade across `t` in 0..1.
  *
@@ -28,4 +30,14 @@ val SMOOTHER_STEP_TABLE = FloatArray(FADE_CURVE_STOPS + 1) { i ->
 /** Precomputed t fraction table across [0, FADE_CURVE_STOPS]. */
 val FADE_CURVE_T_TABLE = FloatArray(FADE_CURVE_STOPS + 1) { i ->
     i / FADE_CURVE_STOPS.toFloat()
+}
+
+/** Precomputed smootherstep stops from transparent (`t = 0`) to opaque black (`t = 1`). */
+val BLACK_SMOOTHER_STEP_IN_STOPS = Array(FADE_CURVE_STOPS + 1) { i ->
+    FADE_CURVE_T_TABLE[i] to Color.Black.copy(alpha = SMOOTHER_STEP_TABLE[i])
+}
+
+/** Precomputed smootherstep stops from opaque black (`t = 0`) to transparent (`t = 1`). */
+val BLACK_SMOOTHER_STEP_OUT_STOPS = Array(FADE_CURVE_STOPS + 1) { i ->
+    FADE_CURVE_T_TABLE[i] to Color.Black.copy(alpha = 1f - SMOOTHER_STEP_TABLE[i])
 }

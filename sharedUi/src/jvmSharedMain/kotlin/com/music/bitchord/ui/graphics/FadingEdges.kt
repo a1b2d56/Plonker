@@ -29,12 +29,12 @@ fun Modifier.fadingEdges(width: Dp, start: () -> Float = NoFade, end: () -> Floa
         .drawWithCache {
             val fade = width.toPx().coerceAtMost(size.width / 2f)
             // Erasing all of the content at the edge and none of it a fade in.
-            val stops = Array(FADE_CURVE_STOPS + 1) { i ->
-                val t = i / FADE_CURVE_STOPS.toFloat()
-                t to Color.Black.copy(alpha = 1f - smootherStep(t))
-            }
-            val leftBrush = Brush.horizontalGradient(*stops, startX = 0f, endX = fade)
-            val rightBrush = Brush.horizontalGradient(*stops, startX = size.width, endX = size.width - fade)
+            val leftBrush = Brush.horizontalGradient(*BLACK_SMOOTHER_STEP_OUT_STOPS, startX = 0f, endX = fade)
+            val rightBrush = Brush.horizontalGradient(
+                *BLACK_SMOOTHER_STEP_OUT_STOPS,
+                startX = size.width,
+                endX = size.width - fade,
+            )
             val rtl = layoutDirection == LayoutDirection.Rtl
             onDrawWithContent {
                 drawContent()

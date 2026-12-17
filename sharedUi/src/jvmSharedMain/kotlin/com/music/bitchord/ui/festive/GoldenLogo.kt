@@ -14,13 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
@@ -156,31 +157,36 @@ fun GoldenLogo(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            GoldFace,
-                            start = Offset.Zero,
-                            end = Offset(size.width, size.height),
-                        ),
-                        blendMode = BlendMode.SrcIn,
+                .drawWithCache {
+                    val faceBrush = Brush.linearGradient(
+                        GoldFace,
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
                     )
-                    val p = glint.floatValue
-                    if (p != AT_REST) {
-                        // Enters past the left edge and leaves past the right.
-                        val band = size.width * 0.22f
-                        val x = -band + p * (size.width + 2 * band)
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                0f to Color.Transparent,
-                                0.5f to Color.White.copy(alpha = 0.9f),
-                                1f to Color.Transparent,
-                                start = Offset(x - band, 0f),
-                                end = Offset(x + band, size.height * 0.6f),
-                            ),
-                            blendMode = BlendMode.SrcAtop,
-                        )
+                    val band = size.width * 0.22f
+                    val glintBrush = Brush.linearGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.White.copy(alpha = 0.9f),
+                        1f to Color.Transparent,
+                        start = Offset(-band, 0f),
+                        end = Offset(band, size.height * 0.6f),
+                    )
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(brush = faceBrush, blendMode = BlendMode.SrcIn)
+                        val p = glint.floatValue
+                        if (p != AT_REST) {
+                            // Enters past the left edge and leaves past the right.
+                            val x = -band + p * (size.width + 2 * band)
+                            translate(left = x) {
+                                drawRect(
+                                    brush = glintBrush,
+                                    topLeft = Offset(-x, 0f),
+                                    size = size,
+                                    blendMode = BlendMode.SrcAtop,
+                                )
+                            }
+                        }
                     }
                 },
         )

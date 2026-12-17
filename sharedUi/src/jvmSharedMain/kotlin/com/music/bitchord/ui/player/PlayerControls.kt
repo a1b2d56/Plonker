@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
@@ -2069,19 +2070,25 @@ private fun ShimmerText(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val width = size.width
-                val band = width * 0.6f
-                val center = -band + progress.value * (width + 2 * band)
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colorStops = arrayOf(0f to baseColor, 0.5f to tint, 1f to baseColor),
-                        start = Offset(center - band, 0f),
-                        end = Offset(center + band, 0f),
-                    ),
-                    blendMode = BlendMode.SrcIn,
+            .drawWithCache {
+                val band = size.width * 0.6f
+                val shimmerBrush = Brush.linearGradient(
+                    colorStops = arrayOf(0f to baseColor, 0.5f to tint, 1f to baseColor),
+                    start = Offset(-band, 0f),
+                    end = Offset(band, 0f),
                 )
+                onDrawWithContent {
+                    drawContent()
+                    val center = -band + progress.value * (size.width + 2 * band)
+                    translate(left = center) {
+                        drawRect(
+                            brush = shimmerBrush,
+                            topLeft = Offset(-center, 0f),
+                            size = size,
+                            blendMode = BlendMode.SrcIn,
+                        )
+                    }
+                }
             },
     )
 }
