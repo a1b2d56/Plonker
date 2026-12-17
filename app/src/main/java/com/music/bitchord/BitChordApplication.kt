@@ -139,7 +139,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         HybridMediaServer.init(this)
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
-        authStore = AuthStore(this)
+        sharedAuthStore(this)
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.
@@ -414,8 +414,16 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     }
 
     companion object {
-        lateinit var authStore: AuthStore
-            private set
+        @Volatile
+        private var sharedAuthStore: AuthStore? = null
+
+        val authStore: AuthStore
+            get() = sharedAuthStore ?: error("BitChordApplication.authStore accessed before initialization")
+
+        internal fun sharedAuthStore(context: Context): AuthStore =
+            sharedAuthStore ?: synchronized(this) {
+                sharedAuthStore ?: AuthStore(context.applicationContext).also { sharedAuthStore = it }
+            }
 
         /**
          * One-time move from region-less script tags to regional ones.

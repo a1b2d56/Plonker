@@ -1,6 +1,7 @@
 package com.music.bitchord.auth
 
 import android.content.Context
+import com.music.bitchord.BitChordApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -18,6 +19,6 @@ object SignedIn {
 
     fun state(context: Context): MutableStateFlow<Boolean> =
         state ?: synchronized(this) {
-            state ?: MutableStateFlow(AuthStore(context.applicationContext).isSignedIn).also { state = it }
+            state ?: MutableStateFlow(BitChordApplication.sharedAuthStore(context).isSignedIn).also { state = it }
         }
 }

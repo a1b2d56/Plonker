@@ -18,10 +18,16 @@ import android.content.SharedPreferences
  * crashing on launch; see [EncryptedPrefs]. Kept out of backups for the first
  * reason, in backup_rules.xml and data_extraction_rules.xml.
  */
-class AuthStore(context: Context) {
+class AuthStore internal constructor(private val prefs: SharedPreferences) {
 
-    private val prefs: SharedPreferences =
-        EncryptedPrefs.open(context, "bitchord_auth", "bitchord_auth_plain")
+    constructor(context: Context) : this(
+        EncryptedPrefs.open(context.applicationContext, "bitchord_auth", "bitchord_auth_plain"),
+    )
+
+    private val sessionLock = Any()
+
+    @Volatile
+    private var cachedSessions: List<GoogleAccountSession>? = null
 
     var cookie: String?
         get() = prefs.getString(KEY_COOKIE, null)
@@ -34,21 +40,36 @@ class AuthStore(context: Context) {
      */
     var sessions: List<GoogleAccountSession>
         get() {
-            val saved = sessionsFromJson(prefs.getString(KEY_SESSIONS, null))
-            if (saved.isNotEmpty()) return saved
-            val legacy = cookie ?: return emptyList()
-            val profile = YouTubeProfile(
-                profileId = profileId(channelPageId, channelDataSyncId, channelName ?: "Personal"),
-                name = channelName ?: "Personal",
-                pageId = channelPageId,
-                dataSyncId = channelDataSyncId,
-                authUser = channelAuthUser,
-                isBrandAccount = channelPageId != null,
-            )
-            return listOf(GoogleAccountSession(
-                accountId = sessionId(legacy, channelDataSyncId), cookie = legacy,
-                profiles = listOf(profile), activeProfileId = profile.profileId,
-            )).also { replaceSessions(it) }
+            cachedSessions?.let { return it }
+            return synchronized(sessionLock) {
+                cachedSessions?.let { return it }
+                val saved = sessionsFromJson(prefs.getString(KEY_SESSIONS, null))
+                if (saved.isNotEmpty()) {
+                    cachedSessions = saved
+                    return saved
+                }
+                val legacy = cookie ?: return emptyList<GoogleAccountSession>().also {
+                    cachedSessions = it
+                }
+                val profile = YouTubeProfile(
+                    profileId = profileId(channelPageId, channelDataSyncId, channelName ?: "Personal"),
+                    name = channelName ?: "Personal",
+                    pageId = channelPageId,
+                    dataSyncId = channelDataSyncId,
+                    authUser = channelAuthUser,
+                    isBrandAccount = channelPageId != null,
+                )
+                val migrated = listOf(
+                    GoogleAccountSession(
+                        accountId = sessionId(legacy, channelDataSyncId),
+                        cookie = legacy,
+                        profiles = listOf(profile),
+                        activeProfileId = profile.profileId,
+                    ),
+                )
+                replaceSessionsLocked(migrated)
+                migrated
+            }
         }
         set(value) = replaceSessions(value)
 
@@ -61,23 +82,36 @@ class AuthStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
 
     val activeSession: GoogleAccountSession?
-        get() = sessions.firstOrNull { it.accountId == activeAccountId }
-            ?: sessions.firstOrNull()
+        get() {
+            val all = sessions
+            val activeId = activeAccountId
+            return all.firstOrNull { it.accountId == activeId } ?: all.firstOrNull()
+        }
 
     fun replaceSessions(value: List<GoogleAccountSession>) {
-        prefs.edit().putString(KEY_SESSIONS, value.toJson()).apply()
+        synchronized(sessionLock) {
+            replaceSessionsLocked(value)
+        }
+    }
+
+    private fun replaceSessionsLocked(value: List<GoogleAccountSession>) {
+        val snapshot = value.toList()
+        cachedSessions = snapshot
+        prefs.edit().putString(KEY_SESSIONS, snapshot.toJson()).apply()
     }
 
     fun upsertSession(session: GoogleAccountSession, activate: Boolean = true) {
-        val existing = sessions
-        val index = existing.indexOfFirst { it.accountId == session.accountId }
-        val next = if (index >= 0) {
-            existing.toMutableList().also { it[index] = session }
-        } else {
-            existing + session
+        synchronized(sessionLock) {
+            val existing = sessions
+            val index = existing.indexOfFirst { it.accountId == session.accountId }
+            val next = if (index >= 0) {
+                existing.toMutableList().also { it[index] = session }
+            } else {
+                existing + session
+            }
+            replaceSessionsLocked(next)
+            if (activate) select(session.accountId, session.activeProfileId)
         }
-        replaceSessions(next)
-        if (activate) select(session.accountId, session.activeProfileId)
     }
 
     fun select(accountId: String, profileId: String?) {
@@ -85,14 +119,14 @@ class AuthStore(context: Context) {
         activeProfileId = profileId
     }
 
-    fun removeAccount(accountId: String): GoogleAccountSession? {
+    fun removeAccount(accountId: String): GoogleAccountSession? = synchronized(sessionLock) {
         val remaining = sessions.filterNot { it.accountId == accountId }
-        replaceSessions(remaining)
+        replaceSessionsLocked(remaining)
         val fallback = remaining.firstOrNull()
         select(fallback?.accountId.orEmpty(), fallback?.activeProfileId)
         prefs.edit().putString(KEY_COOKIE, fallback?.cookie).apply()
         BrowserSession.clearGoogleCookies()
-        return fallback
+        fallback
     }
 
     val isSignedIn: Boolean
@@ -193,17 +227,23 @@ class AuthStore(context: Context) {
      * the old one names an identity this session cannot act as.
      */
     fun onNewSession(cookie: String) {
-        this.cookie = cookie
-        clearChannel()
+        synchronized(sessionLock) {
+            this.cookie = cookie
+            cachedSessions = null
+            clearChannel()
+        }
     }
 
     /**
      * Signs out of YouTube Music only — the Discord login is a separate account.
      */
     fun signOut() {
-        prefs.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
-            .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE).apply()
-        clearChannel()
+        synchronized(sessionLock) {
+            cachedSessions = emptyList()
+            prefs.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
+                .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE).apply()
+            clearChannel()
+        }
         // The in-app browser keeps its own copy of the Google login, and a
         // sign-out that leaves it in place is not one: the next sign-in is
         // waved straight through as the account just signed out of, with no

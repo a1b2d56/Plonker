@@ -45,6 +45,7 @@ import com.music.bitchord.playback.dsd.DsdExtractorsFactory
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.DacVolume
 import com.music.bitchord.playback.audio.bitperfect.usb.UsbDirectDevices
+import com.music.bitchord.BitChordApplication
 import com.music.bitchord.MainActivity
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.R
@@ -915,7 +916,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
 
         if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
-            com.music.bitchord.data.innertube.Innertube.cookie = com.music.bitchord.auth.AuthStore(this).cookie
+            com.music.bitchord.data.innertube.Innertube.cookie = BitChordApplication.sharedAuthStore(this).cookie
         }
 
         // First, because everything below assumes it is standing up fresh and
