@@ -42,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.music.bitchord.data.model.CARD_ART_PX
+import com.music.bitchord.data.model.artworkAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -300,20 +302,28 @@ fun cyclingMeshPalette(
  * takes over from there, crossfading in exactly like a track skip.
  */
 @Composable
-fun rememberArtworkColors(imageUrl: String?, canvasFrame: ImageBitmap? = null): MeshPalette {
+fun rememberArtworkColors(
+    imageUrl: String?,
+    canvasFrame: ImageBitmap? = null,
+    artPx: Int = CARD_ART_PX,
+): MeshPalette {
     val context = LocalPlatformContext.current
-    var palette by remember(imageUrl) { mutableStateOf(MeshPalette(FallbackColors)) }
+    var palette by remember(imageUrl) {
+        mutableStateOf(imageUrl?.let(meshColorCache::get) ?: MeshPalette(FallbackColors))
+    }
 
-    LaunchedEffect(imageUrl) {
-        if (imageUrl == null) return@LaunchedEffect
+    LaunchedEffect(imageUrl, artPx) {
+        if (imageUrl == null || meshColorCache.containsKey(imageUrl)) return@LaunchedEffect
         val request = ImageRequest.Builder(context)
-            .data(imageUrl)
+            .data(imageUrl.artworkAt(artPx))
             .size(128) // palette quality is fine at thumbnail size, and it's fast
             .forPixelAccess() // Palette needs pixel access
             .build()
         val result = SingletonImageLoader.get(context).execute(request)
         val bitmap = (result as? SuccessResult)?.image?.toImageBitmap() ?: return@LaunchedEffect
-        palette = MeshPalette(paletteOf(bitmap))
+        val resolved = MeshPalette(withContext(Dispatchers.Default) { paletteOf(bitmap) })
+        meshColorCache[imageUrl] = resolved
+        palette = resolved
     }
 
     LaunchedEffect(canvasFrame) {
@@ -321,12 +331,19 @@ fun rememberArtworkColors(imageUrl: String?, canvasFrame: ImageBitmap? = null): 
         // Reject near-black frames (first read after surface recreation, before
         // ExoPlayer decodes real content).  A dark sleeve will still exceed the
         // threshold because compression noise pushes mean luminance above ~12.
-        if (isLikelyBlackFrame(frame)) return@LaunchedEffect
-        val colors = withContext(Dispatchers.Default) { paletteOf(frame) }
+        val colors = withContext(Dispatchers.Default) {
+            if (isLikelyBlackFrame(frame)) null else paletteOf(frame)
+        } ?: return@LaunchedEffect
         palette = MeshPalette(colors)
     }
     return palette
 }
+
+private val meshColorCache = object : LinkedHashMap<String, MeshPalette>(0, 0.75f, true) {
+    override fun removeEldestEntry(eldest: Map.Entry<String, MeshPalette>) = size > MESH_COLOR_CACHE_ENTRIES
+}
+
+private const val MESH_COLOR_CACHE_ENTRIES = 128
 
 /**
  * How far the blobs travel in one settle. A shade under half a turn: enough
