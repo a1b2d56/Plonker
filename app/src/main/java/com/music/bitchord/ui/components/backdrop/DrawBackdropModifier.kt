@@ -56,6 +56,7 @@ import com.music.bitchord.ui.components.backdrop.shadow.ShadowElement
 
 private val DefaultHighlight = { Highlight.Default }
 private val DefaultShadow = { Shadow.Default }
+private val DefaultFrozen = { false }
 private val DefaultOnDrawBackdrop: DrawScope.(DrawScope.() -> Unit) -> Unit = { it() }
 
 fun Modifier.drawPlainBackdrop(
@@ -89,7 +90,8 @@ fun Modifier.drawPlainBackdrop(
                 onDrawBackdrop = onDrawBackdrop,
                 onDrawSurface = onDrawSurface,
                 onDrawFront = onDrawFront,
-                backdropScale = 1f
+                backdropScale = 1f,
+                frozen = DefaultFrozen
             )
         )
 }
@@ -114,7 +116,7 @@ fun Modifier.drawBackdrop(
     // hides the upscaling. 1f keeps the original full resolution behavior.
     backdropScale: Float = 1f,
     // Reuse the last capture while the surface moves during a transition.
-    frozen: () -> Boolean = { false }
+    frozen: () -> Boolean = DefaultFrozen
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
     return this
@@ -172,7 +174,13 @@ fun Modifier.drawBackdrop(
         )
 }
 
-private class DrawBackdropElement(
+internal fun shouldRecordBackdrop(
+    frozen: Boolean,
+    recordedSize: IntSize,
+    targetSize: IntSize,
+): Boolean = !(frozen && recordedSize != IntSize.Zero && recordedSize == targetSize)
+
+internal class DrawBackdropElement(
     val backdrop: Backdrop,
     val shapeProvider: ShapeProvider,
     val effects: BackdropEffectScope.() -> Unit,
@@ -183,7 +191,7 @@ private class DrawBackdropElement(
     val onDrawSurface: (DrawScope.() -> Unit)?,
     val onDrawFront: (DrawScope.() -> Unit)?,
     val backdropScale: Float,
-    val frozen: () -> Boolean = { false }
+    val frozen: () -> Boolean = DefaultFrozen
 ) : ModifierNodeElement<DrawBackdropNode>() {
 
     override fun create(): DrawBackdropNode {
@@ -197,7 +205,8 @@ private class DrawBackdropElement(
             onDrawBackdrop = onDrawBackdrop,
             onDrawSurface = onDrawSurface,
             onDrawFront = onDrawFront,
-            backdropScale = backdropScale
+            backdropScale = backdropScale,
+            frozen = frozen
         )
     }
 
@@ -215,6 +224,7 @@ private class DrawBackdropElement(
         node.onDrawSurface = onDrawSurface
         node.onDrawFront = onDrawFront
         node.backdropScale = backdropScale
+        node.frozen = frozen
         node.invalidateDrawCache()
     }
 
@@ -229,6 +239,7 @@ private class DrawBackdropElement(
         properties["onDrawBackdrop"] = onDrawBackdrop
         properties["onDrawSurface"] = onDrawSurface
         properties["onDrawFront"] = onDrawFront
+        properties["frozen"] = frozen
     }
 
     override fun equals(other: Any?): Boolean {
@@ -245,6 +256,7 @@ private class DrawBackdropElement(
         if (onDrawSurface != other.onDrawSurface) return false
         if (onDrawFront != other.onDrawFront) return false
         if (backdropScale != other.backdropScale) return false
+        if (frozen != other.frozen) return false
 
         return true
     }
@@ -260,11 +272,12 @@ private class DrawBackdropElement(
         result = 31 * result + (onDrawSurface?.hashCode() ?: 0)
         result = 31 * result + (onDrawFront?.hashCode() ?: 0)
         result = 31 * result + backdropScale.hashCode()
+        result = 31 * result + frozen.hashCode()
         return result
     }
 }
 
-private class DrawBackdropNode(
+internal class DrawBackdropNode(
     var backdrop: Backdrop,
     var shapeProvider: ShapeProvider,
     var effects: BackdropEffectScope.() -> Unit,
@@ -291,11 +304,16 @@ private class DrawBackdropNode(
         if (thawScheduled) return
         thawScheduled = true
         coroutineScope.launch {
-            while (frozen()) {
-                delay(16)
+            try {
+                while (frozen()) {
+                    delay(16)
+                }
+            } finally {
+                thawScheduled = false
             }
-            thawScheduled = false
-            this@DrawBackdropNode.invalidateDraw()
+            if (isAttached) {
+                this@DrawBackdropNode.invalidateDraw()
+            }
         }
     }
 
@@ -353,8 +371,7 @@ private class DrawBackdropNode(
                 steppedLayerSide((size.height * scale).toInt() + padding.toInt() * 2, BACKDROP_LAYER_SIZE_STEP)
             )
 
-            val hasRecording = recordedBackdropSize != IntSize.Zero
-            val needsRecord = if (frozen() && hasRecording) {
+            val needsRecord = if (!shouldRecordBackdrop(frozen(), recordedBackdropSize, recordSize)) {
                 scheduleThawRedraw()
                 false
             } else {
@@ -447,6 +464,7 @@ private class DrawBackdropNode(
     }
 
     fun invalidateDrawCache() {
+        if (!isAttached) return
         observeEffects()
     }
 
@@ -475,6 +493,8 @@ private class DrawBackdropNode(
             graphicsContext.releaseGraphicsLayer(layer)
             graphicsLayer = null
         }
+        recordedBackdropSize = IntSize.Zero
+        thawScheduled = false
 
         effectScope.reset()
         layoutCoordinates = null

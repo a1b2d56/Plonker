@@ -59,6 +59,7 @@ fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= B
 
 private val DefaultGlassHighlight: () -> Highlight? = { Highlight.Default }
 private val DefaultGlassShadow: () -> Shadow? = { Shadow.Default }
+private val SheetFrozen: () -> Boolean = { GlassMotion.sheet.frozen() }
 
 /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
 private const val VIBRANCY = 1f
@@ -274,6 +275,6 @@ fun Modifier.liquidGlass(
         onDrawSurface = drawSurface,
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolutionScale,
-        frozen = { GlassMotion.sheet.frozen() },
+        frozen = SheetFrozen,
     )
 }
