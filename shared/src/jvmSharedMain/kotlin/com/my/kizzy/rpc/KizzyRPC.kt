@@ -1,5 +1,6 @@
 package com.my.kizzy.rpc
 
+import com.music.bitchord.data.Http
 import com.my.kizzy.gateway.DiscordWebSocket
 import com.my.kizzy.gateway.entities.presence.Activity
 import com.my.kizzy.gateway.entities.presence.Assets
@@ -7,9 +8,12 @@ import com.my.kizzy.gateway.entities.presence.Metadata
 import com.my.kizzy.gateway.entities.presence.Presence
 import com.my.kizzy.gateway.entities.presence.Timestamps
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -41,11 +45,9 @@ open class KizzyRPC(
     private val superPropertiesBase64: String? = null,
 ) {
     private val discordWebSocket = DiscordWebSocket(token, os, browser, device)
-    private val discordApiClient = HttpClient()
 
     fun closeRPC() {
         discordWebSocket.close()
-        discordApiClient.close()
     }
 
     fun isRpcRunning(): Boolean {
@@ -162,13 +164,35 @@ open class KizzyRPC(
     }
 
     companion object {
+        internal val discordApiClient by lazy {
+            HttpClient(OkHttp) {
+                engine { preconfigured = Http.baseClient }
+                install(HttpTimeout) {
+                    connectTimeoutMillis = 15_000
+                    requestTimeoutMillis = 15_000
+                    socketTimeoutMillis = 15_000
+                }
+            }
+        }
+
         suspend fun getUserInfo(
             token: String,
             userAgent: String = "Discord-Android/314013;RNA",
             superPropertiesBase64: String? = null,
+        ): Result<UserInfo> = fetchUserInfo(
+            url = "https://discord.com/api/v9/users/@me",
+            token = token,
+            userAgent = userAgent,
+            superPropertiesBase64 = superPropertiesBase64,
+        )
+
+        internal suspend fun fetchUserInfo(
+            url: String,
+            token: String,
+            userAgent: String = "Discord-Android/314013;RNA",
+            superPropertiesBase64: String? = null,
         ): Result<UserInfo> = runCatching {
-            val client = HttpClient()
-            val response = client.get("https://discord.com/api/v9/users/@me") {
+            val response = discordApiClient.get(url) {
                 header("Authorization", token)
                 header("User-Agent", userAgent)
                 if (superPropertiesBase64 != null) {
@@ -190,9 +214,8 @@ open class KizzyRPC(
             } else {
                 null
             }
-            client.close()
 
             UserInfo(id, username, name, avatar)
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 }
