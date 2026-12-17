@@ -41,7 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -151,6 +151,7 @@ internal fun GlowingAvatar(
                 .graphicsLayer {
                     scaleX = spread.value
                     scaleY = spread.value
+                    alpha = intensity.value
                 }
                 // Blurred as well as faded to transparent: a radial gradient
                 // alone bands visibly on the dark background at this size.
@@ -160,18 +161,21 @@ internal fun GlowingAvatar(
                 // that grows past its own box gets a straight edge sliced
                 // across it — a round light inside a visible square, breathing
                 // in and out of its own corners.
+                //
+                // Alpha stays on graphicsLayer above blur() so the radial brush
+                // and blurred layer are cached rather than re-blurred each frame.
                 .blur(28.dp, BlurredEdgeTreatment.Unbounded)
-                .drawBehind {
-                    val alpha = intensity.value
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                glow.copy(alpha = alpha),
-                                glow.copy(alpha = alpha * 0.35f),
-                                Color.Transparent,
-                            ),
+                .drawWithCache {
+                    val brush = Brush.radialGradient(
+                        colors = listOf(
+                            glow.copy(alpha = 1f),
+                            glow.copy(alpha = 0.35f),
+                            Color.Transparent,
                         ),
                     )
+                    onDrawBehind {
+                        drawCircle(brush = brush)
+                    }
                 },
         )
         if (url != null) {
