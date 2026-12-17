@@ -340,7 +340,6 @@ class PlaybackService : MediaLibraryService() {
             // not keep listening to the retired one for seeks, errors and the
             // end of media, or the next blend reads its own queue load on the
             // standby as the queue being replaced, and gives up.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             crossfade?.listenTo(incoming)
         },
         onBecameCurrent = { item ->
@@ -352,7 +351,6 @@ class PlaybackService : MediaLibraryService() {
             )
         },
         // A receiver or the watch owns the audio path while it is the speaker.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         remoteSpeakerActive = { speakers.active },
     )
 
@@ -362,7 +360,6 @@ class PlaybackService : MediaLibraryService() {
         player = { player },
         // The sleep timer pauses through the session, so it stops Cast or the
         // watch too when one of them is the speaker.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         sessionPlayer = { mediaSession?.player },
         volumeBusy = { crossfade?.isTransitioning() == true || versionSync.active },
     )
@@ -1553,7 +1550,6 @@ class PlaybackService : MediaLibraryService() {
         )
         // A blended advance never reaches the listener-driven prune: do it
         // here so consumed USER_QUEUE rows cannot be replayed by repeat-all.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         QueueCoordinator.consumePlayedUserQueue(incoming)
 
         // A crossfade starts the incoming item on the player that was idle, so
@@ -1918,7 +1914,6 @@ class PlaybackService : MediaLibraryService() {
         if (exoPlayer == null || song == null) {
             // Clearing the queue is a real state: do not leave the launcher
             // and the watch showing the last track's controls forever.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             // Redrawn and sent to the watch here as well: neither surface
             // rereads the saved snapshot by itself.
             MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
@@ -2154,7 +2149,6 @@ class PlaybackService : MediaLibraryService() {
         pipeline.applyOutputRoute()
         if (items.isNotEmpty()) newActive.prepare()
         // Retire both old focus owners before the new one starts playing.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         retireThenStart(oldActive, oldSpare, newActive, playWhenReady)
         TrackLog.i(
             "AUDIO_OUT",
@@ -2653,7 +2647,6 @@ internal fun <T : Any> switchQueuedFiles(
 /**
  * Releases the old focus owners before starting the replacement player, so
  * the rebuilt one never asks for focus while they still hold it.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActive: ExoPlayer, playWhenReady: Boolean) {
     oldActive.release()
@@ -2681,7 +2674,6 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
  * playback is never retried on the next renderer — the track just falls to
  * YouTube — so the only fix is not to start there. Nothing is given up: the
  * vendor codec is software as well, and lossless decoders agree to the bit.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  *
  * Shared by the real players and the upgrade audition, which must be able to
  * decode whatever it is auditioning or it can never prove it — and with the
@@ -2715,7 +2707,6 @@ internal open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRe
     }
 }
 
-
 /**
  * [selector] with no decoders for ALAC, so `MediaCodecAudioRenderer` reports
  * it unsupported and the track selector hands it to FFmpeg — unless this
@@ -2728,7 +2719,6 @@ internal open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRe
  * claim ALAC misbehave mid-track, and a codec that fails mid-playback is
  * never retried on the next renderer — that reasoning never covered AC-4's
  * Dolby decoder.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
     MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->

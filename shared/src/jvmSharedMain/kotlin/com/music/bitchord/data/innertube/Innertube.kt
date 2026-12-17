@@ -693,8 +693,6 @@ object Innertube {
      * history for every song. One retry rather than the usual two, because a
      * miss here only costs a button not shown, and the answer is around half a
      * megabyte.
-     *
-     * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
      */
     suspend fun webNext(videoId: String): JsonObject = withRetry(attempts = 2) {
         client.post("$YOUTUBE_ORIGIN/youtubei/v1/next") {

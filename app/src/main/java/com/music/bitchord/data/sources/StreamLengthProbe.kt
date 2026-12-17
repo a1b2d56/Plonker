@@ -95,7 +95,7 @@ internal object StreamLengthProbe {
      * A size question, so it gets a size question's time: it runs before the first note.
      *
      * On the plain transport, since the streams it measures come from addons, which
-     * must never be handed the saved WebDAV login. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     * must never be handed the saved WebDAV login.
      */
     private val client: OkHttpClient by lazy {
         Http.baseClient.newBuilder()

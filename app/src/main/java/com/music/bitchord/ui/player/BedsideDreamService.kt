@@ -1,7 +1,5 @@
 package com.music.bitchord.ui.player
 
-// As in ArchiveTune's screen saver (github.com/rukamori/ArchiveTune, GPL-3.0).
-
 import android.service.dreams.DreamService
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue

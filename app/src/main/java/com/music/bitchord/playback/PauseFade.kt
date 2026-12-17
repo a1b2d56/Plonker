@@ -16,9 +16,6 @@ import androidx.media3.common.Player
  * changing under it (the queue ran on, or repeat came round), a move the
  * listener made, or the fade no longer being [allowed]. A pause that something
  * else made, such as a call taking audio focus, ends the fade where it is.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3),
- * and the held seek bar from Mochy (https://github.com/realidkroo/Mochy-Music, GNU GPL v3).
  */
 internal class PauseFade(
     private val player: Player,

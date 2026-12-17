@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamLengthProbe

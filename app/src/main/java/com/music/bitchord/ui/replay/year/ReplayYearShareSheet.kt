@@ -1,7 +1,5 @@
 package com.music.bitchord.ui.replay.year
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image

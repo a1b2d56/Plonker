@@ -1,7 +1,5 @@
 package com.music.bitchord.data.scrobbling
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

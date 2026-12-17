@@ -217,14 +217,13 @@ object SourceFormats {
             .header("User-Agent", "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}")
             .build()
         // The plain transport: an addon host never gets the saved WebDAV login,
-        // even when it shares the WebDAV server's address. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        // even when it shares the WebDAV server's address.
         Http.baseClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 if (response.code >= 500) throw AddonUnavailable("HTTP ${response.code}")
                 throw AddonException("HTTP ${response.code}")
             }
             // Bounded: whatever answers is read whole into memory.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             response.body.byteStream()
                 .use { readBounded(it, MAX_INDEX_BYTES) }
                 .toString(Charsets.UTF_8)

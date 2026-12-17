@@ -12,8 +12,6 @@ private const val TAG = "BitChord"
  * Tidal Hi-Fi through compatible instances: genuine lossless FLAC streamed
  * straight from the CDN side.
  *
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
- *
  * Two protocols, live standard first: the tracks protocol
  * (`/search/tracks` + direct `/track/{id}` bytes) and hifi-api v2
  * (`/search/?s=` + base64 manifests). Track ids pack their protocol, and the

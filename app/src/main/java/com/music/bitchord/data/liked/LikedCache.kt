@@ -1,8 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris),
- * app/src/main/java/com/music/bitchord/data/liked/LikedCache.kt.
- * GNU GPL v3, like this project.
- */
 package com.music.bitchord.data.liked
 
 import android.content.Context

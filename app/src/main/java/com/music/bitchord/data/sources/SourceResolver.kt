@@ -319,7 +319,6 @@ object SourceResolver {
      * round trip rather than the sum. A video target is matched with
      * [TrackMatcher.bestOfficialAudioForVideo] after the ordinary matcher,
      * because a music video can legitimately run longer than its audio release.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     suspend fun addonAudioFor(target: TrackMatcher.Target): Song? {
         if (target.title.isBlank()) return null

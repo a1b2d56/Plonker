@@ -108,8 +108,6 @@ object SongInfoRepository {
     /**
      * Who performed, wrote and produced [videoId], from YouTube Music's own
      * credits page; empty when it has none.
-     *
-     * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
      */
     private suspend fun fetchCredits(videoId: String): List<SongCredit> {
         // Direct credits browse: reliable for catalog tracks on YouTube Music.

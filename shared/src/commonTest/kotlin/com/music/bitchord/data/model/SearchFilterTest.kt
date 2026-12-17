@@ -1,7 +1,5 @@
 package com.music.bitchord.data.model
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

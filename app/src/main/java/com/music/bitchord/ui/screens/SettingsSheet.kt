@@ -333,7 +333,6 @@ fun SettingsScreen(
     // Made fresh on every pass rather than remembered: it tallies the rows
     // that answered to the query, and that tally has to start from zero each
     // time the query changes.
-    //
     // A category page shows all of its rows, so it searches for nothing. The
     // main page searches every category at once: typed into, it lays out the
     // rows that answer from all of them, as the single page Settings once was.
@@ -481,7 +480,6 @@ fun SettingsScreen(
                 // Sits with the quality ceilings rather than with Playback: it
                 // decides which version of a track gets fetched, the same question
                 // the two rows above answer, and not how one is played back.
-                //
                 // Greyed rather than hidden where the device can't decode E-AC-3.
                 // A missing row reads as a feature the app doesn't have; a disabled
                 // one with a reason under it is the difference between "BitChord
@@ -654,7 +652,6 @@ fun SettingsScreen(
                 withLink(LinkAnnotation.Url("https://github.com/a1b2d56", linkStyles)) {
                     append("Developer")
                 }
-                append("\n~YouTube Music & Listen Together Backend")
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

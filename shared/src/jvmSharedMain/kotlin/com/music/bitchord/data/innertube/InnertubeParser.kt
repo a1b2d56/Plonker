@@ -218,8 +218,6 @@ object InnertubeParser {
      * chip's own feed lists the same chips, with that one selected; its
      * navigation endpoint then holds the selected params rather than the
      * plain-home ones, so callers keep the list from the unfiltered page.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     fun parseHomeChips(response: JsonObject): List<HomeChip> =
         response.o("contents")

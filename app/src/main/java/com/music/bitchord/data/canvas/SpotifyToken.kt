@@ -36,8 +36,7 @@ import java.util.Base64
 /**
  * The token harvest may only run on Spotify's own hosts: the bridge it injects
  * hands whatever it is fed to the token store, so a page anywhere else must
- * not be able to reach it. (Ported from BitChord,
- * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ * not be able to reach it.
  */
 internal fun isAllowedSpotifyWebUrl(url: String?): Boolean {
     val host = runCatching { java.net.URI(url ?: return false).host?.lowercase() }.getOrNull() ?: return false
@@ -531,7 +530,6 @@ internal object SpotifyToken {
             if (payload.isNullOrBlank() || deferred.isCompleted) return
             // A page that got off Spotify must not be able to feed the bridge
             // a token, even if it can still reach the injected interface.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             if (!isAllowedSpotifyWebUrl(pageUrl())) return
             runCatching {
                 val root = json.parseToJsonElement(payload).jsonObject

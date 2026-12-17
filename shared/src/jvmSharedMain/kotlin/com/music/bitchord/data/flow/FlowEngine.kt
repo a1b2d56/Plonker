@@ -1,8 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris),
- * shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/flow/FlowEngine.kt.
- * GNU GPL v3, like this project.
- */
 package com.music.bitchord.data.flow
 
 import com.music.bitchord.data.YtMusicRepository

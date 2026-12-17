@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Replay year story: the heat curves fetched and kept on disk, and the starts
  * worked out from them.
  *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0). The
+ * The
  * player hands over the lyrics it already has rather than having them looked
  * up a second time.
  *

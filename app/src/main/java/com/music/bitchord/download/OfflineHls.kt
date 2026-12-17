@@ -27,7 +27,6 @@ internal object OfflinePackage {
      * first one's package under its record. A package saved under the old
      * name keeps working, because every record stores its own path and
      * nothing recomputes it from the id.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     fun directory(context: Context, id: String): File =
         File(File(context.filesDir, "offline-hls"), offlinePackageDirName(id))
@@ -100,7 +99,6 @@ internal object OfflineHls {
                 // Segment lengths are not known ahead of the fetch, so this can
                 // only ask for the headroom — but a package that has filled the
                 // device should stop here rather than after the last segment.
-                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                 DownloadStore.requireTransferSpace(context, null)
             }
             val localPlaylist = playlist
@@ -116,10 +114,7 @@ internal object OfflineHls {
     }
 }
 
-/**
- * Collision-resistant offline package directory name, unlike a 32-bit hashCode.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
- */
+/** Collision-resistant offline package directory name, unlike a 32-bit hashCode. */
 internal fun offlinePackageDirName(id: String): String = MessageDigest.getInstance("SHA-256")
     .digest(id.toByteArray(Charsets.UTF_8))
     .joinToString("") { "%02x".format(it) }

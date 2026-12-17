@@ -382,8 +382,6 @@ object ListeningStats {
      *
      * Other devices' months are merged in exactly as [summary] does, so the
      * year is every synced device's year.
-     *
-     * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
      */
     suspend fun year(year: Int): ReplayYearData = withContext(Dispatchers.IO) {
         flushAndAwait()

@@ -124,8 +124,7 @@ private const val PROXIMITY_NEAR_CM = 5f
  * In a pocket or face down, with the proximity sensor covered, the page goes
  * black and the screen as dark as it goes, taking no touches. It stops holding
  * the screen on then, so a phone left in a pocket sleeps as it would anywhere
- * else. (As in ArchiveTune's screen saver, github.com/rukamori/ArchiveTune,
- * GPL-3.0.)
+ * else.
  */
 @Composable
 fun BedsideMode(

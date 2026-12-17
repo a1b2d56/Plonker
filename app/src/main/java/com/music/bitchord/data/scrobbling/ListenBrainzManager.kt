@@ -18,7 +18,6 @@ import com.music.bitchord.data.Http
  * lower-level entry point and returns the HTTP status; the Boolean methods are
  * thin wrappers over it, so there is one request path rather than two that can
  * drift apart.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 object ListenBrainzManager {
     private const val TAG = "ListenBrainzManager"
@@ -166,7 +165,6 @@ object ListenBrainzManager {
     /**
      * A JSON string body for [s]: every control character escaped, not only
      * newlines, so a title with a tab or a stray control byte still sends.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     internal fun escapeJson(s: String): String =
         buildString {

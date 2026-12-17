@@ -62,13 +62,7 @@ import kotlin.random.Random
  * middle of the artwork, where it bursts in rings and rays, and back. An unlike
  * lifts the heart out of the button, cracks it down the middle, and lets the
  * halves fall towards the transport controls, crumbling into dust on the way.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native,
- * GNU GPL v3). LastWave draws both in its pink-red, with Android's own canvas
- * and regions, and leans the falling halves with the phone's tilt sensor. Here
- * the heart is the like button's own, in its red ([LikedHeartRed]), everything
- * is drawn with Compose alone so the desktop player shares it, and the halves
- * fall straight down.
+ * Drawn in Compose with [LikedHeartRed] so the desktop player shares it.
  */
 
 /** A tap on the like button, as the animations hear it. */

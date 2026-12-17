@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.data.sources.addon.addonAuthStillAllowed
 import com.music.bitchord.data.sources.addon.addonRedirectTarget
 import okhttp3.mockwebserver.MockWebServer

@@ -49,7 +49,6 @@
       Never requested: the manifest merger adds it on behalf of any library whose
       manifest declares no minSdk (it reads that as targetSdk < 4). The watch
       installer's ADB library is one; nothing in the app reads phone state.
-      (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
     -->
     <uses-permission
         android:name="android.permission.READ_PHONE_STATE"
@@ -140,7 +139,6 @@
           The Plonker mark Android Auto tints onto its own surfaces, such as the
           dashboard's media card; without it the card shows an empty square.
           The notification's silhouette is already the single-colour form it needs.
-          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         -->
         <meta-data
             android:name="androidx.car.app.TintableAttributionIcon"
@@ -421,7 +419,6 @@
             android:process=":crash"
             android:theme="@style/Theme.BitChord" />
 
-
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
@@ -480,7 +477,6 @@
           Up only while song recognition records what the phone is playing:
           Android requires it for as long as that consent is in use. Not
           exported; the app starts and stops it. See PlaybackCapture.
-          (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
         -->
         <service
             android:name=".recognition.PlaybackCaptureService"
@@ -491,7 +487,6 @@
           WorkManager promotes the download recovery worker before it starts the
           download service. Android 14+ requires the type to be declared on the
           library's service as well.
-          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
@@ -630,7 +625,6 @@
           Covers for Android Auto's browse screens, which read only content://
           artwork. Exported so the head unit can open it; it serves only covers
           the media session handed out. See playback/CarArtwork.
-          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         -->
         <provider
             android:name=".playback.CarArtworkProvider"

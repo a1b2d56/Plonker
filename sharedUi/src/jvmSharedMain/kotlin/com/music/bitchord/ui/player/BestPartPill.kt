@@ -67,8 +67,6 @@ import org.jetbrains.compose.resources.stringResource
  * Frosted like the ⋯ menu, blurring the cover under it, in a charcoal slab
  * under light ink and a pale one under the dark ink a bright cover gets, so
  * the label keeps its contrast either way.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 @Composable
 internal fun BestPartPill(

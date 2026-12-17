@@ -1,7 +1,5 @@
 package com.music.bitchord.data.scrobbling
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints

@@ -322,8 +322,6 @@ private const val SPOTIFY_CANVAS_RESUME_DELAY_MS = 1_000L
 /**
  * Draws as usual, and keeps what it drew in [layer] for a still taken later:
  * the backdrop a shared lyrics card sits on.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 private fun Modifier.recordBackdrop(layer: GraphicsLayer): Modifier = drawWithContent {
     layer.record { this@drawWithContent.drawContent() }
@@ -678,8 +676,7 @@ fun NowPlayingScreen(
     val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     // The current line on the player: gone with lyrics switched off, and gone
     // as well when only its preview is, the lyrics themselves still a tap on
-    // the lyrics button away. (The preview switch is ported from BitChord,
-    // github.com/kushagrasinghx/BitChord, GPL-3.0.)
+    // the lyrics button away.
     val lyricStripShown = syncedLyricsEnabled && !hideLyricsPreview
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     // A lambda, not a value: read by the lyric strip and panel in scopes of

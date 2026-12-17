@@ -5,8 +5,6 @@ package com.music.bitchord.ui.player
  * the row out of the queue; right files its song in a playlist and leaves the
  * row where it is. Short of the threshold, or toward an action the row doesn't
  * have, it settles back.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
  */
 internal enum class QueueSwipe { REMOVE, ADD_TO_PLAYLIST, SETTLE }
 

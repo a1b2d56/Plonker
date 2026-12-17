@@ -274,8 +274,6 @@ object MusicRecognitionService {
      * Ten seconds of what the phone is playing, or null where Android wouldn't
      * allow it. Cut short, with what came through so far, if the listener
      * stops the sharing from the status bar.
-     *
-     * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
      */
     @SuppressLint("MissingPermission")
     private suspend fun recordPhone(context: Context, consent: Consent): ByteArray? = captureLock.withLock {

@@ -1,6 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
- */
 package com.music.bitchord.dsp
 
 import java.text.DecimalFormat

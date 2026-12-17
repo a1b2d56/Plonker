@@ -223,9 +223,6 @@ object LyricsRepository {
      * high in the order (YouTube Music's often is one) can't shadow a
      * line-synced one further down. A result with nothing sung in it, only
      * breaks, is no lyrics at all: it neither wins nor stands in as plain.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3)
-     * and Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
      */
     internal suspend fun pick(
         racing: List<Pair<LyricsSource, suspend () -> Result?>>,

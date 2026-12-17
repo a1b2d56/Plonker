@@ -10,8 +10,7 @@
         <exclude domain="sharedpref" path="bitchord_sources.xml" />
         <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
         <!-- The addon token and its key alias; *_secure is encrypted, the
-             unsuffixed name is the plain file it replaces and its fallback.
-             (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+             unsuffixed name is the plain file it replaces and its fallback. -->
         <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
         <!-- Spotify access tokens and this install's Spotify device id. -->
@@ -23,11 +22,9 @@
         <!-- Downloads waiting to be fetched, kept so they survive the app being
              killed (see Downloads): session state too. -->
         <exclude domain="sharedpref" path="bitchord_download_jobs.xml" />
-        <!-- Party server, membership token and device identity: session state.
-             (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+        <!-- Party server, membership token and device identity: session state. -->
         <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
-        <!-- The key the party pseudonyms are derived from (see ListenTogether).
-             (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+        <!-- The key the party pseudonyms are derived from (see ListenTogether). -->
         <exclude domain="sharedpref" path="bitchord_party_secret.xml" />
         <!-- The in-app browser's cookie jar: the Google and Spotify logins. -->
         <exclude domain="root" path="app_webview" />
@@ -46,8 +43,7 @@
         <exclude domain="sharedpref" path="bitchord_sources.xml" />
         <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
         <!-- The addon token and its key alias; *_secure is encrypted, the
-             unsuffixed name is the plain file it replaces and its fallback.
-             (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+             unsuffixed name is the plain file it replaces and its fallback. -->
         <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
         <!-- Spotify access tokens and this install's Spotify device id. -->
@@ -59,11 +55,9 @@
         <!-- Downloads waiting to be fetched, kept so they survive the app being
              killed (see Downloads): session state too. -->
         <exclude domain="sharedpref" path="bitchord_download_jobs.xml" />
-        <!-- Party server, membership token and device identity: session state.
-             (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+        <!-- Party server, membership token and device identity: session state. -->
         <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
-        <!-- The key the party pseudonyms are derived from (see ListenTogether).
-             (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+        <!-- The key the party pseudonyms are derived from (see ListenTogether). -->
         <exclude domain="sharedpref" path="bitchord_party_secret.xml" />
         <!-- The in-app browser's cookie jar: the Google and Spotify logins. -->
         <exclude domain="root" path="app_webview" />

@@ -82,8 +82,6 @@ internal suspend fun renderLyricsShareCard(
  * the story's frosted panel — is drawn here into one base picture; the passage
  * is drawn over it per frame by [LyricsCardPainter], so the share video and the
  * sheet's preview can animate the words without laying anything out again.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 internal suspend fun lyricsCardPainter(
     context: Context,
@@ -292,8 +290,6 @@ private fun layoutStory(
  * With no position — the still card — every line is drawn lit.
  *
  * Not thread-safe: it reuses its paints. One instance per thread that draws.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 internal class LyricsCardPainter internal constructor(
     private val layout: CardLayout,
@@ -847,8 +843,6 @@ internal class LyricsCardPainter internal constructor(
 /**
  * The player's backdrop alone, [height] tall at the card's width: what the
  * share video sits on when it has no animated cover to play under the words.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 internal fun renderLyricsShareBackdrop(card: LyricsShareRequest, height: Int): Bitmap {
     val bitmap = Bitmap.createBitmap(CARD_W, height, Bitmap.Config.ARGB_8888)

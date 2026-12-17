@@ -70,8 +70,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * [SessionCallback] hands every browse call here; what a session does with
  * the player (custom commands, resuming the queue it holds) stays there.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @UnstableApi
 internal class LibraryBrowser(

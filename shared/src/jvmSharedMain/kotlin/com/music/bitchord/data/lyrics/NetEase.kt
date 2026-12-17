@@ -17,8 +17,6 @@ import kotlin.math.abs
  * copy is taken where there is one. The catalogue is strongest where
  * [KuGou]'s is, on Chinese, Japanese and Korean releases, and carries a good
  * share of everything else.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
  */
 object NetEase {
 
@@ -200,7 +198,6 @@ object NetEase {
 
     /** "label : name", the label short and colon-free; NetEase writes the colon either width. */
     private val CREDIT = Regex("""^[^:：]{1,24}[:：].+$""")
-
 
     @Serializable
     internal data class SearchResponse(val result: Result? = null) {

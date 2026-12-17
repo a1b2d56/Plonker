@@ -428,8 +428,6 @@ private const val JOINER_WORD_SIGHTINGS = 2
  *
  * Two spellings of one artist are one row, folded by [normalizedArtistName].
  * The first spelling wins, so the order on screen is the byline's.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 fun Song.openableArtists(): List<ArtistRef> {
     val out = LinkedHashMap<String, ArtistRef>()

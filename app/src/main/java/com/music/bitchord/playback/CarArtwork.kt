@@ -32,8 +32,6 @@ import java.util.concurrent.ConcurrentHashMap
  * The session swaps each remote cover for a key here, and [CarArtworkProvider]
  * serves only keys the session handed out, so the exported provider is never
  * a way for another app to make Plonker fetch a URL of its choosing.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 object CarArtwork {
     const val MAX_SIZE_PX = 1_024

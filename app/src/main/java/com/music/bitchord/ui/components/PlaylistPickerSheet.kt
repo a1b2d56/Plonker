@@ -303,11 +303,7 @@ fun PlaylistPickerSheet(
     }
 }
 
-/**
- * Find a playlist: the search box over the picker's list.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
- */
+/** Find a playlist: the search box over the picker's list. */
 @Composable
 private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) {
     Row(

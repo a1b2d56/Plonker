@@ -35,7 +35,6 @@ import com.music.bitchord.data.sources.WebCheckRunner
  * panel dropped in at the top, holding the site's own check box. Until then
  * the page sits out of sight above the screen, still attached, so the check
  * keeps running. See [WebCheckRunner].
- * (Ported from Mochy-Music, github.com/realidkroo/Mochy-Music, GPL-3.0.)
  */
 @Composable
 fun WebCheckCardHost() {

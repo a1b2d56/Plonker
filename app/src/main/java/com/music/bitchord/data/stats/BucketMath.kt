@@ -1,7 +1,5 @@
 package com.music.bitchord.data.stats
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.Locale

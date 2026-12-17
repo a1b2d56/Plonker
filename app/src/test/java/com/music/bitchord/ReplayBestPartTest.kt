@@ -20,8 +20,6 @@ import org.junit.Test
  * Pins where a song's best part starts, for the player's Best Part button and
  * the Replay year story: the bump in YouTube's "Most replayed" curve, else the
  * chorus in the lyrics, else a fixed point.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 class ReplayBestPartTest {
 

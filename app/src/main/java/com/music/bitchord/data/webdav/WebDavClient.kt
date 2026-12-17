@@ -286,7 +286,6 @@ object WebDavClient {
      * Features are set through [harden] because they are not all recognised by
      * every parser; where one is unsupported the rest still apply, and the
      * entity-resolution ones below are the ones that matter.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun xmlFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true

@@ -13,12 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The lock-screen lyrics ColorOS and OxygenOS read out of the session's metadata.
- *
- * The cases are adapted from LastWave's
- * (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
- */
+/** The lock-screen lyrics ColorOS and OxygenOS read out of the session's metadata. */
 class ColorOsLyricsTest {
 
     private val a = Song(videoId = "dQw4w9WgXcQ", title = "A \"song\"", artist = "歌手", thumbnailUrl = null)

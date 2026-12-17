@@ -4,10 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Which credited artists the track menu can open. Adapted from BitChord
- * (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
- */
+/** Which credited artists the track menu can open. */
 class ArtistCreditsTest {
     private fun song(
         artist: String = "Lead",

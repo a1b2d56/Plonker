@@ -18,8 +18,6 @@ import kotlin.random.Random
  *
  * [BitPerfectOutput] keeps one from the first track on, because each new
  * format opens a new output and the level must not jump between tracks.
- *
- * Adapted from Mochy (https://github.com/realidkroo/Mochy-Music, GNU GPL v3).
  */
 internal class SoftVolume(startDb: Double) {
 

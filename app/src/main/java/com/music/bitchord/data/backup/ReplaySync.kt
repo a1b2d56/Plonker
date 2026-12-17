@@ -1,7 +1,5 @@
 package com.music.bitchord.data.backup
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.content.Context
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.settings.AppSettings

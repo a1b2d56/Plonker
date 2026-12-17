@@ -19,10 +19,6 @@ import org.junit.Test
  * What Flow keeps between launches, round-tripped without Android: the mix
  * saved one day has to come back the same the next, and skip counts have to
  * stay small and fair.
- *
- * The snapshot cases are adapted from Auris
- * (https://github.com/OreoMuncher45/Auris),
- * app/src/test/java/com/music/bitchord/FlowSnapshotTest.kt. GNU GPL v3.
  */
 class FlowSnapshotTest {
 

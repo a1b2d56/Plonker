@@ -15,7 +15,7 @@ import com.music.bitchord.playback.VocalCutProcessor
  * Composite DSP chain executing BitChord's custom audio processors in their canonical sequence:
  *
  * AudioBlock(Float32) -> VocalCutProcessor -> SpatialAudioProcessor -> EqualizerProcessor
- *   -> JamesDspProcessor -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
+ * -> JamesDspProcessor -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
  *
  * Sing's vocal cut runs first: it removes the center the other stages would
  * otherwise widen, equalise and level along with everything else.
@@ -24,7 +24,6 @@ import com.music.bitchord.playback.VocalCutProcessor
  * loudness stages. It is a tone/space stage here, not a second output chain:
  * its own limiter protects the boosts it applies, then LoudnessProcessor has
  * the last word on level. It is bypassed entirely when switched off.
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
  *
  * Operates purely on in-place Float32 audio blocks without intermediate fixed-point quantization,
  * preserving full dynamic range and headroom.

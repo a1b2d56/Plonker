@@ -168,7 +168,6 @@ fun AudioPipelineDialog(
     val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
-    // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
     val jamesDsp by JamesDspPrefs.settings.collectAsStateWithLifecycle()
 
     val context = LocalContext.current

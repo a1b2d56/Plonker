@@ -18,8 +18,7 @@ object AndroidPresence {
         // Scoped to this process rather than stored: the open-app count only
         // needs to tell sessions that are open at the same time apart, and a
         // fresh UUID per launch cannot link one person's launches across
-        // restarts. (Ported from BitChord, github.com/kushagrasinghx/BitChord,
-        // GPL-3.0.)
+        // restarts.
         val presence = Presence(PresencePlatform.Android, UUID.randomUUID().toString())
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = presence.setOpen(true)

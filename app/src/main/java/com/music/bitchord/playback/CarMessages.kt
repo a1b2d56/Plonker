@@ -19,8 +19,6 @@ import kotlinx.coroutines.launch
  *
  * Android Auto reads errors off the platform session, which only the media
  * notification's controller reaches, so every message goes to that one.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @UnstableApi
 internal class CarMessages(

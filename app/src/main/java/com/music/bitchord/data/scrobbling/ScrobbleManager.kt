@@ -121,7 +121,6 @@ class ScrobbleManager(
             // a failed request used to mean a lost scrobble, so a commute with
             // no signal lost the whole commute. Delivery, retry and backoff are
             // ScrobbleRetry's problem now, and playback never waits on them.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             runCatching {
                 ScrobbleRetry.submitLastFm(
                     artist = scrobbleArtist,

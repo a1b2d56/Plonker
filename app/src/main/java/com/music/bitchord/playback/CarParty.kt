@@ -14,8 +14,6 @@ import kotlinx.coroutines.launch
  * Listen together from the car's Now Playing: a button that starts the same party
  * the phone's Listen together starts, then passengers scan its QR under Library,
  * and a button to leave it again.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @UnstableApi
 internal class CarParty(

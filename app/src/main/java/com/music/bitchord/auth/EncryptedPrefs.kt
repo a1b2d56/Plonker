@@ -40,7 +40,6 @@ internal object EncryptedPrefs {
      * Encrypted-only store for secrets that must never have a plaintext
      * fallback. Returns null when the Keystore or keyset cannot initialize or
      * read; callers must fail closed rather than write a plaintext copy.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      *
      * A keyset this device's Keystore can no longer unwrap is deleted and
      * recreated, as [open] does: its contents are unreadable either way, and

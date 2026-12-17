@@ -1,7 +1,5 @@
 package com.music.bitchord.ui.navigation
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import androidx.compose.foundation.lazy.LazyListState
 
 /** How far up a tab's list the climb to the top glides; anything further is jumped first. */

@@ -19,8 +19,6 @@ import kotlin.math.abs
  * mediaProjection type is running ([PlaybackCaptureService]). The consent
  * goes to an audio recorder and nothing else: no picture of the screen is
  * ever taken.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
  */
 object PlaybackCapture {
 

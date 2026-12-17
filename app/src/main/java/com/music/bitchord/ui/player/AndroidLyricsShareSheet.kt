@@ -423,8 +423,6 @@ private const val LYRICS_FILE_NAME = "lyrics.png"
 /**
  * What the card sits on: the player's gradient, or one of the song's animated
  * covers — which turns Save and Share into a video.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 private enum class ShareBackground(@param:StringRes val label: Int, val source: CanvasSource?) {
     GRADIENT(R.string.lyrics_share_gradient, null),
@@ -473,8 +471,6 @@ private fun ExportSpinner(progress: Int? = null) {
  * moment of the song the loop has reached — the syllable sweep, the lifts and
  * the held words, as in the player. The still [card] when there's no vocal to
  * follow, or until the painter is ready.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 @Composable
 private fun CardPreview(

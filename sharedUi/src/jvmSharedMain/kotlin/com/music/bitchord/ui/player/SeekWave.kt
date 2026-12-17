@@ -23,8 +23,7 @@ import kotlin.math.sin
 /*
  * The waveform seek bar: rounded crests rising off the played part of the bar
  * while the music plays, in four layers drifting rightwards at slightly
- * different speeds. Adapted from LastWave
- * (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
+ * different speeds.
  *
  * LastWave draws the waves in four colours from the artwork. Here they are the
  * bar's own ink at four strengths, the main layer exactly the fill's, so the

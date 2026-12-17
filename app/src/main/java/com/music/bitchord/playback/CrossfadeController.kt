@@ -456,7 +456,6 @@ class CrossfadeController(
         )
         val filterSwapAtF = filterSwapAt.toFloat()
 
-
         /**
          * Where the dry outgoing signal is killed and only its echo goes on:
          * the filter ride's bass handover. The send opens
@@ -761,7 +760,6 @@ class CrossfadeController(
      *
      * Internal so the service can move it after a version swap, which hands
      * the session to the other player without a blend.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     internal fun listenTo(target: ExoPlayer) {
         if (listeningTo === target) return
@@ -1035,7 +1033,6 @@ class CrossfadeController(
         if (configuredFadeMs() <= 0L) return
         // Repeat-all over a one-item queue resolves "next" to the current item:
         // blending it would be the same recording played against itself.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         if (isSelfTransition(player.currentMediaItemIndex, player.nextMediaItemIndex)) return
         val fade = fadeFor(duration)
         if (fade <= 0L) return
@@ -1081,7 +1078,6 @@ class CrossfadeController(
         val nextIndex = player.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET) return
         // One-item repeat-all: "next" is the song already playing, never a pair.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         if (isSelfTransition(player.currentMediaItemIndex, nextIndex)) return
         val nextItem = player.getMediaItemAt(nextIndex)
         // Even a manual catalogue match is still video-origin. AutoMix's
@@ -1465,7 +1461,6 @@ class CrossfadeController(
         val t0 = SystemClock.elapsedRealtimeNanos()
         // The standby's own copy of the queue is reused when it still matches
         // item for item, instead of copying the whole queue at every boundary.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         val reused = StandbyQueueTransfer.prepare(out, into, nextIndex, incomingCueTimeMs)
         val transferDurationUs = (SystemClock.elapsedRealtimeNanos() - t0) / 1000L
         queuedItemCount = out.mediaItemCount
@@ -1504,7 +1499,6 @@ class CrossfadeController(
         // for the incoming track from its very first decoded frame rather than
         // from the handoff, which is half a blend too late. Read from [out],
         // which the standby now mirrors.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         val inItem = out.getMediaItemAt(nextIndex)
         val after = into.nextMediaItemIndex
         val afterId = if (after in 0 until out.mediaItemCount) out.getMediaItemAt(after).mediaId else null
@@ -2026,7 +2020,6 @@ class CrossfadeController(
     ) {
         // Waveforms exist only for the mix view/preview. Decoding both decks
         // for a popup nobody opens wastes two cache reads on every boundary.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         if (!shouldPrefetchMixWaves(AppSettings.smartMixView.value, AppSettings.smartMixPreview.value)) return
         val span = (outEnd - outStart).coerceAtLeast(0.5)
         val pad = span * MIX_VIEW_CONTEXT + MIX_PREFETCH_PAD_SECONDS
@@ -2399,7 +2392,6 @@ class CrossfadeController(
         }
         finish()
     }
-
 
     // ---- The loop mix -------------------------------------------------------
     //
@@ -2879,7 +2871,6 @@ class CrossfadeController(
     /**
      * Frees the renderer once the retired sink is certain to have stopped
      * calling it, even when the service scope is cancelled first.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun closeLater(renderer: LoopMixRenderer) {
         closeLoopRendererLater(scope, LOOP_RENDERER_CLOSE_DELAY_MS, renderer)
@@ -3094,7 +3085,6 @@ class CrossfadeController(
         // Keep the retired timeline so the next transition can reuse it when it
         // still matches the active queue. StandbyQueueTransfer validates every
         // item before reuse and falls back to a full transfer on any mismatch.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         // This is the next transition's incoming player, and from its handoff
         // the session: a hold left on it would pause every track at its end.
         player.pauseAtEndOfMediaItems = false
@@ -3858,10 +3848,7 @@ class CrossfadeController(
         }
     }
 
-    /**
-     * See [onBlendHeadroom] and [crossfadeHeadroom].
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
-     */
+    /** See [onBlendHeadroom] and [crossfadeHeadroom]. */
     private fun headroomFor(incomingGain: Float, outgoingGain: Float): Float =
         crossfadeHeadroom(incomingGain, outgoingGain)
 
@@ -4355,29 +4342,21 @@ class CrossfadeController(
  * `1/sqrt(sum)` still permits ~1.19 full scale and hard clipping. Dividing by
  * the gain sum guarantees the pair cannot exceed full scale for any
  * correlation; it costs at most the extra trim at the overlap.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun crossfadeHeadroom(incomingGain: Float, outgoingGain: Float): Float {
     val sum = incomingGain.coerceAtLeast(0f) + outgoingGain.coerceAtLeast(0f)
     return if (sum <= 1f) 1f else 1f / sum
 }
 
-/**
- * True when the transition would pair the current item with itself.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
- */
+/** True when the transition would pair the current item with itself. */
 internal fun isSelfTransition(currentIndex: Int, nextIndex: Int): Boolean = currentIndex == nextIndex
 
-/**
- * Whether any surface can show a mix waveform, making prefetch worthwhile.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
- */
+/** Whether any surface can show a mix waveform, making prefetch worthwhile. */
 internal fun shouldPrefetchMixWaves(view: Any?, preview: Any?): Boolean = view != null || preview != null
 
 /**
  * Closes a native renderer after a delay even when the service scope that
  * scheduled it is cancelled: otherwise nativeDestroy never runs on teardown.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun closeLoopRendererLater(scope: CoroutineScope, delayMs: Long, renderer: AutoCloseable) {
     CoroutineScope(scope.coroutineContext + NonCancellable).launch {

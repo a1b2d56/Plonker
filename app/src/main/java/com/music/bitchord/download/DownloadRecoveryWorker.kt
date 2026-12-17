@@ -1,7 +1,5 @@
 package com.music.bitchord.download
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context

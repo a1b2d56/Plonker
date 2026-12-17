@@ -34,7 +34,6 @@ import org.json.JSONObject
  *
  * Only Plonker's own code asks for a check, with a page it names itself
  * ([MonochromeSession]): an addon or a server can't open one.
- * (Ported from Mochy-Music, github.com/realidkroo/Mochy-Music, GPL-3.0.)
  */
 object WebCheckRunner {
 

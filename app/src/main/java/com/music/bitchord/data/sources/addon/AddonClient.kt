@@ -388,7 +388,6 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                     // Followed by hand because OkHttp strips only Authorization;
                     // the addon's token and proof are custom headers and would
                     // otherwise be replayed to whatever host a redirect names.
-                    // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                     response.code in 300..399 -> {
                         redirect = response.header("Location")
                             ?.let { addonRedirectTarget(currentUrl, it) }
@@ -634,10 +633,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     }
 }
 
-/**
- * Resolves a redirect against the URL that produced it; null when unusable.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
- */
+/** Resolves a redirect against the URL that produced it; null when unusable. */
 internal fun addonRedirectTarget(currentUrl: String, location: String): String? =
     currentUrl.toHttpUrlOrNull()?.resolve(location)?.toString()
 

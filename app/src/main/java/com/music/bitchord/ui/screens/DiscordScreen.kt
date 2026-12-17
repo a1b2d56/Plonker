@@ -245,7 +245,6 @@ fun DiscordScreen(
 
         SettingsGroup(
             header = stringResource(R.string.rich_presence),
-            footer = stringResource(R.string.discord_presence_footer),
         ) {
             SettingsRow(
                 icon = discordIcon,

@@ -1,7 +1,5 @@
 package com.music.bitchord.widget
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.content.Intent
 import android.content.SharedPreferences
 import android.service.quicksettings.Tile

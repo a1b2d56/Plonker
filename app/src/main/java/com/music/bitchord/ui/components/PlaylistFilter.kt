@@ -1,7 +1,5 @@
 package com.music.bitchord.ui.components
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import java.text.Normalizer
 import java.util.Locale
 

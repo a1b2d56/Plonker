@@ -32,7 +32,6 @@ class SleepTimerTest {
     }
 
     // The sleep timer pauses through the session player when there is one.
-    // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
     private fun fakePlayer(): Player = Proxy.newProxyInstance(
         Player::class.java.classLoader,
         arrayOf(Player::class.java),

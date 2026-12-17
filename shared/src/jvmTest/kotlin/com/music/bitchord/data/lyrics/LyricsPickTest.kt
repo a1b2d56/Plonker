@@ -11,11 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Which provider's answer the lyrics lookup keeps. Adapted from BitChord
- * (https://github.com/kushagrasinghx/BitChord, GNU GPL v3) and Auris
- * (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
- */
+/** Which provider's answer the lyrics lookup keeps. */
 class LyricsPickTest {
 
     private fun result(source: LyricsSource, timeMs: Long) =

@@ -40,7 +40,6 @@ import kotlinx.coroutines.launch
  * players at every crossfade. [sessionPlayer] is the session's own player,
  * which the timer pauses through so Cast or the watch stops too while one of
  * them is the speaker.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  *
  * [volumeBusy] is whether something else is driving the players' volume right
  * now: a crossfade or a version swap. The timer's fade stays off the volume
@@ -72,7 +71,6 @@ internal class PlaybackHistoryAndSleepTimer(
     /**
      * Pauses through the session wrapper, so a sleep timer stops whichever
      * destination is actually sounding: the phone, Cast, or the watch.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      *
      * At once, not eased out like a listener's pause: "after this song" lands
      * as the next song starts, and a fade would let that be heard.
@@ -427,7 +425,6 @@ internal class PlaybackHistoryAndSleepTimer(
         val endMs = System.currentTimeMillis()
         scope.launch {
             // Queued first, sent second: the listen survives the process now.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             ScrobbleRetry.submitListenBrainz(
                 song = song,
                 startMs = startMs,
@@ -492,6 +489,5 @@ internal object SleepFade {
 /**
  * The session wrapper when present, because it routes pause to the active
  * speaker.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun sleepPauseTarget(sessionPlayer: Player?, localPlayer: Player?): Player? = sessionPlayer ?: localPlayer

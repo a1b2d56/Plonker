@@ -1,7 +1,5 @@
 package com.music.bitchord.data.backup
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context

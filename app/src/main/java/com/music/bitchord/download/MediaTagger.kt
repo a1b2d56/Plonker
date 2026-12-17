@@ -179,7 +179,6 @@ object MediaTagger {
      * be running. Deleting a track forgets its metadata but not the shared
      * cover file, so without this sweep every cover ever downloaded is kept
      * forever.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     internal fun orphanedArtwork(
         root: File,

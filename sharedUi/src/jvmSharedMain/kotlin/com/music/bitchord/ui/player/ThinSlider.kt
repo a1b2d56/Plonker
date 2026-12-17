@@ -276,8 +276,6 @@ fun ThinSlider(
             // like a release; without this the bar was invisible to TalkBack.
             // What it reads is rounded to a hundredth, so a playing seek bar's value
             // changes once a percent rather than on every tick of the playhead.
-            // After ArchiveTune's seek bar (github.com/rukamori/ArchiveTune,
-            // GPL-3.0).
             .clearAndSetSemantics {
                 semanticsLabel?.let { contentDescription = it }
                 progressBarRangeInfo = ProgressBarRangeInfo(

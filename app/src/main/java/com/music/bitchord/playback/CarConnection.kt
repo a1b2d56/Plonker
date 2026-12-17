@@ -20,8 +20,6 @@ import kotlinx.coroutines.withContext
  * connecting, and its controller is dropped after five idle minutes mid-drive.
  *
  * [onChange] runs on the main thread each time the answer changes.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 internal class CarConnection(
     private val context: Context,

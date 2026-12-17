@@ -9,10 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
 
-/**
- * The listener's pause, eased out. Adapted from LastWave
- * (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
- */
+/** The listener's pause, eased out. */
 class PauseFadeTest {
 
     /** A player playing [song] until something pauses it, logging what is done to it. */

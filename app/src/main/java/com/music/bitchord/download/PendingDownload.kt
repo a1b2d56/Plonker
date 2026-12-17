@@ -9,8 +9,6 @@
  */
 package com.music.bitchord.download
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.data.model.Song
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer

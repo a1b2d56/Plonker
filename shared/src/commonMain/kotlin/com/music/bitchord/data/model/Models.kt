@@ -442,8 +442,7 @@ enum class SearchFilter(
     COMMUNITY_PLAYLISTS("Community Playlists", "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
     /**
      * Only what is in the account's YouTube Music library: saved songs, albums,
-     * artists and playlists, and uploads. (Ported from BitChord,
-     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     * artists and playlists, and uploads.
      */
     LIBRARY("Library", "agIYBA==", requiresAuth = true),
 }
@@ -622,8 +621,6 @@ data class HomeFeed(
  * One of the chips across the top of YouTube Music's Home: Energize, Workout,
  * Relax, Podcasts and the rest. They're the server's own, named in the
  * listener's language. [params] asks FEmusic_home for that chip's feed.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 data class HomeChip(
     val title: String,

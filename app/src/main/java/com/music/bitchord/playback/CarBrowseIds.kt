@@ -7,8 +7,6 @@ import java.util.Locale
 /*
  * The ids Android Auto's browse rows carry, and the matching a voice or typed
  * search falls back on with no signal. Pure, so unit tests reach all of it.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 
 /** A car row from a list this run no longer holds, or holds for another account. */

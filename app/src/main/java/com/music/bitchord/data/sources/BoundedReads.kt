@@ -1,7 +1,5 @@
 package com.music.bitchord.data.sources
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream

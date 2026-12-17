@@ -170,7 +170,6 @@ internal class SessionCallback(
             // A head unit gets the same bounded window used for queue
             // restoration, not a multi-megabyte Binder payload of thousands
             // of fully-described MediaItems.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             val count = activePlayer.mediaItemCount
             val currentIndex = activePlayer.currentMediaItemIndex.coerceIn(0, count - 1)
             val window = LastPlayed.window(count, currentIndex)

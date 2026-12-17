@@ -267,8 +267,7 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
         // One credit has one page. A collaboration has a page per name, and
         // the row alone can't say which was meant, so its credits are offered
         // to pick from instead of the lead opening and the rest being out of
-        // reach. Adapted from BitChord
-        // (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+        // reach.
         onOpenArtist = { credited ->
             if (credited.size > 1) {
                 env.close()

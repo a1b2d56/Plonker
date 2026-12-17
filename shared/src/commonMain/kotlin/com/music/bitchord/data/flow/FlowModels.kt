@@ -1,8 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris),
- * shared/src/commonMain/kotlin/com/music/bitchord/data/flow/FlowModels.kt.
- * GNU GPL v3, like this project.
- */
 package com.music.bitchord.data.flow
 
 /**

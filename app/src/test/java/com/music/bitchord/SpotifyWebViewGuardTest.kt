@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.auth.chromeVersionOf
 import com.music.bitchord.data.canvas.isAllowedSpotifyWebUrl
 import org.junit.Assert.assertEquals

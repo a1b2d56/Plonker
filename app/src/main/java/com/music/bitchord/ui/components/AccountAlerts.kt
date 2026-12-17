@@ -124,8 +124,6 @@ fun ListenBrainzTokenAlert(
  * asking Last.fm whether it has been approved, and this says so. The button
  * stays live in that state so a page closed by accident can be opened again.
  * No username or password passes through the app.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable

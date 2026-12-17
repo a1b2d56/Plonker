@@ -276,7 +276,7 @@ class HiresDirectSourceTest {
 
     @Test
     fun `kind carries the branded display name`() {
-        assertEquals("BitChord Hi-Res Lossless Addon", SourceRegistry.HIRES_DISPLAY_NAME)
+        assertEquals("Plonker Hi-Res Lossless", SourceRegistry.HIRES_DISPLAY_NAME)
         assertEquals(SourceKind.HIRES, source().kind)
     }
 

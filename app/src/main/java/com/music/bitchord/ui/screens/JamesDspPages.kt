@@ -1,6 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
- */
 package com.music.bitchord.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1005,13 +1002,13 @@ internal fun PresetsPage(
         RowDivider()
         SettingsRow(
             title = "Import preset",
-            subtitle = "Open a RootlessJamesDSP .tar archive",
+            subtitle = "Open a .tar preset archive",
             onClick = onImport,
         )
         RowDivider()
         SettingsRow(
             title = "Export current settings",
-            subtitle = "Write a RootlessJamesDSP-compatible archive",
+            subtitle = "Save current settings as a .tar archive",
             onClick = onExport,
         )
     }

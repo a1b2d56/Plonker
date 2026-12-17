@@ -72,8 +72,7 @@ internal fun ContentPreferencesSettingsGroup(
         }
         // Hide AI-generated music, and under it, while it is on, what it hides
         // by: the likely channels too or not, the lists themselves, and the
-        // community that keeps them. (As in ArchiveTune,
-        // github.com/rukamori/ArchiveTune, GPL-3.0.)
+        // community that keeps them.
         val hideAiMusicTitle = stringResource(R.string.hide_ai_music)
         row(hideAiMusicTitle, "ai", "artificial", "generated", "slop", "aislist", "channel", "filter") {
             SettingsRow(

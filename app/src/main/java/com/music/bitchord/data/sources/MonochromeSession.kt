@@ -39,7 +39,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *
  * Every request names Plonker and its version rather than borrowing a
  * browser's, which Monochrome has asked of the apps that use it.
- * (Ported from Mochy-Music, github.com/realidkroo/Mochy-Music, GPL-3.0.)
  */
 object MonochromeSession {
     private const val TAG = "BitChord"

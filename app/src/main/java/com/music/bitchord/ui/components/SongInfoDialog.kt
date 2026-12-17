@@ -100,7 +100,6 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
             // actions below it: in a short window (landscape, split screen) it
             // takes what they leave and scrolls, where its full height pushed
             // Done past the edge. Wherever the rows fit nothing changes.
-            // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
             SubcomposeLayout(Modifier.fillMaxWidth().weight(1f, fill = false)) { constraints ->
                 val rowsHeight = subcompose("rows") { SongInfoStandardRows(info, song) }
                     .first().measure(constraints.copy(maxHeight = Constraints.Infinity)).height
@@ -222,8 +221,6 @@ private fun SongInfoRow(label: String, value: String?) {
 /**
  * One credit under the standard rows: the role small and dimmed, the names
  * below it at full size.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 @Composable
 private fun SongInfoCreditRow(role: String, names: String) {

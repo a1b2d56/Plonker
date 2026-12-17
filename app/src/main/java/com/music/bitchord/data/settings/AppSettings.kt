@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import com.music.bitchord.playback.SingMethod
 
-
 /**
  * Whether a stream started under this ceiling may be served by [kind].
  *
@@ -149,7 +148,6 @@ enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
 
-
 /**
  * Which of the equaliser's two tabs is driving the sound.
  *
@@ -239,7 +237,6 @@ object AppSettings {
      * Ask for a quality each time one song is downloaded from its menu, with
      * [downloadQuality] ticked as the suggestion. Albums, playlists and
      * automatic downloads still follow [downloadQuality] alone. Off by default.
-     * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
      */
     val askDownloadQuality = MutableStateFlow(false)
 
@@ -590,7 +587,6 @@ object AppSettings {
      */
     val onboardingComplete = MutableStateFlow(false)
 
-
     /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
     val highPerformanceMode = MutableStateFlow(false)
 
@@ -624,14 +620,13 @@ object AppSettings {
     /**
      * Keeps the current lyric line off the player while [syncedLyrics] stays
      * on: the lyrics are still fetched, and open in full from the player's
-     * lyrics button. (Ported from BitChord, github.com/kushagrasinghx/BitChord,
-     * GPL-3.0.)
+     * lyrics button.
      */
     val hideLyricsPreview = MutableStateFlow(false)
 
     /**
      * Draws the Plonker mark on a shared lyrics card; remembered, so someone who
-     * takes it off keeps it off. Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
+     * takes it off keeps it off.
      */
     val lyricsCardLogo = MutableStateFlow(true)
 
@@ -674,7 +669,6 @@ object AppSettings {
      * community list of AI music channels, out of Home, Explore, search and
      * what radio and AutoPlay queue up. Pages the listener opens and their own
      * library stay as they are. See [com.music.bitchord.data.AiChannelFilter].
-     * (As in ArchiveTune, github.com/rukamori/ArchiveTune, GPL-3.0.)
      */
     val hideAiMusic = MutableStateFlow(false)
 
@@ -695,7 +689,6 @@ object AppSettings {
     val sponsorBlockSkipSelfPromo = MutableStateFlow(true)
     val sponsorBlockSkipIntroOutro = MutableStateFlow(true)
     val sponsorBlockShowToast = MutableStateFlow(true)
-
 
     /** Music videos are square wherever they show — see [com.music.bitchord.ui.components.VideoThumbnails]. */
     val squareVideoThumbnails = MutableStateFlow(false)
@@ -868,24 +861,20 @@ object AppSettings {
     /**
      * Puts the song's whole length on the right under the player's seek bar,
      * where the time left counts down otherwise. Off by default, the countdown
-     * being the player's own look. (Ported from BitChord,
-     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     * being the player's own look.
      */
     val showTotalDuration = MutableStateFlow(false)
 
     /**
      * Waves rising off the played part of the player's seek bar while the
      * music plays. Off by default, the plain bar being the player's own look.
-     * (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native,
-     * GPL-3.0.)
      */
     val waveformSeekBar = MutableStateFlow(false)
 
     /**
      * The player's like button sends a heart to the artwork on a like, and
      * breaks it on an unlike. On by default: it plays only on that tap, and
-     * "Reduce animation" stops it anyway. (Adapted from LastWave,
-     * github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     * "Reduce animation" stops it anyway.
      */
     val likeAnimation = MutableStateFlow(true)
 
@@ -1070,8 +1059,7 @@ object AppSettings {
     /**
      * The listener's own tags for their playlists, and which playlists have
      * them: the chips over the Library's playlists. Kept on this device only.
-     * Written by [updatePlaylistTags]. (As in ArchiveTune,
-     * github.com/rukamori/ArchiveTune, GPL-3.0.)
+     * Written by [updatePlaylistTags].
      */
     val playlistTags = MutableStateFlow(PlaylistTags.EMPTY)
 
@@ -1300,8 +1288,7 @@ object AppSettings {
         // Installs the bundled IRs/DDCs/Liveprog scripts and loads the DSP
         // preferences. Kept separate from this class because the namespaces
         // and keys are RootlessJamesDSP's, so its preset archives load
-        // unchanged. Adapted from Auris
-        // (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+        // unchanged.
         com.music.bitchord.dsp.JamesDspPrefs.init(context)
         com.music.bitchord.dsp.JamesDspProfiles.init(context)
         readAll()
@@ -1739,7 +1726,6 @@ object AppSettings {
         )
     }
 
-
     private fun watchConnection(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
         var pendingCheck: Job? = null
@@ -1865,9 +1851,6 @@ object AppSettings {
             )
         }
     }
-
-
-
 
     fun setAutoplay(value: Boolean) {
         autoplay.value = value
@@ -2327,7 +2310,6 @@ object AppSettings {
         prefs.edit().putString(KEY_THEME, value.name).apply()
     }
 
-
     fun setHapticFeedbackEnabled(value: Boolean) {
         hapticFeedbackEnabled.value = value
         com.music.bitchord.ui.haptics.HapticSettings.enabled = value
@@ -2728,7 +2710,6 @@ object AppSettings {
         // Disconnecting is a sign-out: the listens waiting to be delivered
         // belong to the account that just left and must not be sent under the
         // next one, nor left on disk for it to find.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         if (value.isBlank()) ScrobbleRetry.clearLastFm()
     }
 

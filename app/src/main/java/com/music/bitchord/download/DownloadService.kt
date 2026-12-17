@@ -36,7 +36,6 @@ import kotlinx.coroutines.launch
  * [DrainSupervisor]'s decision, not this class's: that is where the
  * enqueue-during-shutdown race is closed, and it is testable there in a way a
  * `Service` subclass is not.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 class DownloadService : Service() {
 
@@ -52,7 +51,6 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         Downloads.serviceAlive = true
         createChannel()
         supervisor = DrainSupervisor(
@@ -80,7 +78,6 @@ class DownloadService : Service() {
         if (intent?.action == ACTION_CANCEL_ALL) {
             // Records the id without starting a drain: this request is the user
             // asking for everything in flight to stop.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             supervisor.onStartCommand(startId, drain = false)
             Downloads.active.value.keys.toList().forEach(Downloads::cancel)
             supervisor.cancelAll()
@@ -90,7 +87,6 @@ class DownloadService : Service() {
         // Records the id even when a drain is already running — see
         // DrainSupervisor: the id is what stops a stop decision from landing on
         // work that arrived after it.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         supervisor.onStartCommand(startId)
         // Not sticky: a queue is a list of things asked for in a session, and
         // reviving the service without one would put up a notification about
@@ -171,7 +167,6 @@ class DownloadService : Service() {
         // Nothing can drain the queue now. Work that has a durable job stays
         // queued so the recovery worker can restart this service; only work
         // with no journal entry is reported as interrupted.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         Downloads.onStopped(this)
         // Cancelled only once the queue holds those tracks again. A job
         // cancelled first could reach its cancellation path before the hand

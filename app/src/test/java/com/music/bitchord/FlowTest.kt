@@ -25,9 +25,6 @@ import kotlin.random.Random
 /**
  * Flow's rules and its mix builder, run without Android or the network: the
  * radio is a stand-in that answers from a table.
- *
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris),
- * app/src/test/java/com/music/bitchord/FlowTest.kt. GNU GPL v3.
  */
 class FlowTest {
 

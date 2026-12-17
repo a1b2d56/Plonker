@@ -46,7 +46,6 @@ internal const val MAX_MODULE_INDEX_BYTES = 4L * 1024 * 1024
  * address, `localhost`, a bare name or a `.local`-style name). Module code
  * runs in the app, so a plain-HTTP download from anywhere else could be
  * swapped for something else on the way.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun isAllowedModuleDownload(url: String): Boolean {
     val parsed = url.toHttpUrlOrNull() ?: return false
@@ -55,10 +54,8 @@ internal fun isAllowedModuleDownload(url: String): Boolean {
 
 /**
  * Fetches a module index, downloads and loads module JS, and calls the
- * module's exported search/stream functions.
- *
- * Ported from Convx's `ModuleManager`, adapted to use BitChord's shared
- * [Http.client] OkHttp instance rather than a separate Ktor client.
+ * module's exported search/stream functions via the shared [Http.client]
+ * OkHttp instance.
  *
  * One instance should be held per [ModuleSource] config so that loaded
  * engines survive across successive search calls.
@@ -161,7 +158,6 @@ class ModuleManager {
                             throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
                         }
                         // Bounded: an index is read whole into memory.
-                        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                         val body = resp.body.byteStream()
                             .use { readBounded(it, MAX_MODULE_INDEX_BYTES) }
                             .toString(Charsets.UTF_8)
@@ -244,7 +240,6 @@ class ModuleManager {
             TrackLog.d(TAG, "  Resolved download URL: ${redactModuleUrl(downloadUrl)}")
             // Module code runs in the app: HTTPS only, before and after any
             // redirect, and no bigger than a module has any reason to be.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             if (!isAllowedModuleDownload(downloadUrl)) {
                 throw Exception("Module ${module.id} must be served over HTTPS")
             }

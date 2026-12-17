@@ -757,7 +757,6 @@ private fun DownloadRow(
  * The qualities one song can be downloaded at, for "Ask for each song" (see
  * [AppSettings.askDownloadQuality]): best first, with roughly what each costs,
  * and the Download quality setting ticked as the suggestion.
- * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
  */
 @Composable
 private fun DownloadQualityPage(
@@ -1226,7 +1225,6 @@ internal fun SheetHeading(text: String) {
         modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 4.dp),
     )
 }
-
 
 /** What the Sing row shows beside its label: nothing while Sing is off. */
 @Composable

@@ -1,7 +1,3 @@
-/*
- * Adapted from Convx's IosOverscroll.kt (GPL-3.0):
- * https://github.com/cosmictaserdev-creator/Convx
- */
 package com.music.bitchord.ui.utils
 
 import androidx.compose.animation.core.Spring

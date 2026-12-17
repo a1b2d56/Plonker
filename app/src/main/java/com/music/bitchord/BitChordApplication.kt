@@ -186,7 +186,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         LyricsTranslation.translator = { AppSettings.currentTranslator() }
         // The durable scrobble queue: it has to be open before the first listen
         // can be accepted, and delivery starts from the flush below.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         ScrobbleRetry.install(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
@@ -296,7 +295,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // [Downloads.init] (the record is the reference) and off the joined
         // thread, because deleting files is not something the first frame should
         // wait for, and the age guard means nothing in flight can match.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         CoroutineScope(Dispatchers.IO).launch {
             Downloads.reclaimOrphanedPackages(this@BitChordApplication)
             Downloads.reclaimOrphanedArtwork(this@BitChordApplication)

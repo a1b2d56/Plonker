@@ -1,5 +1,4 @@
 # JamesDSP native engine for Plonker.
-# Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
 #
 # Plonker already owns the decoded Float32 stream before it reaches the audio
 # sink (see DspChain / PrecisionAudioSink), so JamesDSP runs in-process on

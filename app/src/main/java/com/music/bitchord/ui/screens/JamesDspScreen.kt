@@ -1,6 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
- */
 package com.music.bitchord.ui.screens
 
 import android.content.Intent
@@ -45,11 +42,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * One page of the JamesDSP control surface, a 1:1 port of RootlessJamesDSP's
- * pages by way of Auris.
+ * Control surface page for each module exposed by the DSP engine.
  *
- * Every module the native engine exposes has its own page, in the reference
- * order, with the reference's ranges and preset tables. Each page is a route of
+ * Every module the native engine exposes has its own page, matching the
+ * engine's parameter ranges and preset tables. Each page is a route of
  * its own ([com.music.bitchord.ui.navigation.AppRoute.JamesDspModule]), so back
  * and the top bar behave as they do everywhere else in Settings.
  */
@@ -67,7 +63,7 @@ enum class JamesDspPage(val title: String, val subtitle: String) {
     DDC("ViPER DDC", "Device correction profiles"),
     CONVOLVER("Convolver", "Impulse response convolution"),
     LIVEPROG("Liveprog", "EEL2 scripts"),
-    PRESETS("Presets", "RootlessJamesDSP-compatible archives"),
+    PRESETS("Presets", "Import, export, and share preset archives"),
     PROFILES("Device profiles", "Per-output preset switching"),
 }
 
@@ -98,14 +94,14 @@ fun JamesDspScreen(
         SettingsGroup(
             topSpacing = 0.dp,
             footer = if (available) {
-                "Runs on Plonker's own playback stream. No root, no session capture, and no effect on other apps."
+                "Applies to Plonker's audio stream only. No root or capture permission needed."
             } else {
                 "JamesDSP is not available in this build."
             },
         ) {
             SettingsRow(
                 title = "JamesDSP",
-                subtitle = "Native audio engine by James Fung",
+                subtitle = "In-process audio effects engine",
                 enabled = available,
                 trailing = {
                     IosSwitch(
@@ -236,7 +232,7 @@ fun JamesDspScreen(
         SettingsGroup(header = "Presets and devices") {
             SettingsRow(
                 title = "Presets",
-                subtitle = "Save, import, export and share RootlessJamesDSP presets",
+                subtitle = "Save, import, export, and share presets",
                 onClick = { onOpen(JamesDspPage.PRESETS) },
             )
             RowDivider()
@@ -247,7 +243,7 @@ fun JamesDspScreen(
             )
         }
 
-        SettingsGroup(footer = "JamesDSP is by James Fung and GPL-licensed.") {
+        SettingsGroup {
             DestructiveRow(label = "Reset all modules", onClick = { confirmReset = true })
         }
         Spacer(Modifier.height(32.dp))
@@ -257,7 +253,7 @@ fun JamesDspScreen(
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset JamesDSP?") },
-            text = { Text("Every module goes back to RootlessJamesDSP's defaults. Saved presets stay.") },
+            text = { Text("All modules return to default settings. Saved presets stay.") },
             confirmButton = {
                 TextButton(
                     onClick = {

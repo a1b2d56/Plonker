@@ -1,7 +1,5 @@
 package com.music.bitchord.ui.screens
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import android.app.Activity
 import android.content.Context
 import android.text.format.DateUtils

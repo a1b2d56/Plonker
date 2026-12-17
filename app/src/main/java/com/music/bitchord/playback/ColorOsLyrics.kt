@@ -25,8 +25,6 @@ import java.util.Locale
  * to another track, or back to this one, starts a new generation, and lyrics
  * that arrive for a generation that has passed are turned away, so a slow
  * source can never put one song's words under another.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
  */
 internal class ColorOsLyrics {
 

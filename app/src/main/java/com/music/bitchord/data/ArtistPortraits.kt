@@ -11,8 +11,6 @@ package com.music.bitchord.data
  * Small and process-wide: an artist seen in one menu is not looked up again in
  * the next. A page that answers without a picture is remembered as such; a page
  * that fails is not, so a later menu can try again.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 object ArtistPortraits {
     private const val CACHE_SIZE = 64

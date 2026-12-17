@@ -62,8 +62,6 @@ import com.music.bitchord.ui.icons.SfIcons
  * Each row is the artist's name and, once their page has answered, that page's
  * own picture. A placeholder stands in while it loads, and for an artist whose
  * page has none.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @Composable
 internal fun ArtistPickerDialog(

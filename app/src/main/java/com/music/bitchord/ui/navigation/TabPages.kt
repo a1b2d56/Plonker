@@ -162,8 +162,7 @@ fun HomeTab(
     // rest. A chip's feed is YouTube's own, so it goes through Home's filters
     // too, while Flow, Top Picks and the moods, the page's own shelves, step
     // aside. Offline there is nothing to narrow, so the chips step aside
-    // instead. (Adapted from BitChord, https://github.com/kushagrasinghx/BitChord,
-    // GNU GPL v3.)
+    // instead.
     val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
     val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
@@ -362,8 +361,6 @@ fun ExploreTab(
 /**
  * Radio: YouTube Music's "Mixed for you" mixes, laid out as stations, My
  * Mixes and a shelf per mood. See [MixesScreen].
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 @Composable
 fun RadioTab(

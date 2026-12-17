@@ -17,8 +17,6 @@ import java.nio.file.StandardCopyOption
  * Kept in [file] between runs, one line a miss; with no file, for this run
  * only. It is a cache: a file that can't be read or written costs a lookup,
  * nothing more.
- *
- * Adapted from Mochy (https://github.com/realidkroo/Mochy-Music, GNU GPL v3).
  */
 class LyricsMisses(
     private val file: () -> File?,

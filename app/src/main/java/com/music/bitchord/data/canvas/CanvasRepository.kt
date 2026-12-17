@@ -122,8 +122,6 @@ object CanvasRepository {
      * each, rather than first-hit-wins. A clip from Tidal, Monochrome or the
      * community index comes back under [CanvasSource.OTHER]. Each search is
      * held to [CanvasArtwork.matches].
-     *
-     * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
      */
     suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
         val playing = cached(song)

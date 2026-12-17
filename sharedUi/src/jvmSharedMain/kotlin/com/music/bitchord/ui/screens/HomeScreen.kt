@@ -174,8 +174,6 @@ fun HomeScreen(
      * Relax…). The row is only drawn when [onChipSelect] is set. While one is
      * [selectedChip], [state] is that chip's feed and the page's own shelves
      * (Top Picks, Find Your Mood, Recents) step aside, as on the official app.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     chips: List<HomeChip> = emptyList(),
     selectedChip: HomeChip? = null,
@@ -312,8 +310,6 @@ fun HomeScreen(
  * Home's chips: "All", then YouTube Music's own. The app's one look for "pick
  * one of these", the same selector as Search's filters; it scrolls, with the
  * selection kept in view, once the chips outgrow the width.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @Composable
 private fun HomeChipRow(

@@ -447,8 +447,6 @@ private fun RowScope.PickAction(
  * one unbroken take. The last line of a run (when [nextPicked] isn't the line
  * right after it) stops where the provider says it was sung until, or at the
  * next stamp — but never runs on through a long instrumental after it.
- *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
  */
 internal fun singWindow(lines: List<LyricLine>, index: Int, nextPicked: Int?): Pair<Long, Long>? {
     val line = lines.getOrNull(index) ?: return null

@@ -1048,8 +1048,7 @@ private fun InlineQueueRow(
     // recompositions, so they read the row's callbacks through these. A song
     // added, moved or taken out above this row changes its timeline index, and
     // a swipe still holding the index from the row's first composition took
-    // out whichever song had come to sit there. Adapted from Auris
-    // (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+    // out whichever song had come to sit there.
     val currentOnRemove by rememberUpdatedState(onRemove)
     val currentOnAddToPlaylist by rememberUpdatedState(onAddToPlaylist)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
@@ -1062,7 +1061,6 @@ private fun InlineQueueRow(
     }
 
     // Left takes the row out of the queue; right files its song in a playlist.
-    // Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
     val canRemove = !isCurrent && !locked && !lifted && selected == null
     val canAdd = !isCurrent && !lifted && selected == null && onAddToPlaylist != null
     val swipeGesture = if (canRemove || canAdd) {

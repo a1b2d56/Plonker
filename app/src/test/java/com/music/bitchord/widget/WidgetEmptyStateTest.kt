@@ -1,7 +1,5 @@
 package com.music.bitchord.widget
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test

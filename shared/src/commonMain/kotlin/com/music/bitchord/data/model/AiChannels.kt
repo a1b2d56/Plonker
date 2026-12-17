@@ -3,8 +3,7 @@ package com.music.bitchord.data.model
 /**
  * YouTube channels that put out AI-generated music, from AiSList
  * (https://aisloplist.com), a list the community keeps. What Hide
- * AI-generated music leaves out. (As in ArchiveTune,
- * github.com/rukamori/ArchiveTune, GPL-3.0.)
+ * AI-generated music leaves out.
  *
  * The list names each channel by its handle, "@somechannel", and a YouTube
  * Music row never carries a handle. It carries the artist's name, and an AI

@@ -15,8 +15,7 @@
     <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
     <!-- The addon token and the key alias it is bound to (see AddonAuth).
          *_secure is the encrypted store; the unsuffixed name is the plain file
-         it replaces, and its fallback when the Keystore is unusable.
-         (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+         it replaces, and its fallback when the Keystore is unusable. -->
     <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
     <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
     <!-- Spotify access tokens and this install's Spotify device id (see SpotifyToken). -->
@@ -29,10 +28,10 @@
          killed (see Downloads): session state too. -->
     <exclude domain="sharedpref" path="bitchord_download_jobs.xml" />
     <!-- The party server, membership token and device identity: session
-         state, not backup data. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+         state, not backup data. -->
     <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
     <!-- The key the party pseudonyms are derived from, in its Keystore-backed
-         store (see ListenTogether). (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+         store (see ListenTogether). -->
     <exclude domain="sharedpref" path="bitchord_party_secret.xml" />
     <!-- The in-app browser's cookie jar: the Google and Spotify logins. -->
     <exclude domain="root" path="app_webview" />

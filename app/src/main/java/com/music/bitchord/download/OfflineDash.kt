@@ -104,7 +104,6 @@ internal object OfflineDash {
                 onProgress((index + 1).toLong(), remotes.size.toLong())
                 // Headroom only, as in [OfflineHls]: segment lengths are not
                 // known ahead, but a full device stops the package here.
-                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                 DownloadStore.requireTransferSpace(context, null)
             }
 

@@ -6,8 +6,7 @@ import kotlin.random.Random
 
 /**
  * A word of the listener's own for sorting playlists: "Workout", "Sunday
- * morning", "For the car". (As in ArchiveTune, github.com/rukamori/ArchiveTune,
- * GPL-3.0.)
+ * morning", "For the car".
  *
  * [id] stays put for as long as the tag lives, so renaming one keeps it on
  * every playlist that has it.

@@ -1,7 +1,5 @@
 package com.music.bitchord.playback
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import org.junit.Assert.assertFalse

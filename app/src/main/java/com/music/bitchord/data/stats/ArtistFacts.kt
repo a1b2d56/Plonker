@@ -262,8 +262,6 @@ object ArtistFacts {
      * name and aliases. An alias is often the only place the name a person sees
      * on YouTube Music is written down: a K-pop group filed under its Hangul
      * name, or an act that has since been renamed.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     internal fun musicBrainzQuery(name: String): String =
         "\"" + name.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -277,8 +275,6 @@ object ArtistFacts {
      * Among several artists sharing the name the first is taken, since
      * MusicBrainz ranks the one people mean first. Its tags are read most-voted
      * first and kept only where they are genres.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     internal fun genresFromMusicBrainz(body: String, name: String): List<String> {
         val artists = runCatching {

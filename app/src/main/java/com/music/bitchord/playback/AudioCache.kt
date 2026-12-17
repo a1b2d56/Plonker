@@ -1353,8 +1353,6 @@ object AudioCache {
      * under that entry.
      *
      * Null until the cache and the player's upstream exist.
-     *
-     * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
      */
     fun opusShareSource(videoId: String): Pair<DataSource.Factory, Uri>? {
         if (!::cache.isInitialized) return null

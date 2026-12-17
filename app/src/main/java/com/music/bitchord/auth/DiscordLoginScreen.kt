@@ -58,10 +58,7 @@ private const val TOKEN_SNIPPET = """
 private const val MAX_TOKEN_ATTEMPTS = 12
 private const val TOKEN_RETRY_MS = 500L
 
-/**
- * Discord login may only navigate on Discord's own hosts.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
- */
+/** Discord login may only navigate on Discord's own hosts. */
 internal fun isAllowedDiscordWebUrl(url: String?): Boolean {
     val host = runCatching { java.net.URI(url ?: return false).host?.lowercase() }.getOrNull() ?: return false
     return host == "discord.com" || host.endsWith(".discord.com") ||
@@ -72,7 +69,7 @@ internal fun isAllowedDiscordWebUrl(url: String?): Boolean {
  * Forgets the Discord login held by the in-app WebView. Discord keeps cookies
  * and WebStorage separately from the app's encrypted token; disconnecting the
  * account must clear both without touching Google's or Spotify's sessions in
- * the same process-wide jar. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ * the same process-wide jar.
  */
 fun clearDiscordWebSession() {
     val cookies = runCatching { CookieManager.getInstance() }.getOrNull()
@@ -105,7 +102,6 @@ private val DISCORD_SESSION_ORIGINS = listOf(
 /**
  * Discord user tokens are three dot-separated segments. This is a shape check,
  * not authentication: it keeps arbitrary alert text out of the credential store.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun isDiscordTokenShape(token: String): Boolean =
     token.length >= 50 &&

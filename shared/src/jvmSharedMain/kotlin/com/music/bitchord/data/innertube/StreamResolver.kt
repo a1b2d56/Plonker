@@ -809,8 +809,7 @@ object StreamResolver {
         // never touched it. With Direct Source Stream a track plays from an
         // addon and YouTube is never resolved at all, so the parse failed
         // with no downloader, the tracker never got a timestamp, and no play
-        // reached the account's history. (Fix ported from BitChord,
-        // github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        // reached the account's history.
         init
         return runCatching {
             jsPlayerManager { YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId) }

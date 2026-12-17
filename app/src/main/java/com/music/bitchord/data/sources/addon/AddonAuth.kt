@@ -102,7 +102,6 @@ object AddonAuth {
         // named as its fallback, so EncryptedPrefs moves it in, checks the copy
         // and deletes it, and still uses it on a device whose Keystore is
         // unusable. Neither file is backed up (see backup_rules.xml).
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         val p = EncryptedPrefs.open(context, "bitchord_addon_auth_secure", "bitchord_addon_auth")
         prefs = p
         val token = p.getString("token", null)

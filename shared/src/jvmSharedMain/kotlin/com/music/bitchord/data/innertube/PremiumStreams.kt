@@ -13,8 +13,6 @@ import java.util.concurrent.ConcurrentHashMap
  * row mark it not, and it isn't asked again until [RECHECK_MS] has passed, so
  * an account without Premium, or a Premium path having a bad day, stops
  * putting a second extraction in front of every song.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
  */
 internal class PremiumStreams(private val nowMs: () -> Long = { MonotonicClock.nowMs() }) {
 

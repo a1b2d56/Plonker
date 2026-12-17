@@ -22,8 +22,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The foreground service Android requires while [PlaybackCapture] records
  * what the phone is playing. It holds a notification and nothing else, and
  * runs for the ten seconds of one recording.
- *
- * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
  */
 class PlaybackCaptureService : Service() {
 

@@ -10,10 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Songs no lyrics source had anything for, kept for a week. Adapted from Mochy
- * (https://github.com/realidkroo/Mochy-Music, GNU GPL v3).
- */
+/** Songs no lyrics source had anything for, kept for a week. */
 class LyricsMissesTest {
 
     private val dir: File = Files.createTempDirectory("lyrics-misses").toFile()

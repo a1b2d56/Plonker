@@ -5,11 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Genres for the Replay, read from a MusicBrainz artist search.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
- */
+/** Genres for the Replay, read from a MusicBrainz artist search. */
 class ArtistGenresTest {
 
     private fun artist(

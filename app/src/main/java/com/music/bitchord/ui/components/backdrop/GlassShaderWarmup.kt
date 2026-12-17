@@ -12,14 +12,10 @@ import kotlin.concurrent.thread
 
 /**
  * Compiles every AGSL shader the glass engine can reach, once per process, at
- * startup. Ported from SpotiFLAC's `MornyeGlassWarmup` (MIT) — the technique,
- * not the code: their warmup exists because their glass shaders also compiled
- * lazily, on first use, inside the first gesture.
+ * startup so the first gesture never stalls on SkSL compilation.
  *
- * All AGSL shaders compile once in Application.onCreate on a background thread,
- * each with the uniforms the draw path will set, so the first swipe never pays
- * the SkSL compile. Below API 33 it no-ops. Failure is non-fatal; the lazy path
- * remains the fallback.
+ * Below API 33 it no-ops. Failure is non-fatal; the lazy path remains the
+ * fallback.
  */
 object GlassShaderWarmup {
 

@@ -82,10 +82,7 @@ object DownloadStore {
     /** First `Name (n).ext` not already present in the download folder. */
     fun nextAvailableName(context: Context, name: String): String = nextAvailableName(name) { existing(context, it) != null }
 
-    /**
-     * Name allocation that never overwrites an unrelated recording.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
-     */
+    /** Name allocation that never overwrites an unrelated recording. */
     internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String {
         val dot = name.lastIndexOf('.')
         val stem = if (dot > 0) name.substring(0, dot) else name
@@ -105,7 +102,6 @@ object DownloadStore {
      * seeing "no file yet" and choosing the same name would make one overwrite
      * the other. The reservation closes the gap between choosing and writing,
      * and is released by [Pending.commit] or [Pending.abort].
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     fun reserveAndBegin(context: Context, baseName: String, mimeType: String): Pending = synchronized(nameLock) {
         val dot = baseName.lastIndexOf('.')
@@ -127,10 +123,7 @@ object DownloadStore {
         }
     }
 
-    /**
-     * Distinct from a network failure: a full device must say so.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
-     */
+    /** Distinct from a network failure: a full device must say so. */
     internal fun requireFreeSpace(availableBytes: Long, minimumBytes: Long) {
         if (availableBytes < minimumBytes) {
             throw InsufficientSpaceException(
@@ -177,7 +170,6 @@ object DownloadStore {
      * four lossless albums can fill the device long before the last one starts.
      * This is the same question asked again mid-flight, which is the only way a
      * download that is *already* doomed stops early enough to say why.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     fun requireTransferSpace(context: Context, remainingBytes: Long?) {
         val available = availableBytes(context)
@@ -250,10 +242,7 @@ object DownloadStore {
      */
     private const val MAX_STEM_BYTES = 200
 
-    /**
-     * Free space required before starting a new download.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
-     */
+    /** Free space required before starting a new download. */
     private const val MIN_FREE_BYTES = 64L * 1024 * 1024
 
     /** The device, or the volume a download goes to, is full: not a network fault. */
@@ -372,10 +361,7 @@ object DownloadStore {
         /** Set on the legacy path only: what [part] is renamed to. */
         private val target: File?,
     ) {
-        /**
-         * Frees the name [reserveAndBegin] claimed, once, however the write ends.
-         * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
-         */
+        /** Frees the name [reserveAndBegin] claimed, once, however the write ends. */
         internal var releaseReservation: (() -> Unit)? = null
         private var reservationReleased = false
 
@@ -443,7 +429,7 @@ object DownloadStore {
      *   download cannot start rather than that it might not finish.
      */
     fun begin(context: Context, name: String, mimeType: String): Pending {
-        // Measured on the volume the file goes to. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        // Measured on the volume the file goes to.
         requireFreeSpace(StatFs(freeSpacePath(context)).availableBytes, MIN_FREE_BYTES)
         if (!AppSettings.exportDownloads.value) {
             val target = privateFile(context, name)
@@ -490,10 +476,7 @@ object DownloadStore {
         name,
     )
 
-    /**
-     * Where offline HLS and DASH packages live — one directory each.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
-     */
+    /** Where offline HLS and DASH packages live — one directory each. */
     private fun packageRoot(context: Context): File = File(context.filesDir, "offline-hls")
 
     /**
@@ -576,7 +559,6 @@ object DownloadStore {
      * wrong question: a device with no room left in Music passed the check and
      * then failed during the transfer. The copy that never leaves app storage
      * does live under filesDir, and that is what is measured for it.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun freeSpacePath(context: Context): String =
         if (AppSettings.exportDownloads.value) {

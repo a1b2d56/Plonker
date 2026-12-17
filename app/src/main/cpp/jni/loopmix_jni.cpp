@@ -45,7 +45,6 @@ Java_com_music_bitchord_playback_loopmix_LoopMixRenderer_nativeSetDeck(
     jdouble preroll, jfloat level) {
   Deck* deck = DeckOf(handle, index);
   // Null arrays from Java are refused, not handed to GetArrayLength.
-  // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
   if (deck == nullptr || left == nullptr || right == nullptr) return;
   const jsize frames = std::min(env->GetArrayLength(left), env->GetArrayLength(right));
   deck->left.resize(frames);
@@ -56,7 +55,6 @@ Java_com_music_bitchord_playback_loopmix_LoopMixRenderer_nativeSetDeck(
   deck->loopStart = loopStart;
   deck->loopEnd = loopEnd;
   deck->releaseAt = releaseAt;
-  // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
   if (knotFrames == nullptr || knotPositions == nullptr) return;
   const jsize knots = std::min(env->GetArrayLength(knotFrames), env->GetArrayLength(knotPositions));
   deck->knotTimes.resize(knots);
@@ -76,7 +74,6 @@ Java_com_music_bitchord_playback_loopmix_LoopMixRenderer_nativeSetEnvelope(
   Deck* deck = DeckOf(handle, index);
   if (deck == nullptr) return;
   Envelope* envelope = kind == 0 ? &deck->gain : kind == 1 ? &deck->lowDb : kind == 2 ? &deck->highPassHz : nullptr;
-  // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
   if (envelope == nullptr || times == nullptr || values == nullptr) return;
   const jsize points = std::min(env->GetArrayLength(times), env->GetArrayLength(values));
   envelope->times.resize(points);
@@ -103,7 +100,6 @@ Java_com_music_bitchord_playback_loopmix_LoopMixRenderer_nativeRender(
   const jsize samples = env->GetArrayLength(interleaved);
   // Stereo interleaved: two floats per frame, and the whole destination range
   // must be inside the Java array before handing it to the native renderer.
-  // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
   if (offsetFrames > samples / 2 || frames > samples / 2 - offsetFrames) return;
   // Critical access: no copy of the block, and render() itself never calls back into Java.
   auto* data = static_cast<jfloat*>(env->GetPrimitiveArrayCritical(interleaved, nullptr));

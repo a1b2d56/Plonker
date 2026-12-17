@@ -1,7 +1,5 @@
 package com.music.bitchord.ui.player
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.ui.player.lyrics.LyricsShareLine
 import com.music.bitchord.ui.player.lyrics.LyricsShareRequest
 import android.content.ContentValues

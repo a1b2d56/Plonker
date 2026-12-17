@@ -19,7 +19,6 @@ import okhttp3.Request
  * The pool of hifi-api instances behind the Tidal Hi-Fi source: the
  * primary URL first, then live community instances.
  *
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
  * Instances are volunteers' servers and rotate regularly, so nothing here is
  * trusted until probed from this device: [endpoints] health-checks on a
  * cached pass and the source walks whatever answered.

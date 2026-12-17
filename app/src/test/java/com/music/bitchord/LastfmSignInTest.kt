@@ -17,8 +17,6 @@ import java.io.IOException
 /**
  * Last.fm's web sign-in: waiting for the person to approve the token, and
  * reading Last.fm's own answer ahead of the HTTP status it came with.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LastfmSignInTest {

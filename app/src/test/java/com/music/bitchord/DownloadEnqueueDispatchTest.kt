@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertNotSame

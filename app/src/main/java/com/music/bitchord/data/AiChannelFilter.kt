@@ -27,8 +27,7 @@ import java.io.IOException
 /**
  * The lists behind Hide AI-generated music: the AI music channels AiSList
  * (https://aisloplist.com) has confirmed, and the ones it marks as likely,
- * downloaded from its GitHub repository and kept on the device. (As in
- * ArchiveTune, github.com/rukamori/ArchiveTune, GPL-3.0.)
+ * downloaded from its GitHub repository and kept on the device.
  *
  * Nothing is downloaded or held in memory while the setting is off. While it
  * is on, the lists the device has are read at once, and GitHub is asked for a

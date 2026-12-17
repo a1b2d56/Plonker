@@ -353,7 +353,6 @@ internal fun AppearanceSettingsGroup(
                 )
             }
             // The song's length in place of the countdown under the seek bar.
-            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
             val showTotalDurationTitle = stringResource(R.string.show_total_duration)
             row(showTotalDurationTitle, "seek bar", "remaining time", "duration", "song length", "player") {
                 SettingsRow(
@@ -370,7 +369,6 @@ internal fun AppearanceSettingsGroup(
                 )
             }
             // Waves off the played part of the seek bar while the music plays.
-            // (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
             val waveformSeekBarTitle = stringResource(R.string.waveform_seek_bar)
             row(waveformSeekBarTitle, "seek bar", "waveform", "waves", "progress bar", "player") {
                 SettingsRow(
@@ -387,7 +385,6 @@ internal fun AppearanceSettingsGroup(
                 )
             }
             // The heart that flies to the artwork on a like and breaks on an unlike.
-            // (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
             val likeAnimationTitle = stringResource(R.string.like_animation)
             row(likeAnimationTitle, "like", "heart", "favourite", "favorite", "animation", "player") {
                 SettingsRow(

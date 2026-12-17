@@ -1,8 +1,3 @@
-/*
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris),
- * app/src/main/java/com/music/bitchord/ui/screens/FlowScreen.kt.
- * GNU GPL v3, like this project.
- */
 package com.music.bitchord.ui.screens
 
 import androidx.compose.foundation.background

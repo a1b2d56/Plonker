@@ -747,8 +747,6 @@ internal class AudioRoutingAndDspPipeline(
      * A profile's preset is read off disk on the IO dispatcher; the settings
      * flow then reaches the engine at its next block, so playback is not
      * restarted or re-created.
-     *
-     * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
      */
     fun observeJamesDsp() {
         scope.launch {

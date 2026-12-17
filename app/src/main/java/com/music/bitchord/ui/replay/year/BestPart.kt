@@ -50,7 +50,7 @@ data class BestPartStart(val startMs: Long, val source: Source) {
  *
  * Everything here is pure, so the thresholds can be pinned by tests.
  *
- * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0), where
+ * , where
  * it starts each song of the Replay year story; here it also places the
  * player's Best Part button.
  */

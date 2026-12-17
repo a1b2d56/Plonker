@@ -21,12 +21,9 @@ import java.security.SecureRandom
  * the same scheme, host, port and base path, as the WebDAV login is held to
  * in [com.music.bitchord.data.webdav.WebDavAuth].
  *
- * The request shapes follow Echo Music's cloud clients (GPL-3.0,
- * https://github.com/EchoMusicApp/Echo-Music, cloud/JellyfinApiService.kt
- * and cloud/NavidromeApiService.kt), with two changes. Jellyfin gets its
- * token in the `Authorization` header, because Jellyfin 12 turned off the
- * `api_key` query by default. And each install gets its own Jellyfin device
- * id, because the server keeps one session per id.
+ * Jellyfin receives its token in the `Authorization` header (since Jellyfin 12
+ * disabled `api_key` query parameters by default), and each install generates
+ * its own Jellyfin device id so sessions stay isolated.
  */
 object MediaServerAuth {
 

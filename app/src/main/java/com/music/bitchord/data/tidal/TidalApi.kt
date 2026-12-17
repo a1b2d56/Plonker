@@ -19,7 +19,6 @@ import okhttp3.Request
  * Talk to a hifi-api-compatible Tidal instance (binimum protocol v2) or a
  * tracks-protocol instance (`tracks.monochrome.st` family).
  *
- * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
  * The instance holds its own Tidal tokens; this device needs no account, no
  * keys, no login — it just asks for search rows and stream URLs. Search and
  * manifests come from Tidal's catalogue through the instance, and the audio

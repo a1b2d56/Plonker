@@ -65,7 +65,6 @@ fun clearSpotifyWebSession() {
     cookies.flush()
     // Spotify's player also keeps session data in WebStorage. Expiring the
     // cookies alone leaves that behind for the next account on a shared device.
-    // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
     runCatching {
         val storage = WebStorage.getInstance()
         SPOTIFY_COOKIE_URLS.forEach { storage.deleteOrigin(it) }

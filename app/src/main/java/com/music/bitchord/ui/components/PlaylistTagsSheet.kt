@@ -73,8 +73,7 @@ import kotlin.math.roundToInt
 data class PlaylistTagsTarget(val playlistId: String? = null, val playlistTitle: String? = null)
 
 /**
- * The playlists' tags. (As in ArchiveTune, github.com/rukamori/ArchiveTune,
- * GPL-3.0.)
+ * The playlists' tags.
  *
  * On a playlist, from its menu, each tag is a row to tick or untick. On none,
  * from the tile beside the Library's tag chips, a row's name is tapped to

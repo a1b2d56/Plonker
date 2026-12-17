@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.auth.isAllowedDiscordWebUrl
 import com.music.bitchord.auth.isDiscordTokenShape
 import org.junit.Assert.assertFalse

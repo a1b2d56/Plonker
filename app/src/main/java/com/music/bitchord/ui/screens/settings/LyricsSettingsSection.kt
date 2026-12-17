@@ -97,8 +97,7 @@ internal fun LyricsSettingsGroup(
                     RowDivider()
                     // The line on the player only: the lyrics are still looked up
                     // and still open from its lyrics button, which is why it lives
-                    // under this switch rather than in place of it. (Ported from
-                    // BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                    // under this switch rather than in place of it.
                     SettingsRow(
                         icon = SfIcons.VisibilityOff,
                         title = hideLyricsPreviewTitle,

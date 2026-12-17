@@ -453,7 +453,6 @@ internal fun PlaybackSettingsGroup(
                 )
             }
         }
-        // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
         val jamesDspTitle = stringResource(R.string.jamesdsp_title)
         row(jamesDspTitle, "jamesdsp", "dsp", "convolver", "ddc", "liveprog", "compander", "crossfeed", "tube") {
             BypassedByBitPerfect(bitPerfectReady) {

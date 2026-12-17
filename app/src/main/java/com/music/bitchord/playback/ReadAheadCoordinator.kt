@@ -259,7 +259,6 @@ internal class ReadAheadCoordinator(
      * within [MusicOnlyPlayback.ADDON_PREFERENCE_WINDOW_MS] of YouTube's, wins;
      * after that the YouTube row does. When YouTube has no audio version at all,
      * the addon gets the rest of the wait, as it is the only replacement left.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private suspend fun resolveMusicOnly(video: Song): Song? {
         val hasAddons = SourceRegistry.activeForPlayback().any { it.kind == SourceKind.ADDON }

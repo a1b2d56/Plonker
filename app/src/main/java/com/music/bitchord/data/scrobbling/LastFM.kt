@@ -147,8 +147,6 @@ object LastFM {
      * Until then `auth.getSession` answers [ERROR_TOKEN_UNAUTHORIZED]. Giving up
      * after [timeoutMs] reads as [ERROR_TOKEN_EXPIRED], so the caller starts
      * over with a new token.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     suspend fun awaitSession(
         token: String,

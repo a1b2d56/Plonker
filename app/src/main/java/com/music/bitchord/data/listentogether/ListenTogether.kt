@@ -671,7 +671,6 @@ object ListenTogether {
      * There is deliberately no plaintext fallback: when the Keystore is
      * unavailable the token is simply not persisted, and the next join starts a
      * fresh membership instead of leaving a credential readable on disk.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun readStoredToken(): String? {
         val legacy = prefs.getString(KEY_TOKEN, null)
@@ -1510,7 +1509,6 @@ object ListenTogether {
      * something it has no use for, and two servers cannot match their values
      * to link one listener. Null too when the pseudonym key cannot be kept in
      * secure storage, rather than sending anything weaker.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun identity(
         nickname: String = nickname(),
@@ -1631,7 +1629,6 @@ object ListenTogether {
      * one there, so that read normally finds nothing. The key never leaves
      * the device and is backup-excluded; losing it only gives the party a new
      * pseudonym.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun pseudonymSecret(): String? {
         cachedPseudonymSecret?.let { return it }
@@ -1715,7 +1712,6 @@ object ListenTogether {
      * The token this device was issued for [code], when it is still the party
      * on screen. Rejoining is authenticated with it: the server no longer hands
      * a membership to whoever presents its device id.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun storedTokenFor(code: String): String? {
         if (prefs.getString(KEY_CODE, null) != code) return null

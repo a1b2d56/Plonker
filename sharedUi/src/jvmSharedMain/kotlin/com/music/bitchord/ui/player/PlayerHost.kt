@@ -254,29 +254,24 @@ interface PlayerSettingsSource {
     val fullBleedArtwork: StateFlow<Boolean>
     /**
      * Show the song's whole length on the right under the seek bar instead of
-     * the time left. (Ported from BitChord, github.com/kushagrasinghx/BitChord,
-     * GPL-3.0.)
+     * the time left.
      */
     val showTotalDuration: StateFlow<Boolean>
     /**
      * Waves rise off the played part of the seek bar while the music plays —
-     * see [SeekWave]. (Adapted from LastWave,
-     * github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     * see [SeekWave].
      */
     val waveformSeekBar: StateFlow<Boolean>
     /**
      * A heart flies to the artwork when the like button likes a song, and
      * breaks and crumbles when it unlikes one — see [PlayerLikeOverlay].
-     * (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native,
-     * GPL-3.0.)
      */
     val likeAnimation: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
     /**
      * Keep the current lyric line off the player, the strip under the sleeve
      * and the landscape player's alike. The lyrics are still looked up and
-     * still open from the lyrics button. (Ported from BitChord,
-     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     * still open from the lyrics button.
      */
     val hideLyricsPreview: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>

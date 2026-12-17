@@ -56,8 +56,6 @@ import java.util.Locale
  * one query. So each module gets a small pool instead: [ENGINES_PER_MODULE]
  * independent VMs, each handed to one caller at a time, growing lazily so a
  * module nobody is hammering still costs exactly one.
- *
- * Ported from Convx's `QuickJsExecutor`, with the pool added.
  */
 internal object QuickJsExecutor {
 
@@ -70,7 +68,6 @@ internal object QuickJsExecutor {
      * An engine's heap: eight times [MAX_RESPONSE_BYTES], the ratio upstream
      * BitChord set (64 MB for its 8 MB responses), since a response is held
      * as a string and then parsed again inside the VM.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private const val MEMORY_LIMIT_BYTES = 128L * 1024 * 1024
 
@@ -125,7 +122,6 @@ internal object QuickJsExecutor {
          * middle of a call is running somebody's track: closing it under them
          * is a native crash at best and another track's answer at worst, so a
          * busy module is never a candidate.
-         * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
          */
         val inUse = java.util.concurrent.atomic.AtomicInteger()
     }
@@ -200,7 +196,6 @@ internal object QuickJsExecutor {
      * comes back would turn parallel lookups into a queue, the exact latency
      * the pool exists to remove. [excess] is how many slots are wanted; fewer
      * are returned when fewer are idle, including none.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     internal fun evictionVictims(
         lruOrder: List<String>,
@@ -227,7 +222,6 @@ internal object QuickJsExecutor {
                 // is busy the cap is briefly exceeded instead of violated: the
                 // work in flight is what bounds it, and it drains. Evicting
                 // blindly is what closed an interpreter mid-call.
-                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                 if (pools.size >= MAX_MODULES) {
                     val victims = evictionVictims(
                         lruOrder = pools.keys.toList(),
@@ -270,7 +264,6 @@ internal object QuickJsExecutor {
         // fails its call instead of holding one of the pool's engines for
         // good. Time awaiting a fetch doesn't count against the timeout, and
         // cancelling the caller interrupts the engine on its own.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         qjs.memoryLimit = MEMORY_LIMIT_BYTES
         qjs.evaluationTimeoutMillis = EVALUATION_TIMEOUT_MS
         try {
@@ -353,7 +346,6 @@ internal object QuickJsExecutor {
         // eviction holds, in the same step as the lookup, so there is no
         // moment where this caller has the pool (waiting for an engine, or
         // building one) and eviction still counts it as idle.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         val pool = synchronized(engineLock) { pools[moduleId]?.also { it.inUse.incrementAndGet() } }
             ?: return Result.failure(IllegalStateException("Module $moduleId is not loaded"))
 
@@ -450,7 +442,6 @@ internal object QuickJsExecutor {
                 // runCatching also catches cancellation. Re-throw it so the
                 // caller's deadline/coroutine cancellation actually stops the
                 // evaluation instead of being reported as a module error.
-                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 TrackLog.e(TAG, "  ✗ callExport FAILED for $moduleId.$functionName: ${failure.message}", failure)
             }

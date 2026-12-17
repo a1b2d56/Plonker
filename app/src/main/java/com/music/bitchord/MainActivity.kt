@@ -360,7 +360,6 @@ internal fun shouldSkipAfterDislike(
     currentVideoId: String?,
 ): Boolean = previousStatus != LikeStatus.DISLIKE && targetVideoId == currentVideoId
 
-
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -818,7 +817,6 @@ private fun BitChordApp(
     val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
     onboardingShown.targetState = !onboardingComplete
     val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
-
 
     // ---- Navigation ----
     // One back stack for every page: the routes pushed over the tabs, and the
@@ -3303,8 +3301,7 @@ private fun BitChordApp(
                     // The tab already open, with nothing over it, climbs back to
                     // the top of its list, as tapping it does on iOS. With a page
                     // over it, this tap only clears back to the tab and the next
-                    // one climbs. Search keeps its own answer, below. (Ported
-                    // from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                    // one climbs. Search keeps its own answer, below.
                     val climb = index == selectedTab && index != TAB_SEARCH &&
                         route == null && detail == null && selectedMoodGenre == null
                     navigator.clear()
@@ -3567,8 +3564,7 @@ private fun BitChordApp(
         // The track menu has one "Open artist" row and a collaboration a page
         // per name, so the menu hands the song over and this card offers each.
         // Picking opens the page the way the menu's own row does, with the
-        // player taken down first. Adapted from BitChord
-        // (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+        // player taken down first.
         artistPickerTarget?.let { target ->
             ArtistPickerDialog(
                 song = target,
@@ -3903,7 +3899,6 @@ private fun BitChordApp(
             }
         }
 
-
         // ---- Update available (once per launch, or from Settings; held until the welcome is done) ----
         // Shown for the release itself rather than [updateNotice]: Settings
         // opens it for a skipped version too.
@@ -4141,7 +4136,6 @@ private fun BitChordApp(
             // (auth.getMobileSession) needs Pro on the key's owner since
             // December 2026; these calls don't. The scope is this alert's own,
             // so closing the alert stops the waiting.
-            // Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
             val loginScope = rememberCoroutineScope()
             var lastfmToken by remember { mutableStateOf<String?>(null) }
             var lastfmError by remember { mutableStateOf<String?>(null) }

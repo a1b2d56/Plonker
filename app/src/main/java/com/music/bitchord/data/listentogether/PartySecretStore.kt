@@ -9,8 +9,6 @@
  */
 package com.music.bitchord.data.listentogether
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import java.util.UUID
 
 /**

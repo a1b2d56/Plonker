@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.isOwnedDownload
 import org.junit.Assert.assertEquals

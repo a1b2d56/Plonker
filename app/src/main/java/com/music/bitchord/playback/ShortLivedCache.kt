@@ -4,8 +4,6 @@ package com.music.bitchord.playback
  * The last few values, each kept for [ttlMs]. For the car's playlist pages: going back and
  * opening the same playlist again shouldn't refetch it, while an edit on the phone still
  * shows within [ttlMs].
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 internal class ShortLivedCache<K, V>(
     private val ttlMs: Long,

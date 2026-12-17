@@ -433,8 +433,7 @@ private fun LibraryEmptySegment(text: String? = null) {
 /**
  * The playlists' tags in the app's one look for "pick one of these": All,
  * then each tag in the listener's order, and beside them the tile that opens
- * them for editing. (As in ArchiveTune, github.com/rukamori/ArchiveTune,
- * GPL-3.0.)
+ * them for editing.
  */
 @Composable
 private fun PlaylistTagBar(

@@ -39,6 +39,22 @@ Tests:
 ./gradlew :sharedUi:jvmTest :app:testDevDebugUnitTest
 ```
 
+## Credits
+
+Plonker is forked from [BitChord](https://github.com/kushagrasinghx/BitChord) and builds on work from these open-source projects:
+
+- [BitChord](https://github.com/kushagrasinghx/BitChord) (GPL-3.0) — upstream base, Android/TV apps, and core playback
+- [Auris](https://github.com/OreoMuncher45/Auris) (GPL-3.0) — JamesDSP integration, Flow, and Hi-Res source matching
+- [Mochy-Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0) — Monochrome Conductor v2 and turnstile session support
+- [LastWave](https://github.com/Clash-Projects/LastWave-Native) (GPL-3.0) — NetEase lyrics, ColorOS lock-screen lyrics, seek wave, and gestures
+- [ArchiveTune](https://github.com/rukamori/ArchiveTune) (GPL-3.0) — playlist tags, player UI refinements, and screen saver mode
+- [Echo Music](https://github.com/EchoMusicApp/Echo-Music) (GPL-3.0) — liquid glass navigation and media server auth patterns
+- [Backdrop](https://github.com/Kyant0/backdrop) (Apache-2.0), [liquid_glass_easy](https://pub.dev/packages/liquid_glass_easy) (MIT), and SpotiFLAC (MIT) — AGSL glass shaders, pill spring physics, and shader warmup
+- [JamesDSP](https://github.com/james34602/JamesDSPManager) & [RootlessJamesDSP](https://github.com/ThePBone/RootlessJamesDSP) — native DSP engine and preset/impulse toolbox
+- [Orchard](https://github.com/SFG5453/Orchard) & AutoMix (AGPL-3.0) — smart transitions and on-device beat/vocal analysis
+- [Mornye](https://github.com/mornyeapp/Mornye) (LGPL-3.0) — USB and bit-perfect audio transport
+- [AutoEq](https://github.com/jaakkopasanen/AutoEq), [SongRec / Vibra](https://github.com/marin-m/SongRec), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), and Convx — headphone curves, acoustic fingerprinting, and module utilities
+
 ## Licence
 
-GPL-3.0. See [LICENSE](LICENSE). Third-party code under `native/third_party/` and `web/app/src/playback/automix/` carries its own licence files.
+GPL-3.0. See [LICENSE](LICENSE). Third-party code under `native/third_party/`, `app/src/main/cpp/`, and `web/app/src/playback/automix/` carries its own licence files.

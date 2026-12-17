@@ -163,8 +163,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * YouTube Music's chips across the top of Home (Energize, Workout,
      * Relax…), from the unfiltered feed. Declared ahead of [init] with the
      * rest of Home's state, which [loadHome] reaches synchronously.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     private val _homeChips = MutableStateFlow<List<HomeChip>>(emptyList())
     val homeChips: StateFlow<List<HomeChip>> = _homeChips.asStateFlow()
@@ -742,7 +740,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-
     /** Set once per launch if GitHub has a release newer than this build. */
     val updateAvailable: StateFlow<AppUpdateChecker.UpdateInfo?> = AppUpdateChecker.available
 
@@ -870,7 +867,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * yet are added, in YouTube's own order. A page still loading is left to
      * its own fetch, which will have the track anyway.
      *
-     * Adapted from Auris (https://github.com/OreoMuncher45/Auris), as
+     * , as
      * [LikedCache] is.
      */
     private suspend fun prependLikedRow() {
@@ -1617,7 +1614,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _playlistOwned.value = _playlistOwned.value + (browseId to owned)
     }
 
-
     /**
      * Guards every account write. All of them are signed-in-only, and the UI
      * hides them for guests — this is the backstop for a session that expired
@@ -2328,8 +2324,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Narrows Home to [chip], or back to the whole feed for null. Picking the
      * chip already shown asks for its feed again, which is also its retry.
-     *
-     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
      */
     fun selectHomeChip(chip: HomeChip?) {
         if (chip == null) {
@@ -2865,8 +2859,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .collectLatest { request ->
                 // The account's library can't be searched without the account.
                 // Asked before the cache, so results kept from before a sign-out
-                // are not what answers. (The Library filter is ported from
-                // BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                // are not what answers.
                 if (request.filter.requiresAuth && !_signedIn.value) {
                     _results.value = UiState.Error(text(R.string.library_sign_in_description))
                     return@collectLatest
@@ -4234,7 +4227,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * removed login's library, history and playlists staying readable in the
      * process after the account itself is gone. Removing an account is a
      * lifecycle boundary; the data behind it leaves with it.
-     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
     private fun forgetListenerCache(accountId: String) {
         listenerCache.keys -= listenerCacheKeysOf(listenerCache.keys, accountId)
@@ -4290,7 +4282,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         // The party identity is this account's, so a full sign-out leaves the
         // party too rather than carrying the membership into the next session.
-        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         viewModelScope.launch { runCatching { ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()
@@ -4325,7 +4316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Flow -------------------------------------------------------------
     //
     // An endless mix built from the listener's own signals (likes, plays,
-    // skips and bans) and YouTube's radio, adapted from Auris (GPL v3). A mix
+    // skips and bans) and YouTube's radio. A mix
     // is built only when the Flow page or its Play asks for one, and kept for
     // a day between launches — see [FlowStore].
 
@@ -4589,7 +4580,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
  * The account id comes first and the profile after it, so an account's entries are
  * exactly the keys carrying its `"<accountId>:"` prefix, which is what makes it
  * possible to drop one account's cached library without touching another's.
- * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 internal fun listenerCacheKey(accountId: String, profileId: String): String = "$accountId:$profileId"
 

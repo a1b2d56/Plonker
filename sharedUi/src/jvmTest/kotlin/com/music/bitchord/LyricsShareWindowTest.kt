@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-// Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
-
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.ui.player.lyrics.singWindow
 import org.junit.Assert.assertEquals

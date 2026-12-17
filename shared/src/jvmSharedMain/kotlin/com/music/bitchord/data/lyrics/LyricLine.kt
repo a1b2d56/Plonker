@@ -159,8 +159,7 @@ data class LyricLine(
     /**
      * Whether this line carries any timing: a start past zero, word timings,
      * or a stated end. A synced first line can start at 0, so its start alone
-     * can't tell it from a plain line. Adapted from Auris
-     * (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+     * can't tell it from a plain line.
      */
     val isTimed: Boolean get() = timeMs > 0L || isWordSynced || sungUntilMs != null
 

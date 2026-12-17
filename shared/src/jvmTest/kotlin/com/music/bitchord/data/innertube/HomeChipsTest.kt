@@ -9,8 +9,6 @@ import kotlin.test.assertEquals
 
 /**
  * Shapes trimmed from an `FEmusic_home` browse response: the chip cloud over the feed.
- *
- * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
  */
 class HomeChipsTest {
 

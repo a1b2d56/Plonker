@@ -61,8 +61,7 @@ class MixGroupingTest {
     @Test
     fun aCardWithNoEnglishTitleIsLeftOut() {
         // A translated mood mix with no English title to tell its kind by
-        // would otherwise pass for one of the listener's own. Adapted from
-        // Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+        // would otherwise pass for one of the listener's own.
         val sections = groupMixes(
             listOf(
                 mix("d", "Discover Mix", shown = "Mix D\u00e9couverte"),

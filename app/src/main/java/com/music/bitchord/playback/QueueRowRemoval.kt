@@ -16,10 +16,6 @@ import androidx.media3.common.Player
  * way; any other change retires the Undo.
  *
  * One removal is remembered at a time; a newer one replaces it.
- *
- * Undo for a queue edit, kept on the service side, is BitChord's idea (its
- * QueueScreenUndo, GPL-3.0); this is a much smaller take on it, over the queue
- * Plonker already had.
  */
 internal class QueueRowRemoval {
 

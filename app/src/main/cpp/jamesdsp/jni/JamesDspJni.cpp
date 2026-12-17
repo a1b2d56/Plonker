@@ -1,5 +1,4 @@
 // JNI bridge between Plonker's Float32 DSP chain and libjamesdsp.
-// Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
 //
 // This is a faithful port of RootlessJamesDSP's `JamesDspWrapper.cpp`
 // (libjamesdsp-wrapper).  The engine sources under `libjamesdsp/` are the

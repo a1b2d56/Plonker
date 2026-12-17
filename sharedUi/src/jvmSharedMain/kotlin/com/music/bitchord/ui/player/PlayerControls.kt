@@ -850,9 +850,6 @@ internal val TITLE_GLYPH_TOUCH = 40.dp
  * dots read as a ring inside a ring. The glyph is in the player's ink, or in
  * [tint] when the caller lights it, as the like button does in red once the
  * song is liked.
- *
- * (Bare like and menu glyphs as in ArchiveTune's player,
- * github.com/rukamori/ArchiveTune, GPL-3.0.)
  */
 @Composable
 internal fun TitleGlyph(
@@ -1836,7 +1833,7 @@ internal fun remainingShownMs(elapsedMs: Long, durationMs: Long): Long {
  * The time on the right under the seek bar: the time left, counting down, or
  * with [showTotal] the song's whole length, which holds still as it plays.
  * "--:--" either way until the length is known. (The total-length option is
- * ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ * 0.)
  */
 internal fun scrubberEndTime(elapsedMs: Long, durationMs: Long, showTotal: Boolean): String = when {
     durationMs <= 0L -> "--:--"
