@@ -2,6 +2,7 @@ package com.music.bitchord.data.lyrics
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -135,6 +136,52 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
+    ): Result? = lyricsWith(
+        videoId = videoId,
+        title = title,
+        artist = artist,
+        durationMs = durationMs,
+        album = album,
+        sources = sources,
+        order = order,
+        prioritizeSyllableSync = prioritizeSyllableSync,
+        isrc = isrc,
+        rememberMisses = rememberMisses,
+        onSourceStarted = onSourceStarted,
+        onSourceResult = onSourceResult,
+        onSourceCancelled = onSourceCancelled,
+        identifyTrack = { trackTitle, trackArtist, trackDurationMs, trackAlbum ->
+            BiniLyrics.identify(trackTitle, trackArtist, trackDurationMs, trackAlbum)
+        },
+        fetchSource = ::fetch,
+    )
+
+    internal suspend fun lyricsWith(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        album: String? = null,
+        sources: Set<LyricsSource> = LyricsSource.entries.toSet(),
+        order: List<LyricsSource> = LyricsSource.entries,
+        prioritizeSyllableSync: Boolean = false,
+        isrc: String? = null,
+        rememberMisses: Boolean = true,
+        onSourceStarted: ((LyricsSource) -> Unit)? = null,
+        onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
+        onSourceCancelled: ((LyricsSource) -> Unit)? = null,
+        identifyTrack: suspend (String, String, Long, String?) -> BiniLyrics.Hit?,
+        fetchSource: suspend (
+            LyricsSource,
+            String,
+            String,
+            String,
+            Long,
+            String?,
+            String?,
+            BiniLyrics.Hit?,
+            suspend (String) -> String?,
+        ) -> List<LyricLine>?,
     ): Result? = coroutineScope {
         val sequence = (order + LyricsSource.offered)
             .distinct()
@@ -154,34 +201,48 @@ object LyricsRepository {
         val searchTitle = title.forLyricsSearch()
         val searchArtist = artist.artistForLyricsSearch()
 
-        // Settled before anyone is asked for words, so every source that can
-        // name the recording does. What the caller knows beats what we worked
-        // out last time, and both beat asking again.
+        // Start recording identification alongside sources that do not need an ISRC
+        // or [BiniLyrics.Hit], so non-ISRC sources begin immediately while ISRC-aware
+        // sources await the single shared identification result.
         val known = isrc?.takeIf { it.isNotBlank() } ?: isrcs[videoId]
-        val hit = if (known == null) {
-            identify(videoId, searchTitle, searchArtist, durationMs, album, sequence)
-        } else {
-            null
+        val identifyJob: Deferred<BiniLyrics.Hit?>? =
+            if (known == null && LyricsSource.BINI_LYRICS in sequence) {
+                async(Dispatchers.IO) {
+                    identify(videoId, searchTitle, searchArtist, durationMs, album, identifyTrack)
+                }
+            } else {
+                null
+            }
+        val resolveIdentity: suspend () -> TrackIdentity = {
+            if (known != null) {
+                TrackIdentity(isrc = known, hit = null)
+            } else {
+                val hit = identifyJob?.await()
+                TrackIdentity(
+                    isrc = hit?.isrc?.takeIf { it.isNotBlank() },
+                    hit = hit,
+                )
+            }
         }
-        val recording = known ?: hit?.isrc?.takeIf { it.isNotBlank() }
         val documents = SharedDocuments(this)
 
         // Genius is a plain text web scraper. To preserve bandwidth and avoid rate-limiting,
         // it starts lazily and is only contacted if all higher-priority synced sources miss.
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
-            val startMode = if (source == LyricsSource.GENIUS) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
+            val startMode = if (source == LyricsSource.GENIUS) CoroutineStart.LAZY else CoroutineStart.DEFAULT
             source to async(Dispatchers.IO, start = startMode) {
                 onSourceStarted?.invoke(source)
                 try {
-                    val found = fetch(
+                    val identity = if (source.usesIdentity()) resolveIdentity() else NO_IDENTITY
+                    val found = fetchSource(
                         source,
                         videoId,
                         searchTitle,
                         searchArtist,
                         durationMs,
                         album,
-                        recording,
-                        hit,
+                        identity.isrc,
+                        identity.hit,
                         documents::get,
                     )?.let { result(source, it) }
                     onSourceResult?.invoke(source, found)
@@ -201,6 +262,7 @@ object LyricsRepository {
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
+            identifyJob?.cancel()
             racing.forEach { it.second.cancel() }
             documents.cancel()
         }
@@ -312,13 +374,20 @@ object LyricsRepository {
      */
     private const val IDENTIFY_TIMEOUT_MS = 2_500L
 
+    private fun LyricsSource.usesIdentity(): Boolean =
+        this == LyricsSource.LRC_RED ||
+            this == LyricsSource.LYRICS_PLUS ||
+            this == LyricsSource.BINI_LYRICS
+
+    private data class TrackIdentity(val isrc: String?, val hit: BiniLyrics.Hit?)
+
+    private val NO_IDENTITY = TrackIdentity(isrc = null, hit = null)
+
     /**
-     * The one request made before the race: which recording is this?
+     * Recording identification run alongside non-ISRC sources.
      *
-     * Skipped entirely when the source that answers it is switched off, and
-     * given up on rather than waited out — see [IDENTIFY_TIMEOUT_MS]. What it
-     * finds is remembered, so a track pays for this once rather than once per
-     * lookup, and the hit is handed back so [BiniLyrics] need not search twice.
+     * Capped at [IDENTIFY_TIMEOUT_MS] so ISRC-dependent sources fall back to
+     * title/artist matching rather than waiting indefinitely.
      */
     private suspend fun identify(
         videoId: String,
@@ -326,11 +395,10 @@ object LyricsRepository {
         artist: String,
         durationMs: Long,
         album: String?,
-        sequence: List<LyricsSource>,
+        identifyTrack: suspend (String, String, Long, String?) -> BiniLyrics.Hit?,
     ): BiniLyrics.Hit? {
-        if (LyricsSource.BINI_LYRICS !in sequence) return null
         val hit = withTimeoutOrNull(IDENTIFY_TIMEOUT_MS) {
-            runCatching { BiniLyrics.identify(title, artist, durationMs, album) }
+            runCatching { identifyTrack(title, artist, durationMs, album) }
                 .onFailure { currentCoroutineContext().ensureActive() }
                 .getOrNull()
         }
