@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.music.bitchord.ui.screens.settings.*
 import com.music.bitchord.ui.screens.settings.countOfMonths as settingsCountOfMonths
 
@@ -245,7 +248,11 @@ fun SettingsScreen(
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
-    val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
+    val dolbyAtmosSupported by produceState(initialValue = DeviceCodecs.cachedPlaysDolbyAtmos ?: false) {
+        if (DeviceCodecs.cachedPlaysDolbyAtmos == null) {
+            value = withContext(Dispatchers.IO) { DeviceCodecs.playsDolbyAtmos }
+        }
+    }
     val bitPerfectReady by BitPerfectOutput.ready.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
 

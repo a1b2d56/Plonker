@@ -96,6 +96,15 @@ object DeviceCodecs {
      * the app is running, and the query is not free — a `MediaCodecList` walk
      * costs tens of milliseconds, on a path that is otherwise holding up audio.
      */
+    /** Cached result of [playsDolbyAtmos] without blocking the caller on codec IPC. */
+    val cachedPlaysDolbyAtmos: Boolean?
+        get() = forced ?: probed
+
+    /** Pre-computes [playsDolbyAtmos] on a background thread so UI reads never block. */
+    fun warmUp() {
+        playsDolbyAtmos
+    }
+
     val playsDolbyAtmos: Boolean
         get() = forced ?: probed ?: probe().also { probed = it }
 

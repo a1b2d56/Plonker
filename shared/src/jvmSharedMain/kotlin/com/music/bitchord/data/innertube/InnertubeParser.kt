@@ -1872,16 +1872,31 @@ object InnertubeParser {
         RegexOption.IGNORE_CASE,
     )
     /** Header words that mark a page as a release, whose rows share its credit. */
-    private val RELEASE_WORDS = setOf("album", "single", "ep")
+    private val RELEASE_WORDS = setOf(
+        // English
+        "album", "albums", "compilation", "compilations", "sampler",
+        "single", "singles", "ep", "e.p.", "eps", "extended play",
+        // Romance
+        "álbum", "álbumes", "álbuns", "sencillo", "sencillos", "recopilatorio",
+        // Turkish
+        "albüm", "albümler", "albumler", "tekli", "tekliler", "single'lar",
+        // Slavic
+        "альбом", "альбомы", "сингл", "сборник", "kompilacja", "singiel",
+        // CJK
+        "アルバム", "シングル", "앨범", "싱글", "专辑", "專輯", "单曲", "單曲",
+        // Arabic / Hindi
+        "ألبوم", "एल्बम",
+    )
     private val HEADER_RENDERERS = listOf(
         "musicResponsiveHeaderRenderer",
         "musicDetailHeaderRenderer",
     )
     /** Header lines that name the artist, in either header shape. */
     private val HEADER_CREDIT_LINES = listOf("straplineTextOne", "subtitle")
-    private val TYPE_WORDS = setOf(
-        "song", "video", "album", "single", "ep", "artist",
-        "playlist", "podcast", "episode",
+    private val TYPE_WORDS = RELEASE_WORDS + setOf(
+        "song", "video", "artist", "playlist", "playlists", "podcast", "episode",
+        "lista de reproducción", "lista de reprodução", "playlista", "çalma listesi",
+        "プレイリスト", "재생목록", "歌单", "歌單", "قائمة التشغيل",
     )
     /**
      * Flags a browse card as video content: "50 videos" in a subtitle
