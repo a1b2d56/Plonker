@@ -4,6 +4,7 @@ import com.music.bitchord.data.MonotonicClock
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.YouTubeAddressFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -514,33 +515,48 @@ object StreamResolver {
         playRefusedUpload: Boolean = false,
     ): Stream? {
         val skip = mutableSetOf<String>()
-        repeat(INNERTUBEX_ATTEMPTS) { attempt ->
-            val found = try {
-                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
-                return null
-            } ?: return null
-            val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
-            if (verdict == Probe.OK) {
-                TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
-                return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
-            }
-            TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an unusable URL for $videoId: $verdict")
+        var ipv4Trial: String? = null
+        try {
+            var attempt = 0
+            while (attempt < INNERTUBEX_ATTEMPTS) {
+                val found = try {
+                    InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
+                    return null
+                } ?: return null
+                val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
+                val trialEnded = ipv4Trial != null
+                ipv4Trial?.let { YouTubeAddressFamily.endTrial(it, played = verdict == Probe.OK) }
+                ipv4Trial = null
+                if (verdict == Probe.OK) {
+                    TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
+                    return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
+                }
+                TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an unusable URL for $videoId: $verdict")
 
-            if (playRefusedUpload && uploaded && verdict == Probe.REFUSED) {
-                TrackLog.w(TAG, "playing $videoId's upload stream despite the probe: it is the only copy")
-                return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
-            }
-            skip += found.profileId
+                if (verdict == Probe.REFUSED && !trialEnded) {
+                    ipv4Trial = YouTubeAddressFamily.beginTrial()
+                    if (ipv4Trial != null) continue
+                }
 
-            if (escalateToUpload && attempt == 0 && !uploaded &&
-                verdict == Probe.REFUSED && !Innertube.cookie.isNullOrBlank()
-            ) {
-                askAsUpload(videoId, maxKbps, requireM4a)?.let { return it }
+                if (playRefusedUpload && uploaded && verdict == Probe.REFUSED) {
+                    TrackLog.w(TAG, "playing $videoId's upload stream despite the probe: it is the only copy")
+                    return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
+                }
+                skip += found.profileId
+
+                if (escalateToUpload && attempt == 0 && !uploaded &&
+                    verdict == Probe.REFUSED && !Innertube.cookie.isNullOrBlank()
+                ) {
+                    askAsUpload(videoId, maxKbps, requireM4a)?.let { return it }
+                }
+                attempt++
             }
+        } finally {
+            ipv4Trial?.let { YouTubeAddressFamily.endTrial(it, played = false) }
         }
         return null
     }

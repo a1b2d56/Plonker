@@ -12,6 +12,7 @@ import okio.buffer
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -132,12 +133,20 @@ object Http {
         },
     )
 
+    /** Closing idle TLS sockets can write to the network, so keep it off caller threads. */
+    private val connectionEvictor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Plonker-connection-evictor").apply { isDaemon = true }
+    }
+
     val baseClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher(dispatcherExecutor).apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        // Pin YouTube hosts to IPv4 only on dual-stack networks where address-family split breaks playback.
+        .dns(YouTubeAddressFamily.dns)
+        .addInterceptor(YouTubeAddressFamily.connectGuard)
         // The Proxy setting. Named here as well as installed as the default,
         // which Android puts back to its own when the system proxy changes.
         .proxySelector(NetworkProxy.selector)
@@ -177,4 +186,8 @@ object Http {
         .addInterceptor(com.music.bitchord.data.mediaserver.MediaServerAuth.interceptor)
         .addInterceptor(webDavInterceptor)
         .build()
+
+    fun evictConnections() {
+        connectionEvictor.execute { runCatching { baseClient.connectionPool.evictAll() } }
+    }
 }
