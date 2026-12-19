@@ -14,6 +14,7 @@ import com.metrolist.innertubex.extraction.PoTokenResult
 import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 
+import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
@@ -267,17 +268,41 @@ object InnerTubeXResolver {
         skipClients: Set<String> = emptySet(),
         requireM4a: Boolean = false,
         uploaded: Boolean = false,
+        anonymousOnly: Boolean = false,
+        client: String? = null,
     ): Extracted? {
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
 
-        // Only a signed-in account can have Premium, and only one that hasn't
-        // lately shown it doesn't is asked for it: see [PremiumStreams].
         val account = Innertube.accountKey()
         val isHighQualityWanted = maxKbps > LOW_KBPS
         val failedClients = failedStreamClients(videoId)
-        val shouldTryPremium = isHighQualityWanted && account != null && premium.worthAsking(account) &&
+        val anonymousExclusions = if (anonymousOnly) ACCOUNT_CLIENT_IDS else emptySet()
+        val audioQuality = when {
+            requireM4a -> AudioQuality.MP4
+            maxKbps <= LOW_KBPS -> AudioQuality.LOW
+            else -> AudioQuality.AUTO
+        }
+
+        if (client != null) {
+            val namedHints = ContentHints(
+                isUploaded = true.takeIf { uploaded },
+                playbackClientOverrideId = client,
+            ).withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true)
+            val named = extractor.extract(
+                videoId = videoId,
+                hints = namedHints,
+                excludedClients = excludedFor(videoId) + skipClients + failedClients + anonymousExclusions,
+                audioQuality = audioQuality,
+                clientPlaybackNonce = generateClientPlaybackNonce(),
+            ) ?: return null
+            return rememberExtracted(videoId, named)
+        }
+
+        // Only a signed-in account can have Premium, and only one that hasn't
+        // lately shown it doesn't is asked for it: see [PremiumStreams].
+        val shouldTryPremium = !anonymousOnly && isHighQualityWanted && account != null && premium.worthAsking(account) &&
             "WEB_REMIX" !in failedClients && "WEB_REMIX" !in skipClients
 
         if (account != null && shouldTryPremium) {
@@ -323,16 +348,13 @@ object InnerTubeXResolver {
 
         val standardHints = ContentHints(isUploaded = true.takeIf { uploaded })
             .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true)
-        val standardExcludedClients = excludedFor(videoId) + skipClients + failedStreamClients(videoId) + "WEB_REMIX"
+        val standardExcludedClients = excludedFor(videoId) + skipClients + failedStreamClients(videoId) +
+            anonymousExclusions + "WEB_REMIX"
         val stream = extractor.extract(
             videoId = videoId,
             hints = standardHints,
             excludedClients = standardExcludedClients,
-            audioQuality = when {
-                requireM4a -> AudioQuality.MP4
-                maxKbps <= LOW_KBPS -> AudioQuality.LOW
-                else -> AudioQuality.AUTO
-            },
+            audioQuality = audioQuality,
             clientPlaybackNonce = generateClientPlaybackNonce(),
         ) ?: return null
 
@@ -512,6 +534,14 @@ object InnerTubeXResolver {
         val now = MonotonicClock.nowMs()
         entries.entries.removeAll { it.value <= now }
         return entries.keys.toSet()
+    }
+
+    /** Anonymous visionOS client asked by name as a fast fallback when other clients stall or refuse. */
+    const val VISIONOS_CLIENT = "VISIONOS_0_1"
+
+    /** Every client in InnerTubeX's catalog that sends the account cookie when signed in. */
+    private val ACCOUNT_CLIENT_IDS: Set<String> by lazy {
+        PlaybackClientCatalog.manifests.filter { it.client.loginSupported }.mapTo(HashSet()) { it.id }
     }
 
     private const val PLAYER_CONFIG_URL =
