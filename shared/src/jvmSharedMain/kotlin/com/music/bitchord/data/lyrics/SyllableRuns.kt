@@ -70,6 +70,13 @@ internal fun wordsFromRuns(runs: List<TimedRun>, spacingIsExplicit: Boolean = fa
     return words
 }
 
+/**
+ * Drops empty intermediate closing stamps emitted by dual-stamped syllable LRC
+ * files (e.g. `<00:19.29><00:19.29>`), keeping only the final run as line end.
+ */
+internal fun List<TimedRun>.withoutClosingStamps(): List<TimedRun> =
+    filterIndexed { index, run -> run.raw.isNotEmpty() || index == lastIndex }
+
 /** Scripts written without spaces between words. */
 private fun Char.isUnspacedScript(): Boolean =
     this in '\u3400'..'\u9FFF' || // Han

@@ -89,16 +89,16 @@ object LrcLib {
      * with nothing after it closes the final line, so it always survives.
      */
     fun parseLrc(lrc: String): List<LyricLine> {
-        val all = lrc.lineSequence().mapNotNull { line ->
-            val match = STAMP.find(line) ?: return@mapNotNull null
-            val (minutes, seconds, fraction) = match.destructured
-            // Two digits mean centiseconds, three mean milliseconds.
-            val fractionMs = when (fraction.length) {
-                2 -> fraction.toLong() * 10
-                3 -> fraction.toLong()
-                else -> 0L
-            }
-            val body = line.substring(match.range.last + 1)
+        val all = lrcRows(lrc) { STAMP.containsMatchIn(it) }.asSequence().flatMap { row ->
+            val line = row.line
+            // Expand repeated-chorus lines carrying multiple leading stamps.
+            val stamps = generateSequence(STAMP.find(line)) { previous ->
+                STAMP.find(line, previous.range.last + 1)?.takeIf {
+                    line.substring(previous.range.last + 1, it.range.first).isBlank()
+                }
+            }.toList()
+            if (stamps.isEmpty()) return@flatMap emptySequence()
+            val body = line.substring(stamps.last().range.last + 1)
             // Detect the RTL marker that was written by [toEnhancedLrc].
             val (marked, alignment) = stripAlignmentMarker(body)
             // An enhanced-LRC duet names its singer after the stamp — `v1:`,
@@ -107,17 +107,38 @@ object LrcLib {
             val voice = VOICE_TAG.find(marked)
             val text = voice?.let { marked.substring(it.range.last + 1) } ?: marked
             val singer = voice?.groupValues?.get(1)?.lowercase()
-            singer to LyricLine(
-                timeMs = minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs,
-                // Stripped rather than rebuilt from the runs below: the spacing
-                // and punctuation between two words belong to the line, and
-                // re-joining the words with single spaces would quietly rewrite
-                // a line that never had them. Entities are decoded after the
-                // stamps are read, so an escaped "&lt;00:03.00&gt;" stays words.
-                text = EnhancedLrc.decodeEntities(text.replace(WORD_STAMP, "")).trim(),
-                words = parseWordRuns(text),
-                alignment = alignment,
-            )
+            val sung = stamps.map { match ->
+                val (minutes, seconds, fraction) = match.destructured
+                // Two digits mean centiseconds, three mean milliseconds.
+                val fractionMs = when (fraction.length) {
+                    2 -> fraction.toLong() * 10
+                    3 -> fraction.toLong()
+                    else -> 0L
+                }
+                singer to LyricLine(
+                    timeMs = minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs,
+                    // Stripped rather than rebuilt from the runs below: the spacing
+                    // and punctuation between two words belong to the line, and
+                    // re-joining the words with single spaces would quietly rewrite
+                    // a line that never had them. Entities are decoded after the
+                    // stamps are read, so an escaped "&lt;00:03.00&gt;" stays words.
+                    text = EnhancedLrc.decodeEntities(text.replace(WORD_STAMP, "")).trim(),
+                    words = parseWordRuns(text),
+                    alignment = alignment,
+                )
+            }
+            if (row.backgrounds.isEmpty()) return@flatMap sung.asSequence()
+            val backed = sung.map { (voice, lyric) -> voice to lyric.withBackgroundRows(row.backgrounds) }
+            // A timed backing vocal attaches to the last repeated stamp before it; untimed goes on each.
+            val backing = backed.first().second.background
+            val owner = if (backing?.isWordSynced == true) {
+                backed.indexOfLast { it.second.timeMs <= backing.timeMs }.coerceAtLeast(0)
+            } else {
+                -1
+            }
+            backed.mapIndexed { index, pair ->
+                if (owner < 0 || index == owner) pair else sung[index]
+            }.asSequence()
         }.sortedBy { it.second.timeMs }.toList()
             .let { voiced ->
                 if (voiced.none { it.first != null }) return@let voiced.map { it.second }
@@ -198,8 +219,19 @@ object LrcLib {
         return wordsFromRuns(
             runs.mapIndexed { index, (startMs, text) ->
                 TimedRun(startMs, runs.getOrNull(index + 1)?.first ?: startMs, EnhancedLrc.decodeEntities(text))
-            },
+            }.withoutClosingStamps(),
         )
+    }
+
+    /**
+     * Parses a `[bg:…]` row body as a backing line, using its own word stamps
+     * when present or falling back to [leadMs].
+     */
+    internal fun backgroundLine(body: String, leadMs: Long): LyricLine? {
+        val text = EnhancedLrc.decodeEntities(body.replace(WORD_STAMP, "")).trim()
+        if (text.isEmpty()) return null
+        val words = parseWordRuns(body)
+        return LyricLine(timeMs = words.firstOrNull()?.startMs ?: leadMs, text = text, words = words)
     }
 
     private fun msOf(mark: MatchResult): Long {
