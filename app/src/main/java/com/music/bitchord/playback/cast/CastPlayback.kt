@@ -592,7 +592,7 @@ class CastPlayback(
      */
     private suspend fun <R : Result> PendingResult<R>.awaitResult(): R =
         suspendCancellableCoroutine { continuation ->
-            setResultCallback { continuation.resume(it) }
+            setResultCallback { if (continuation.isActive) continuation.resume(it) }
             continuation.invokeOnCancellation { cancel() }
         }
 

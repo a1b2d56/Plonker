@@ -12,7 +12,9 @@ import kotlin.coroutines.resumeWithException
 internal suspend fun Call.awaitHybridRange(range: HybridRange): ByteArray = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) { continuation.resumeWithException(e) }
+        override fun onFailure(call: Call, e: IOException) {
+            if (continuation.isActive) continuation.resumeWithException(e)
+        }
         override fun onResponse(call: Call, response: Response) {
             if (!continuation.isActive) { response.close(); return }
             val bytes = try {
@@ -30,10 +32,10 @@ internal suspend fun Call.awaitHybridRange(range: HybridRange): ByteArray = susp
                     data
                 }
             } catch (failure: Exception) {
-                continuation.resumeWithException(failure)
+                if (continuation.isActive) continuation.resumeWithException(failure)
                 return
             }
-            continuation.resume(bytes)
+            if (continuation.isActive) continuation.resume(bytes)
         }
     })
 }

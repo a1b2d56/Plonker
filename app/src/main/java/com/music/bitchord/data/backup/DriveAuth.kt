@@ -113,7 +113,7 @@ object DriveAuth {
 
 /** A Play services task as a suspend call. */
 internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { cont.resume(it) }
-    addOnFailureListener { cont.resumeWithException(it) }
+    addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+    addOnFailureListener { if (cont.isActive) cont.resumeWithException(it) }
     addOnCanceledListener { cont.cancel() }
 }
