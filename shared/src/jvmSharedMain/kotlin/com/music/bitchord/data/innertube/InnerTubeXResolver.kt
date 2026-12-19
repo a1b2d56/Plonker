@@ -350,6 +350,26 @@ object InnerTubeXResolver {
             .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true)
         val standardExcludedClients = excludedFor(videoId) + skipClients + failedStreamClients(videoId) +
             anonymousExclusions + "WEB_REMIX"
+        if (!anonymousOnly && signedInFirst(isHighQualityWanted && account != null, uploaded, standardExcludedClients - "WEB_REMIX")) {
+            val signedIn = try {
+                extractor.extract(
+                    videoId = videoId,
+                    hints = standardHints.copy(playbackClientOverrideId = SIGNED_IN_CLIENT),
+                    excludedClients = excludedFor(videoId) + skipClients + failedStreamClients(videoId),
+                    audioQuality = audioQuality,
+                    clientPlaybackNonce = generateClientPlaybackNonce(),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                TrackLog.d(TAG, "signed-in $SIGNED_IN_CLIENT found nothing for $videoId: ${e.message}", about = videoId)
+                null
+            }
+            if (signedIn != null && signedIn.sabrBootstrap == null) {
+                return rememberExtracted(videoId, signedIn)
+            }
+            onSignedInFirstFailed()
+        }
         val stream = extractor.extract(
             videoId = videoId,
             hints = standardHints,
@@ -400,6 +420,35 @@ object InnerTubeXResolver {
         return extracted
     }
 
+    // ---- Signed in first (non-Premium ordinary tracks) --------------------
+
+    @Volatile
+    private var signedInFailures = 0
+
+    @Volatile
+    private var signedInPausedUntil = 0L
+
+    private fun signedInFirst(premiumAsked: Boolean, uploaded: Boolean, excludedClients: Set<String>): Boolean =
+        !premiumAsked && !uploaded &&
+            !Innertube.cookie.isNullOrBlank() &&
+            excludedClients.none(::isSignedInClient) &&
+            MonotonicClock.nowMs() >= signedInPausedUntil
+
+    private fun isSignedInClient(profileId: String): Boolean =
+        profileId == SIGNED_IN_CLIENT || profileId.startsWith("${SIGNED_IN_CLIENT}__")
+
+    fun onProbed(profileId: String, playable: Boolean) {
+        if (!isSignedInClient(profileId)) return
+        if (playable) signedInFailures = 0 else onSignedInFirstFailed()
+    }
+
+    private fun onSignedInFirstFailed() {
+        if (++signedInFailures < SIGNED_IN_FAILURE_LIMIT) return
+        signedInFailures = 0
+        signedInPausedUntil = MonotonicClock.nowMs() + SIGNED_IN_PAUSE_MS
+        TrackLog.w(TAG, "signed-in $SIGNED_IN_CLIENT failed $SIGNED_IN_FAILURE_LIMIT times in a row; pausing signed-in first")
+    }
+
     /** A music video's picture: a video-only stream, and the identity its fetch has to wear. */
     class VideoStream(
         val videoId: String,
@@ -439,6 +488,7 @@ object InnerTubeXResolver {
         maxHeight: Int,
         skipClients: Set<String> = emptySet(),
         ageRestricted: Boolean = false,
+        client: String? = null,
     ): VideoStream? {
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
@@ -449,6 +499,7 @@ object InnerTubeXResolver {
                 isAgeRestricted = true.takeIf { ageRestricted },
                 wantVideo = true,
                 maxVideoHeight = maxHeight,
+                playbackClientOverrideId = client,
             ).withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
             excludedClients = excludedFor(videoId) + skipClients,
             audioQuality = AudioQuality.LOW,
@@ -524,6 +575,8 @@ object InnerTubeXResolver {
         clearStreamClientFailures()
         excluded.clear()
         minted.clear()
+        signedInFailures = 0
+        signedInPausedUntil = 0L
         // A new cookie or visitor means a new player config and PoToken binding.
         if (prefs != null) warm(0)
         _sessionGeneration.update { it + 1 }
@@ -538,6 +591,9 @@ object InnerTubeXResolver {
 
     /** Anonymous visionOS client asked by name as a fast fallback when other clients stall or refuse. */
     const val VISIONOS_CLIENT = "VISIONOS_0_1"
+    private const val SIGNED_IN_CLIENT = "WEB_REMIX"
+    private const val SIGNED_IN_FAILURE_LIMIT = 3
+    private const val SIGNED_IN_PAUSE_MS = 30 * 60 * 1000L
 
     /** Every client in InnerTubeX's catalog that sends the account cookie when signed in. */
     private val ACCOUNT_CLIENT_IDS: Set<String> by lazy {
