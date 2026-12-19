@@ -9,7 +9,11 @@ import okio.BufferedSource
 import okio.ForwardingSource
 import okio.Source
 import okio.buffer
+import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -107,11 +111,32 @@ object Http {
      * Base OkHttpClient without WebDAV authentication, for untrusted addons,
      * external sources, modules, and general network tasks.
      */
+    private class ProcessLifetimeExecutor(
+        private val delegate: ExecutorService,
+    ) : AbstractExecutorService() {
+        override fun execute(command: Runnable) = delegate.execute(command)
+        override fun shutdown() = Unit
+        override fun shutdownNow(): MutableList<Runnable> = mutableListOf()
+        override fun isShutdown() = false
+        override fun isTerminated() = false
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = false
+    }
+
+    /**
+     * Guards the shared dispatcher against Ktor's OkHttp engine shutting it down
+     * when a derived client (such as Discord RPC) is closed.
+     */
+    private val dispatcherExecutor: ExecutorService = ProcessLifetimeExecutor(
+        ThreadPoolExecutor(0, Int.MAX_VALUE, 60, TimeUnit.SECONDS, SynchronousQueue()) { task ->
+            Thread(task, "OkHttp Dispatcher").apply { isDaemon = false }
+        },
+    )
+
     val baseClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
-        .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
+        .dispatcher(Dispatcher(dispatcherExecutor).apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
         // The Proxy setting. Named here as well as installed as the default,
         // which Android puts back to its own when the system proxy changes.
