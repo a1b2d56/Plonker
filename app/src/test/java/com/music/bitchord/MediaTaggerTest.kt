@@ -449,6 +449,36 @@ class MediaTaggerTest {
         assertTrue(tagged.indexOfBytes("LYRICS=$LRC".toByteArray(Charsets.UTF_8)) >= 0)
     }
 
+    @Test
+    fun `flac tagging writes track number, genre, and date Vorbis comments`() {
+        val original = flacMagic + flacBlock(TYPE_STREAMINFO, ByteArray(34), last = true) + ByteArray(16)
+        val tagged = FlacTagger.tag(
+            original, "Song", "Artist", "Album", null, null, "image/jpeg",
+            trackNumber = 7, genre = " Electronic ", date = "2024-05-01",
+        )
+        assertTrue(tagged.indexOfBytes("TRACKNUMBER=7".toByteArray(Charsets.UTF_8)) >= 0)
+        assertTrue(tagged.indexOfBytes("GENRE=Electronic".toByteArray(Charsets.UTF_8)) >= 0)
+        assertTrue(tagged.indexOfBytes("DATE=2024-05-01".toByteArray(Charsets.UTF_8)) >= 0)
+    }
+
+    @Test
+    fun `mp4 tagging writes trkn, genre, and date atoms`() {
+        val (original, _, _) = buildFakeMp4(ByteArray(16))
+        val tagged = Mp4Tagger.tag(
+            original, "Song", "Artist", "Album", null, null, coverIsPng = false,
+            trackNumber = 12, genre = "Jazz", date = "2023",
+        )
+        val trknAt = tagged.indexOfBytes("trkn".toByteArray(Charsets.ISO_8859_1))
+        assertTrue(trknAt >= 0)
+        // trkn(4) + data_size(4) + "data"(4) + type(4) + reserved(4) + reserved(2) + track_be16(2)
+        assertEquals(0, tagged[trknAt + 22].toInt() and 0xFF)
+        assertEquals(12, tagged[trknAt + 23].toInt() and 0xFF)
+        assertTrue(tagged.indexOfBytes("©gen".toByteArray(Charsets.ISO_8859_1)) >= 0)
+        assertTrue(tagged.indexOfBytes("Jazz".toByteArray(Charsets.UTF_8)) >= 0)
+        assertTrue(tagged.indexOfBytes("©day".toByteArray(Charsets.ISO_8859_1)) >= 0)
+        assertTrue(tagged.indexOfBytes("2023".toByteArray(Charsets.UTF_8)) >= 0)
+    }
+
     private companion object {
         const val TYPE_STREAMINFO = 0
         const val TYPE_PADDING = 1
