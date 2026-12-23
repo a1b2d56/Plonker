@@ -170,6 +170,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.DownloadedBadge
 import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
+import com.music.bitchord.ui.components.FastScrollBar
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.NUMBERED_ROW_DIVIDER_INSET
@@ -925,6 +926,20 @@ fun DetailScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = topBarContentPadding(), start = PAGE_GUTTER, end = PAGE_GUTTER),
+                    )
+                }
+
+                if (folder != null && reorder == null) {
+                    FastScrollBar(
+                        state = listState,
+                        contentDescription = stringResource(R.string.local_music),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .padding(
+                                top = topBarContentPadding(),
+                                bottom = contentPadding.calculateBottomPadding(),
+                            ),
                     )
                 }
 
