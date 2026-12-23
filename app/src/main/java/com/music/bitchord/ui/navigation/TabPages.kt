@@ -170,9 +170,10 @@ fun HomeTab(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
     val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val chip = selectedHomeChip.takeUnless { offline }
-    val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit, aiChannels) {
+    val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit, aiChannels, recommendationVersion) {
         filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit, aiChannels = aiChannels)
     }
     val scope = rememberCoroutineScope()
@@ -264,11 +265,13 @@ internal fun filteredChipFeed(
     hideExplicit: Boolean,
     aiChannels: AiChannelList? = null,
 ): UiState<List<HomeShelf>> {
-    if (state !is UiState.Success || (!hideVideos && !hideExplicit && aiChannels == null)) return state
+    val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
+    if (state !is UiState.Success || (!hideVideos && !hideExplicit && aiChannels == null && !hasRecFilter)) return state
     var shelves = state.data
     if (hideVideos) shelves = shelves.withoutVideos()
     if (hideExplicit) shelves = shelves.withoutExplicit()
     if (aiChannels != null) shelves = shelves.withoutAiChannels(aiChannels)
+    if (hasRecFilter) shelves = com.music.bitchord.data.RecommendationFilter.filterShelves(shelves)
     return UiState.Success(shelves)
 }
 
@@ -302,11 +305,16 @@ fun ExploreTab(
     val loadedMoodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     // Hide AI-generated music: a mood's playlists are YouTube's picks, as Home's are.
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
-    val moodGenreShelves = remember(loadedMoodGenreShelves, aiChannels) {
+    val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
+    val moodGenreShelves = remember(loadedMoodGenreShelves, aiChannels, recommendationVersion) {
         val loaded = loadedMoodGenreShelves as? UiState.Success
         val channels = aiChannels
-        if (loaded != null && channels != null) {
-            UiState.Success(loaded.data.withoutAiChannels(channels))
+        val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
+        if (loaded != null && (channels != null || hasRecFilter)) {
+            var shelves = loaded.data
+            if (channels != null) shelves = shelves.withoutAiChannels(channels)
+            if (hasRecFilter) shelves = com.music.bitchord.data.RecommendationFilter.filterShelves(shelves)
+            UiState.Success(shelves)
         } else {
             loadedMoodGenreShelves
         }
@@ -423,15 +431,18 @@ fun SearchTab(
     // Hide AI-generated music whatever AI channels put out.
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
-    val results = remember(loadedResults, hideExplicit, aiChannels) {
+    val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
+    val results = remember(loadedResults, hideExplicit, aiChannels, recommendationVersion) {
         val loaded = loadedResults as? UiState.Success
         val channels = aiChannels
-        if (loaded == null || (!hideExplicit && channels == null)) {
+        val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
+        if (loaded == null || (!hideExplicit && channels == null && !hasRecFilter)) {
             loadedResults
         } else {
             var rows = loaded.data
             if (hideExplicit) rows = rows.withoutExplicitResults()
             if (channels != null) rows = rows.withoutAiChannelResults(channels)
+            if (hasRecFilter) rows = com.music.bitchord.data.RecommendationFilter.filterSearchResults(rows)
             UiState.Success(rows)
         }
     }

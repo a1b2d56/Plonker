@@ -10,8 +10,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material3.Text
 import com.music.bitchord.ui.components.IosMotion
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +48,9 @@ internal fun ContentPreferencesSettingsGroup(
     val hideAiMusic by AppSettings.hideAiMusic.collectAsStateWithLifecycle()
     val hideLikelyAiMusic by AppSettings.hideLikelyAiMusic.collectAsStateWithLifecycle()
     val aiListsStatus by AiChannelFilter.status.collectAsStateWithLifecycle()
+    val blockedArtists by com.music.bitchord.data.RecommendationFilter.blockedArtists.collectAsStateWithLifecycle()
+    val hiddenSongs by com.music.bitchord.data.RecommendationFilter.hiddenSongs.collectAsStateWithLifecycle()
+    var showBlockedArtists by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
@@ -124,6 +138,30 @@ internal fun ContentPreferencesSettingsGroup(
                 }
             }
         }
+        val blockedArtistsTitle = stringResource(R.string.blocked_artists)
+        row(blockedArtistsTitle, "block", "artist", "hide", "filter", "recommend") {
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Rounded.Block,
+                title = blockedArtistsTitle,
+                subtitle = if (blockedArtists.isEmpty()) {
+                    stringResource(R.string.blocked_artists_empty)
+                } else {
+                    context.resources.getQuantityString(R.plurals.blocked_artists_count, blockedArtists.size, blockedArtists.size)
+                },
+                onClick = { showBlockedArtists = true },
+            )
+        }
+        if (hiddenSongs.isNotEmpty()) {
+            val hiddenSongsTitle = stringResource(R.string.hidden_songs)
+            row(hiddenSongsTitle, "hide", "recommend", "reset", "clear", "song") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = hiddenSongsTitle,
+                    subtitle = stringResource(R.string.hidden_songs_clear_subtitle, hiddenSongs.size),
+                    onClick = com.music.bitchord.data.RecommendationFilter::clearHiddenSongs,
+                )
+            }
+        }
         val hideRecentsTitle = stringResource(R.string.hide_recents)
         row(hideRecentsTitle, "recents", "recent", "history", "feed", "home") {
             SettingsRow(
@@ -196,6 +234,43 @@ internal fun ContentPreferencesSettingsGroup(
                 onClick = { AppSettings.setSquareVideoThumbnails(!squareVideoThumbnails) },
             )
         }
+    }
+    if (showBlockedArtists) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showBlockedArtists = false },
+            title = { Text(stringResource(R.string.blocked_artists)) },
+            text = {
+                if (blockedArtists.isEmpty()) {
+                    Text(stringResource(R.string.blocked_artists_empty))
+                } else {
+                    Column {
+                        blockedArtists.forEach { artist ->
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = artist.name,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                androidx.compose.material3.TextButton(
+                                    onClick = { com.music.bitchord.data.RecommendationFilter.unblockArtist(artist) },
+                                ) {
+                                    Text(stringResource(R.string.unblock))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showBlockedArtists = false }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 }
 

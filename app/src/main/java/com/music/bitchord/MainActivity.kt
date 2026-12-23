@@ -862,17 +862,20 @@ private fun BitChordApp(
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     // Hide AI-generated music: null while it is off.
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
     val offlineActive by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val offlinePicksTitle = stringResource(R.string.shelf_quick_picks)
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, aiChannels, offlineActive, offlinePicksTitle) {
+    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, aiChannels, recommendationVersion, offlineActive, offlinePicksTitle) {
         val loaded = homeState as? UiState.Success
-        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents || hideExplicit || aiChannels != null)) {
+        val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
+        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents || hideExplicit || aiChannels != null || hasRecFilter)) {
             var shelves = loaded.data
             if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
             if (hideExplicit) shelves = shelves.withoutExplicit()
             aiChannels?.let { shelves = shelves.withoutAiChannels(it) }
+            if (hasRecFilter) shelves = com.music.bitchord.data.RecommendationFilter.filterShelves(shelves)
             shelves
         } else {
             loaded?.data

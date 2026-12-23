@@ -198,6 +198,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // The lists Hide AI-generated music reads, loaded only while it is on.
         // After AppSettings, whose switches it follows.
         com.music.bitchord.data.AiChannelFilter.init(this)
+        com.music.bitchord.data.RecommendationFilter.init(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.bitchord.playback.audio.LosslessOutput.init(this)

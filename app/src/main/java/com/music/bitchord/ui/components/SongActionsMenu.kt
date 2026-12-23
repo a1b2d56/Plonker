@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Image
@@ -213,6 +214,8 @@ fun SongActionsMenu(
     onCopyLog: (() -> Unit)? = null,
     /** Dismisses playback and closes the player. */
     onDismissPlayback: (() -> Unit)? = null,
+    onDontRecommend: (() -> Unit)? = null,
+    onBlockArtist: (() -> Unit)? = null,
     /** Opens Mochy-Music inspired Bedside ambient night mode. */
     onBedsideMode: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
@@ -457,6 +460,23 @@ fun SongActionsMenu(
                     onClick = it,
                 )
             }
+        }
+        onDontRecommend?.let {
+            ActionRow(
+                icon = SfIcons.VisibilityOff,
+                label = stringResource(R.string.dont_recommend),
+                accent = palette.accent,
+                onClick = it,
+            )
+        }
+        onBlockArtist?.let {
+            ActionRow(
+                icon = androidx.compose.material.icons.Icons.Rounded.Block,
+                label = stringResource(R.string.block_artist),
+                accent = MaterialTheme.colorScheme.error,
+                description = song.artist.takeIf { artist -> artist.isNotBlank() },
+                onClick = it,
+            )
         }
 
         // The player's own: about the track playing right now rather than

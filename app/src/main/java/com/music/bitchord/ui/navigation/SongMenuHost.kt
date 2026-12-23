@@ -23,6 +23,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.hasYouTubeOriginal
@@ -407,6 +408,35 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
             {
                 env.close()
                 env.endPlayback()
+            }
+        } else {
+            null
+        },
+        onDontRecommend = if (song.localUri == null && song.videoId.isNotBlank()) {
+            {
+                env.close()
+                if (com.music.bitchord.data.RecommendationFilter.hideSong(song.videoId)) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.song_hidden_from_recommendations),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        } else {
+            null
+        },
+        onBlockArtist = if (song.localUri == null && song.artist.isNotBlank()) {
+            {
+                env.close()
+                val primaryArtist = song.openableArtists().firstOrNull()
+                if (com.music.bitchord.data.RecommendationFilter.blockArtist(primaryArtist?.browseId ?: song.artistId, primaryArtist?.name ?: song.artist)) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.artist_blocked_toast, primaryArtist?.name ?: song.artist),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             }
         } else {
             null

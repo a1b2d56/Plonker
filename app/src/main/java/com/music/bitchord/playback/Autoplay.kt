@@ -114,6 +114,7 @@ suspend fun loadAutoplayTracks(
         .let { if (AppSettings.hideExplicit.value) it.withoutExplicitSongs() else it }
         // Hide AI-generated music: and without what AI channels put out.
         .let { songs -> AiChannelFilter.active.value?.let(songs::withoutAiChannelSongs) ?: songs }
+        .let(com.music.bitchord.data.RecommendationFilter::filterSongs)
     val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())
 
