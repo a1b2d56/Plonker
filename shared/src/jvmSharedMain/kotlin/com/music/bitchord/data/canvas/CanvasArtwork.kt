@@ -52,8 +52,9 @@ data class CanvasArtwork(
      * for most of a session.
      */
     fun matches(wantTitle: String, wantArtist: String, wantAlbum: String?): Boolean {
+        val cleanedWantTitle = stripNoise(stripLeadingArtist(wantTitle, wantArtist))
         val titleOk = title == null || wantTitle.isBlank() ||
-            title.normalizeForMatch() == wantTitle.normalizeForMatch()
+            sameRecordingTitle(title, cleanedWantTitle)
 
         val titleArtists = splitArtists(wantArtist)
         val ourArtists = splitArtists(artist.orEmpty())
@@ -70,16 +71,49 @@ data class CanvasArtwork(
 
 /**
  * Case, accents and punctuation all differ between YouTube Music, Apple and
- * Tidal for the same release — "Beyoncé - CRAZY IN LOVE (feat. JAY-Z)" against
- * "Beyonce Crazy in Love feat Jay Z". Fold all three away before comparing.
+ * other catalogs for the same release — fold them away while keeping letters
+ * and digits from non-Latin scripts intact.
  */
 fun String.normalizeForMatch(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD)
-        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        .replace(COMBINING_MARKS, "")
+        .let { Normalizer.normalize(it, Normalizer.Form.NFC) }
         .lowercase(Locale.ROOT)
-        .replace(Regex("[^a-z0-9\\s]"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(NON_WORD_CHARS, " ")
+        .replace(SPACE_RUN, " ")
         .trim()
+
+/** Strips common YouTube video tags and trailing pipe suffixes before search or comparison. */
+fun stripNoise(raw: String): String {
+    val cleaned = raw
+        .replace(TITLE_NOISE, " ")
+        .substringBefore(" | ")
+        .replace(SPACE_RUN, " ")
+        .trim()
+    return cleaned.ifEmpty { raw }
+}
+
+private fun stripLeadingArtist(title: String, artist: String): String {
+    if (artist.isBlank()) return title
+    val prefix = "$artist - "
+    return if (title.startsWith(prefix, ignoreCase = true)) title.drop(prefix.length) else title
+}
+
+internal fun sameRecordingTitle(firstRaw: String, secondRaw: String): Boolean {
+    val a = firstRaw.replace(FILM_CREDIT, "").normalizeForMatch()
+    val b = secondRaw.replace(FILM_CREDIT, "").normalizeForMatch()
+    if (a == b) return true
+    if (a.isEmpty() || b.isEmpty()) return false
+
+    val (shortForm, longForm) = if (a.length <= b.length) a to b else b to a
+    if (!longForm.startsWith("$shortForm ")) return false
+
+    val remainder = longForm.removePrefix(shortForm).trim().split(' ').filter { it.isNotEmpty() }
+    if (remainder.isEmpty()) return true
+    if (remainder[0] in CREDIT_TOKENS) return true
+    if (remainder.size > 3) return false
+    return remainder.all { token -> token in RELEASE_TAGS || token.all(Char::isDigit) }
+}
 
 /**
  * One credit string into its individual artists. Every service picks its own
@@ -96,6 +130,22 @@ fun splitArtists(raw: String): List<String> {
         .distinct()
 }
 
+private val COMBINING_MARKS = Regex("\\p{InCombiningDiacriticalMarks}+")
+private val NON_WORD_CHARS = Regex("[^\\p{L}\\p{M}\\p{N}\\s]")
+private val SPACE_RUN = Regex("\\s+")
+private val FILM_CREDIT = Regex("""\s*[(\[]from\b[^)\]]*[)\]]?|\s+-\s+from\b.*$""", RegexOption.IGNORE_CASE)
+private val TITLE_NOISE = Regex(
+    """\((?:from|official|lyric|lyrical|video|audio|music video|visuali[sz]er|hd|4k)[^)]*\)|\[[^]]*]|""" +
+        """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val CREDIT_TOKENS = setOf("feat", "ft", "featuring", "with", "prod", "produced")
+private val RELEASE_TAGS = setOf(
+    "remaster", "remastered", "deluxe", "edition", "bonus", "track", "single",
+    "version", "mix", "mono", "stereo", "expanded", "anniversary", "explicit",
+    "clean", "radio", "edit", "album", "ost", "original", "motion", "picture",
+    "soundtrack", "score", "from", "the", "of", "in", "by", "at",
+)
 private val ARTIST_SEPARATORS = Regex(
     "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",
     RegexOption.IGNORE_CASE,

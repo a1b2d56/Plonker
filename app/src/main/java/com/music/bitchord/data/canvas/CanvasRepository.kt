@@ -1,5 +1,6 @@
 package com.music.bitchord.data.canvas
 
+import android.os.SystemClock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import com.music.bitchord.data.DebugLog as Log
@@ -41,17 +42,20 @@ object CanvasRepository {
 
     private const val TAG = "CanvasRepository"
     private const val CACHE_SIZE = 64
+    internal const val MISS_TTL_MS = 10L * 60 * 1000L
 
     /**
      * A settled answer for one track or release.
      *
      * [withAlbum] records whether the album name was known when this was
-     * worked out. It is the one thing that can turn a miss into a hit later:
-     * the album is what makes the catalogue searches land, and on the player
-     * it resolves a beat after the track starts. A miss reached without it is
-     * therefore provisional; everything else is final.
+     * worked out. Misses expire after [MISS_TTL_MS] so transient network
+     * errors can recover.
      */
-    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean)
+    private class Entry(
+        val artwork: CanvasArtwork?,
+        val withAlbum: Boolean,
+        val storedAtMs: Long = SystemClock.elapsedRealtime(),
+    )
 
     private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
@@ -77,8 +81,8 @@ object CanvasRepository {
         // Only skip when there is no catalogue identity to search on.
         if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
 
-        val title = song.title.cleaned()
-        val artist = song.artist.cleaned()
+        val title = stripNoise(song.title)
+        val artist = stripNoise(song.artist)
         if (title.isBlank() || artist.isBlank()) return null
 
         // Keyed on the track alone. The album is deliberately not part of
@@ -95,14 +99,12 @@ object CanvasRepository {
                 firstHit(
                     { SpotifyCanvas.search(title, artist, album) },
                     { AppleMusicCanvas.search(title, artist, album) },
-                    { TidalCanvas.search(title, artist, album) },
                     { MonochromeCanvas.search(title, artist, album) },
                     { CommunityCanvas.search(title, artist, album) },
                 ) { it.matches(title, artist, album) }
             } else {
                 firstHit(
                     { AppleMusicCanvas.search(title, artist, album) },
-                    { TidalCanvas.search(title, artist, album) },
                     { MonochromeCanvas.search(title, artist, album) },
                     { CommunityCanvas.search(title, artist, album) },
                     { SpotifyCanvas.search(title, artist, album) },
@@ -125,8 +127,8 @@ object CanvasRepository {
      */
     suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
         val playing = cached(song)
-        val title = song.title.cleaned()
-        val artist = song.artist.cleaned()
+        val title = stripNoise(song.title)
+        val artist = stripNoise(song.artist)
         if (title.isBlank() || artist.isBlank()) {
             return@coroutineScope playing?.let { mapOf(it.source to it) }.orEmpty()
         }
@@ -171,8 +173,8 @@ object CanvasRepository {
      * the right edition.
      */
     suspend fun canvasForAlbum(album: String, artist: String): CanvasArtwork? {
-        val name = album.cleaned()
-        val credit = artist.cleaned()
+        val name = stripNoise(album)
+        val credit = stripNoise(artist)
         if (name.isBlank() || credit.isBlank()) return null
 
         val spotifyFirst = AppSettings.prioritizeSpotifyCanvas.value
@@ -181,14 +183,12 @@ object CanvasRepository {
                 firstHit(
                     { SpotifyCanvas.searchAlbum(name, credit) },
                     { AppleMusicCanvas.searchAlbum(name, credit) },
-                    { TidalCanvas.searchAlbum(name, credit) },
                     { MonochromeCanvas.searchAlbum(name, credit) },
                     { CommunityCanvas.searchAlbum(name, credit) },
                 ) { it.matches(name, credit, name) }
             } else {
                 firstHit(
                     { AppleMusicCanvas.searchAlbum(name, credit) },
-                    { TidalCanvas.searchAlbum(name, credit) },
                     { MonochromeCanvas.searchAlbum(name, credit) },
                     { CommunityCanvas.searchAlbum(name, credit) },
                     { SpotifyCanvas.searchAlbum(name, credit) },
@@ -221,8 +221,27 @@ object CanvasRepository {
      * too, unless it was reached blind and there is now an album name to try,
      * which is the one case worth spending a second round of requests on.
      */
-    private fun Entry.reusable(withAlbum: Boolean): Boolean =
-        artwork != null || this.withAlbum || !withAlbum
+    private fun Entry.reusable(withAlbum: Boolean, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+        isEntryReusable(
+            hasArtwork = artwork != null,
+            entryWithAlbum = this.withAlbum,
+            storedAtMs = storedAtMs,
+            withAlbum = withAlbum,
+            nowMs = nowMs,
+        )
+
+    internal fun isEntryReusable(
+        hasArtwork: Boolean,
+        entryWithAlbum: Boolean,
+        storedAtMs: Long,
+        withAlbum: Boolean,
+        nowMs: Long,
+        missTtlMs: Long = MISS_TTL_MS,
+    ): Boolean {
+        if (hasArtwork) return true
+        if (nowMs - storedAtMs >= missTtlMs) return false
+        return entryWithAlbum || !withAlbum
+    }
 
     /**
      * The first source that answers with something that survives [accept].
@@ -249,22 +268,4 @@ object CanvasRepository {
         }
         return null
     }
-
-    /**
-     * YouTube Music titles carry packaging the catalogue services never see —
-     * "| Official Video", bracketed tags, "(Lyrical)". Searching with it finds
-     * nothing and matching against it rejects everything, so it comes off
-     * before either. Same treatment as the lyrics lookup gives it.
-     */
-    private fun String.cleaned(): String = replace(NOISE, " ")
-        .substringBefore(" | ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-        .ifBlank { this }
-
-    private val NOISE = Regex(
-        """\((?:from|official|lyrical|video|audio)[^)]*\)|\[[^]]*]|""" +
-            """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
-        RegexOption.IGNORE_CASE,
-    )
 }
