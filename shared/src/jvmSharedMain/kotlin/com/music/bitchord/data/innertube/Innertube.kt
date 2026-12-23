@@ -510,7 +510,11 @@ object Innertube {
 
     private val client = HttpClient(OkHttp) {
         // Shares Http.baseClient's connection pool and proxy without private WebDAV/media auth interceptors.
-        engine { preconfigured = com.music.bitchord.data.Http.baseClient }
+        engine {
+            preconfigured = com.music.bitchord.data.Http.baseClient.newBuilder()
+                .addInterceptor(com.music.bitchord.data.ResponseBodyLimit.interceptor())
+                .build()
+        }
         install(ContentNegotiation) { json(json) }
         // Without this the only bound is OkHttp's own read timeout, and the
         // failure it raises reads as "Socket timeout has expired […]

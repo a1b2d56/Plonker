@@ -157,6 +157,7 @@ object InnerTubeXResolver {
     private val http = HttpClient(OkHttp) {
         engine {
             preconfigured = Http.baseClient.newBuilder()
+                .addInterceptor(com.music.bitchord.data.ResponseBodyLimit.interceptor())
                 .addInterceptor(PlayabilityLog.interceptor)
                 .build()
         }
