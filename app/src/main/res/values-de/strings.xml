@@ -1803,4 +1803,22 @@
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">Playlist finden</string>
     <string name="no_playlists_match">Keine Playlists für „%1$s“</string>
+    <string name="dont_recommend">Nicht empfehlen</string>
+    <string name="block_artist">Künstler blockieren</string>
+    <string name="song_hidden_from_recommendations">Aus Empfehlungen ausgeblendet</string>
+    <string name="artist_blocked_toast">%1$s blockiert</string>
+    <string name="blocked_artists">Blockierte Künstler</string>
+    <string name="blocked_artists_empty">Keine</string>
+    <string name="unblock">Freigeben</string>
+    <string name="hidden_songs">Ausgeblendete Titel</string>
+    <string name="hidden_songs_clear_subtitle">Tippen, um %1$d ausgeblendete Titel zu löschen</string>
+    <plurals name="blocked_artists_count">
+        <item quantity="one">%1$d Künstler blockiert</item>
+        <item quantity="other">%1$d Künstler blockiert</item>
+    </plurals>
+    <string name="app_font">App-Schriftart</string>
+    <string name="widget_style_picker_title">Widget-Stil</string>
+    <string name="widget_style_classic">Klassisch</string>
+    <string name="widget_style_turntable">Plattenspieler</string>
+    <string name="widget_style_controls">Steuerung</string>
 </resources>

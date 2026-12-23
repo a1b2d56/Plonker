@@ -1809,4 +1809,22 @@
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">Rechercher une playlist</string>
     <string name="no_playlists_match">Aucune playlist ne correspond à « %1$s »</string>
+    <string name="dont_recommend">Ne pas recommander</string>
+    <string name="block_artist">Bloquer l\'artiste</string>
+    <string name="song_hidden_from_recommendations">Masqué des recommandations</string>
+    <string name="artist_blocked_toast">%1$s bloqué</string>
+    <string name="blocked_artists">Artistes bloqués</string>
+    <string name="blocked_artists_empty">Aucun</string>
+    <string name="unblock">Débloquer</string>
+    <string name="hidden_songs">Titres masqués</string>
+    <string name="hidden_songs_clear_subtitle">Touchez pour effacer %1$d titres masqués</string>
+    <plurals name="blocked_artists_count">
+        <item quantity="one">%1$d artiste bloqué</item>
+        <item quantity="other">%1$d artistes bloqués</item>
+    </plurals>
+    <string name="app_font">Police de l\'application</string>
+    <string name="widget_style_picker_title">Style du widget</string>
+    <string name="widget_style_classic">Classique</string>
+    <string name="widget_style_turntable">Platine</string>
+    <string name="widget_style_controls">Contrôles</string>
 </resources>

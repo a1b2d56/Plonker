@@ -1774,4 +1774,21 @@
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">尋找播放列表</string>
     <string name="no_playlists_match">沒有符合「%1$s」的播放列表</string>
+    <string name="dont_recommend">不再推薦</string>
+    <string name="block_artist">封鎖藝人</string>
+    <string name="song_hidden_from_recommendations">已從推薦中隱藏</string>
+    <string name="artist_blocked_toast">已封鎖 %1$s</string>
+    <string name="blocked_artists">已封鎖的藝人</string>
+    <string name="blocked_artists_empty">無</string>
+    <string name="unblock">解除封鎖</string>
+    <string name="hidden_songs">已隱藏的歌曲</string>
+    <string name="hidden_songs_clear_subtitle">點按清除 %1$d 首已隱藏歌曲</string>
+    <plurals name="blocked_artists_count">
+        <item quantity="other">已封鎖 %1$d 位藝人</item>
+    </plurals>
+    <string name="app_font">應用程式字體</string>
+    <string name="widget_style_picker_title">小工具樣式</string>
+    <string name="widget_style_classic">經典</string>
+    <string name="widget_style_turntable">黑膠唱片</string>
+    <string name="widget_style_controls">控制列</string>
 </resources>

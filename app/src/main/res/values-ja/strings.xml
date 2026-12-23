@@ -1775,4 +1775,21 @@
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">プレイリストを検索</string>
     <string name="no_playlists_match">「%1$s」に一致するプレイリストはありません</string>
+    <string name="dont_recommend">おすすめしない</string>
+    <string name="block_artist">アーティストをブロック</string>
+    <string name="song_hidden_from_recommendations">おすすめから非表示にしました</string>
+    <string name="artist_blocked_toast">%1$s をブロックしました</string>
+    <string name="blocked_artists">ブロック中のアーティスト</string>
+    <string name="blocked_artists_empty">なし</string>
+    <string name="unblock">ブロック解除</string>
+    <string name="hidden_songs">非表示の曲</string>
+    <string name="hidden_songs_clear_subtitle">タップして非表示の %1$d 曲をクリア</string>
+    <plurals name="blocked_artists_count">
+        <item quantity="other">%1$d 人のアーティストをブロック中</item>
+    </plurals>
+    <string name="app_font">アプリフォント</string>
+    <string name="widget_style_picker_title">ウィジェットスタイル</string>
+    <string name="widget_style_classic">クラシック</string>
+    <string name="widget_style_turntable">ターンテーブル</string>
+    <string name="widget_style_controls">コントロール</string>
 </resources>

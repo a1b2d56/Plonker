@@ -27,11 +27,15 @@ class RecommendationFilterTest {
         RecommendationFilter.clearHiddenSongs()
         RecommendationFilter.clearBlockedArtists()
         RecommendationFilter.hideSong("hide-me")
+        RecommendationFilter.blockArtist(null, "Blocked Name")
         try {
             val shelves = listOf(
                 HomeShelf(
                     title = "Drop All",
-                    items = listOf(ShelfItem("A", "Artist", null, "hide-me", null)),
+                    items = listOf(
+                        ShelfItem("A", "Artist", null, "hide-me", null),
+                        ShelfItem("Blocked Name", "", null, null, "UC_BLOCKED_NAME"),
+                    ),
                 ),
                 HomeShelf(
                     title = "Keep One",
@@ -47,6 +51,7 @@ class RecommendationFilterTest {
             assertEquals(listOf("keep-me"), filtered.first().items.map { it.videoId })
         } finally {
             RecommendationFilter.clearHiddenSongs()
+            RecommendationFilter.clearBlockedArtists()
         }
     }
 }

@@ -1639,4 +1639,21 @@
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">재생목록 찾기</string>
     <string name="no_playlists_match">“%1$s”와(과) 일치하는 재생목록이 없습니다</string>
+    <string name="dont_recommend">추천 안 함</string>
+    <string name="block_artist">아티스트 차단</string>
+    <string name="song_hidden_from_recommendations">추천에서 숨겼습니다</string>
+    <string name="artist_blocked_toast">%1$s 차단됨</string>
+    <string name="blocked_artists">차단된 아티스트</string>
+    <string name="blocked_artists_empty">없음</string>
+    <string name="unblock">차단 해제</string>
+    <string name="hidden_songs">숨긴 곡</string>
+    <string name="hidden_songs_clear_subtitle">탭하여 숨긴 곡 %1$d개 지우기</string>
+    <plurals name="blocked_artists_count">
+        <item quantity="other">아티스트 %1$d명 차단됨</item>
+    </plurals>
+    <string name="app_font">앱 글꼴</string>
+    <string name="widget_style_picker_title">위젯 스타일</string>
+    <string name="widget_style_classic">클래식</string>
+    <string name="widget_style_turntable">턴테이블</string>
+    <string name="widget_style_controls">컨트롤</string>
 </resources>

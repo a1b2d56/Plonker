@@ -146,11 +146,11 @@ object RecommendationFilter {
         val blockedNames = artists.mapNotNull { normalizeArtistName(it.name).takeIf(String::isNotEmpty) }.toSet()
         return shelves.mapNotNull { shelf ->
             val kept = shelf.items.filterNot { item ->
-                val primaryArtist = item.subtitle?.substringBefore(" • ")?.substringBefore(" · ")
+                val primaryArtist = item.subtitle.substringBefore(" • ").substringBefore(" · ")
                 isBlocked(
                     videoId = item.videoId,
                     artistId = item.browseId?.takeIf { it.startsWith("UC") },
-                    artistText = primaryArtist ?: item.title.takeIf { item.browseId?.startsWith("UC") == true },
+                    artistText = primaryArtist.ifBlank { item.title.takeIf { item.browseId?.startsWith("UC") == true } },
                     hiddenIds = hidden,
                     blockedArtistIds = blockedIds,
                     blockedArtistNames = blockedNames,

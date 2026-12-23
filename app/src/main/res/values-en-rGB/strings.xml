@@ -1718,4 +1718,22 @@
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">Find a playlist</string>
     <string name="no_playlists_match">No playlists match “%1$s”</string>
+    <string name="dont_recommend">Don\'t recommend</string>
+    <string name="block_artist">Block artist</string>
+    <string name="song_hidden_from_recommendations">Hidden from recommendations</string>
+    <string name="artist_blocked_toast">Blocked %1$s</string>
+    <string name="blocked_artists">Blocked artists</string>
+    <string name="blocked_artists_empty">None</string>
+    <string name="unblock">Unblock</string>
+    <string name="hidden_songs">Hidden songs</string>
+    <string name="hidden_songs_clear_subtitle">Tap to clear %1$d hidden songs</string>
+    <plurals name="blocked_artists_count">
+        <item quantity="one">%1$d artist blocked</item>
+        <item quantity="other">%1$d artists blocked</item>
+    </plurals>
+    <string name="app_font">App font</string>
+    <string name="widget_style_picker_title">Widget style</string>
+    <string name="widget_style_classic">Classic</string>
+    <string name="widget_style_turntable">Turntable</string>
+    <string name="widget_style_controls">Controls</string>
 </resources>
