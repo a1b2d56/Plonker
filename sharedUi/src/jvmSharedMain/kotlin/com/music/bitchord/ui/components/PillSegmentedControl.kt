@@ -1,10 +1,8 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.HapticSettings
+import com.music.bitchord.ui.motion.Motion
 import com.music.bitchord.ui.player.PlayerSettings
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
@@ -104,9 +103,21 @@ fun PillSegmentedControl(
         val starts = widths.runningFold(inset) { start, width -> start + width }
         val contentWidth = if (scrolls) needed + inset * 2f else viewport
 
-        val motion: AnimationSpec<Float> = if (reduceAnimation) snap() else spring(PILL_DAMPING, Spring.StiffnessMediumLow)
-        val pillStart by animateFloatAsState(selected?.let(starts::get) ?: 0f, motion, label = "segmentStart")
-        val pillWidth by animateFloatAsState(selected?.let(widths::get) ?: 0f, motion, label = "segmentWidth")
+        val targetLeft = selected?.let(starts::get) ?: 0f
+        val targetRight = selected?.let { starts[it] + widths[it] } ?: 0f
+        val directionState = remember { booleanArrayOf(true) }
+        val lastTarget = remember { floatArrayOf(targetLeft) }
+        if (targetLeft != lastTarget[0]) {
+            directionState[0] = targetLeft > lastTarget[0]
+            lastTarget[0] = targetLeft
+        }
+        val movingRight = directionState[0]
+        val leftMotion: AnimationSpec<Float> =
+            if (reduceAnimation) snap() else if (movingRight) Motion.pillTrailing else Motion.pillLeading
+        val rightMotion: AnimationSpec<Float> =
+            if (reduceAnimation) snap() else if (movingRight) Motion.pillLeading else Motion.pillTrailing
+        val pillLeft by animateFloatAsState(targetLeft, leftMotion, label = "segmentLeft")
+        val pillRight by animateFloatAsState(targetRight, rightMotion, label = "segmentRight")
 
         val scroll = rememberScrollState()
         // The selection centred, as far as the ends allow: there at once the
@@ -152,10 +163,11 @@ fun PillSegmentedControl(
                             // Read here rather than in composition, so the slide
                             // relays this box out and recomposes nothing.
                             .layout { measurable, constraints ->
-                                val width = pillWidth.roundToInt().coerceAtLeast(0)
+                                val left = pillLeft.roundToInt()
+                                val width = (pillRight - pillLeft).roundToInt().coerceAtLeast(0)
                                 val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
                                 layout(constraints.maxWidth, constraints.maxHeight) {
-                                    placeable.place(pillStart.roundToInt(), 0)
+                                    placeable.place(left, 0)
                                 }
                             }
                             .clip(PillShape)
@@ -218,5 +230,4 @@ private val TRACK_PADDING = 4.dp
 private val LABEL_PADDING = 18.dp
 private val LABEL_VERTICAL_PADDING = 9.dp
 private val EDGE_FADE = 28.dp
-private const val PILL_DAMPING = 0.8f
 private const val DISABLED_LABEL_ALPHA = 0.3f

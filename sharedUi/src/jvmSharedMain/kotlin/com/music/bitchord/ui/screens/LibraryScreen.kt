@@ -71,6 +71,7 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
+import com.music.bitchord.ui.motion.Reveal
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -159,6 +160,7 @@ fun LibraryScreen(
     val queries = remember { mutableStateMapOf<String, String>() }
     val query = queries[segment.name].orEmpty()
     val setQuery: (String) -> Unit = { value -> queries[segment.name] = value }
+    val revealedSections = remember { mutableSetOf<Any>() }
 
     PullToRefresh(
         refreshing = refreshing,
@@ -211,17 +213,23 @@ fun LibraryScreen(
             when (segment) {
                 LibrarySegment.Device -> {
                     if (links.isNotEmpty()) {
-                        item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
+                        item(key = "links") {
+                            Reveal(key = "links", index = 0, seen = revealedSections) {
+                                LibraryLinkList(links = links, onClick = onShelfItemClick)
+                            }
+                        }
                     }
                     if (deviceItems.isNotEmpty()) {
                         item(key = "shelf:$onDevice") {
-                            val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
-                            LibraryGridShelf(
-                                shelf = filtered(onDeviceShelf),
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onShowAll = { onShowAll(onDeviceShelf) },
-                            )
+                            Reveal(key = "shelf:$onDevice", index = if (links.isNotEmpty()) 1 else 0, seen = revealedSections) {
+                                val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
+                                LibraryGridShelf(
+                                    shelf = filtered(onDeviceShelf),
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(onDeviceShelf) },
+                                )
+                            }
                         }
                     } else if (links.isEmpty()) {
                         item(key = "empty:device") { LibraryEmptySegment() }
@@ -254,23 +262,27 @@ fun LibraryScreen(
                             ?.takeIf { it.items.isNotEmpty() }
                         if (tagged.items.isNotEmpty()) {
                             item(key = "tagged:${activeTag.id}") {
-                                LibraryGridShelf(
-                                    shelf = tagged,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(tagged) },
-                                    pinnedPlaylists = pinnedPlaylists,
-                                )
+                                Reveal(key = "tagged:${activeTag.id}", index = 0, seen = revealedSections) {
+                                    LibraryGridShelf(
+                                        shelf = tagged,
+                                        onItemClick = onShelfItemClick,
+                                        onItemLongPress = onShelfItemLongPress,
+                                        onShowAll = { onShowAll(tagged) },
+                                        pinnedPlaylists = pinnedPlaylists,
+                                    )
+                                }
                             }
                         }
                         taggedPodcasts?.let { podcasts ->
                             item(key = "tagged:$PODCASTS") {
-                                LibraryGridShelf(
-                                    shelf = podcasts,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(podcasts) },
-                                )
+                                Reveal(key = "tagged:$PODCASTS", index = if (tagged.items.isNotEmpty()) 1 else 0, seen = revealedSections) {
+                                    LibraryGridShelf(
+                                        shelf = podcasts,
+                                        onItemClick = onShelfItemClick,
+                                        onItemLongPress = onShelfItemLongPress,
+                                        onShowAll = { onShowAll(podcasts) },
+                                    )
+                                }
                             }
                         }
                         if (tagged.items.isEmpty() && taggedPodcasts == null) {
@@ -282,28 +294,32 @@ fun LibraryScreen(
                         }
                     } else if (playlists != null || !signedIn) {
                         item(key = "shelf:$PLAYLISTS") {
-                            val shelf = filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList()))
-                            val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
-                            PlaylistShelf(
-                                shelf = pinnedFirst,
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onNewPlaylist = onNewPlaylist,
-                                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                onImportM3uPlaylist = onImportM3uPlaylist,
-                                onShowAll = { onShowAll(pinnedFirst) },
-                                pinnedPlaylists = pinnedPlaylists,
-                            )
+                            Reveal(key = "shelf:$PLAYLISTS", index = 0, seen = revealedSections) {
+                                val shelf = filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList()))
+                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
+                                PlaylistShelf(
+                                    shelf = pinnedFirst,
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onNewPlaylist = onNewPlaylist,
+                                    onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                    onImportM3uPlaylist = onImportM3uPlaylist,
+                                    onShowAll = { onShowAll(pinnedFirst) },
+                                    pinnedPlaylists = pinnedPlaylists,
+                                )
+                            }
                         }
                     }
                     shelfNamed(PODCASTS)?.takeIf { activeTag == null }?.let { podcasts ->
                         item(key = "shelf:$PODCASTS") {
-                            LibraryGridShelf(
-                                shelf = filtered(podcasts),
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onShowAll = { onShowAll(podcasts) },
-                            )
+                            Reveal(key = "shelf:$PODCASTS", index = if (playlists != null || !signedIn) 1 else 0, seen = revealedSections) {
+                                LibraryGridShelf(
+                                    shelf = filtered(podcasts),
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(podcasts) },
+                                )
+                            }
                         }
                     }
                     if (activeTag == null && playlists == null && signedIn && shelfNamed(PODCASTS) == null) {
@@ -316,22 +332,26 @@ fun LibraryScreen(
                     val subscriptions = shelfNamed(SUBSCRIPTIONS)
                     if (artists != null) {
                         item(key = "shelf:$ARTISTS") {
-                            LibraryGridShelf(
-                                shelf = filtered(artists),
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onShowAll = { onShowAll(artists) },
-                            )
+                            Reveal(key = "shelf:$ARTISTS", index = 0, seen = revealedSections) {
+                                LibraryGridShelf(
+                                    shelf = filtered(artists),
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(artists) },
+                                )
+                            }
                         }
                     }
                     if (subscriptions != null) {
                         item(key = "shelf:$SUBSCRIPTIONS") {
-                            LibraryGridShelf(
-                                shelf = filtered(subscriptions),
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onShowAll = { onShowAll(subscriptions) },
-                            )
+                            Reveal(key = "shelf:$SUBSCRIPTIONS", index = if (artists != null) 1 else 0, seen = revealedSections) {
+                                LibraryGridShelf(
+                                    shelf = filtered(subscriptions),
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(subscriptions) },
+                                )
+                            }
                         }
                     }
                     if (artists == null && subscriptions == null) {
@@ -343,12 +363,14 @@ fun LibraryScreen(
                     val albums = shelfNamed(ALBUMS)
                     if (albums != null) {
                         item(key = "shelf:$ALBUMS") {
-                            LibraryGridShelf(
-                                shelf = filtered(albums),
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onShowAll = { onShowAll(albums) },
-                            )
+                            Reveal(key = "shelf:$ALBUMS", index = 0, seen = revealedSections) {
+                                LibraryGridShelf(
+                                    shelf = filtered(albums),
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(albums) },
+                                )
+                            }
                         }
                     } else {
                         item(key = "empty:albums") { LibraryEmptySegment() }

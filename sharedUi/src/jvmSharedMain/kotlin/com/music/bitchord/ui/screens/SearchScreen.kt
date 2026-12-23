@@ -88,6 +88,7 @@ import com.music.bitchord.ui.components.RowMoreButton
 import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.ui.components.SongRow
+import com.music.bitchord.ui.motion.MotionCrossfade
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.songListSkeleton
@@ -266,12 +267,20 @@ fun SearchScreen(
             }
         }
 
-        LazyColumn(
-            state = listState,
+        val isSearchLoading = results is UiState.Loading && !suggesting && !searchingLibrary && !searchingAddons
+        val skeletonState = remember { LazyListState() }
+        MotionCrossfade(
+            targetState = isSearchLoading,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-        ) {
-            when {
+        ) { loading ->
+            LazyColumn(
+                state = if (loading) skeletonState else listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+            ) {
+                if (loading) {
+                    songListSkeleton(circular = filter == SearchFilter.ARTISTS)
+                } else when {
                 searchingLibrary || searchingAddons -> librarySearchResults(
                     query = query.trim(),
                     results = if (searchingAddons) addonResults else libraryResults,
@@ -337,7 +346,7 @@ fun SearchScreen(
                         )
                     }
                 }
-                results is UiState.Loading -> songListSkeleton(circular = filter == SearchFilter.ARTISTS)
+                results is UiState.Loading -> Unit
                 results is UiState.Error -> item { MessageState(results.message) }
                 results is UiState.Success -> {
                     val tracks = results.data
@@ -433,6 +442,7 @@ fun SearchScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

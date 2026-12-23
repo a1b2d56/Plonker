@@ -57,6 +57,7 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.ShimmerBox
 import com.music.bitchord.ui.components.feedSkeleton
+import com.music.bitchord.ui.motion.motionReveal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +74,7 @@ fun ExploreScreen(
     /** The big "Explore" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
 ) {
+    val revealedRows = remember { mutableSetOf<Any>() }
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -114,8 +116,11 @@ fun ExploreScreen(
                         val rows = state.data.flatMap(MoodGenreSection::items)
                             .distinctBy { it.browseId to it.params }
                             .chunked(columns)
-                        items(rows, key = { row -> row.first().let { "${it.browseId}|${it.params}" } }) { row ->
-                            MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+                        itemsIndexed(rows, key = { _, row -> row.first().let { "${it.browseId}|${it.params}" } }) { index, row ->
+                            val rowKey = row.first().let { "${it.browseId}|${it.params}" }
+                            Box(Modifier.motionReveal(key = rowKey, index = index, seen = revealedRows)) {
+                                MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+                            }
                         }
                     }
                 }
