@@ -229,3 +229,17 @@ sealed interface AppDestination {
         override val key: String get() = browseId
     }
 }
+
+/**
+ * Returns [previous] as a predictive-back peek layer only when it differs from
+ * [active] and is not currently mounted in [transitioningKeys], preventing
+ * duplicate `SaveableStateProvider` keys and shared scroll-state attachment
+ * while transitions are still in flight.
+ */
+fun resolvePeekDestination(
+    previous: AppDestination?,
+    active: AppDestination,
+    transitioningKeys: Set<String>,
+): AppDestination? = previous?.takeIf {
+    it.key != active.key && it.key !in transitioningKeys
+}

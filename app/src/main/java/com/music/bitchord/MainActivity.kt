@@ -175,6 +175,7 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
+import com.music.bitchord.ui.navigation.resolvePeekDestination
 import com.music.bitchord.ui.components.SpotifyImportAlert
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.TIDAL_BROWSE_ID
@@ -319,6 +320,7 @@ import androidx.compose.foundation.layout.offset
 import com.music.bitchord.ui.components.MiniPlayerPull
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.onSizeChanged
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.screens.LocalFolderState
@@ -2851,15 +2853,20 @@ private fun BitChordApp(
                 detail != null -> AppDestination.Release(detail.browseId)
                 else -> AppDestination.Tab(selectedTab)
             }
+            val activeTransitionCounts = remember { mutableStateMapOf<String, Int>() }
             val peekDestination = if (backProgress > 0f && !reducePlayerMotion) {
-                navigator.previousDestination(
-                    detailIds = detailStack.map { it.browseId },
-                    fallbackTabIndex = selectedTab,
-                )?.takeIf { it.key != activeDestination.key }
+                resolvePeekDestination(
+                    previous = navigator.previousDestination(
+                        detailIds = detailStack.map { it.browseId },
+                        fallbackTabIndex = selectedTab,
+                    ),
+                    active = activeDestination,
+                    transitioningKeys = activeTransitionCounts.keys,
+                )
             } else {
                 null
             }
-            val renderDestination: @Composable (AppDestination, Boolean) -> Unit = { destination, barsMotion ->
+            val renderDestination: @Composable (AppDestination, Boolean, Boolean) -> Unit = { destination, barsMotion, saveState ->
                     // Every branch below reads `destination` rather than the
                     // stack that produced it. The two are the same thing only
                     // for the page being entered: the one on its way out is
@@ -3030,7 +3037,7 @@ private fun BitChordApp(
                     // the background, or this page on its way out: each frame of
                     // them redraws the page under the glass, for nobody.
                     CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
-                        if (destination is AppDestination.Tab) {
+                        if (destination is AppDestination.Tab || !saveState) {
                             pageContent()
                         } else {
                             pageKeysSeen += key
@@ -3063,7 +3070,7 @@ private fun BitChordApp(
                 ) {
                     if (peekDestination != null) {
                         Box(Modifier.fillMaxSize()) {
-                            renderDestination(peekDestination, false)
+                            renderDestination(peekDestination, false, false)
                         }
                     }
                     AnimatedContent(
@@ -3146,7 +3153,23 @@ private fun BitChordApp(
                             ),
                         label = "content",
                     ) { destination ->
-                        renderDestination(destination, artworkMotion && transition.targetState == EnterExitState.Visible)
+                        DisposableEffect(destination.key) {
+                            activeTransitionCounts[destination.key] =
+                                (activeTransitionCounts[destination.key] ?: 0) + 1
+                            onDispose {
+                                val remaining = (activeTransitionCounts[destination.key] ?: 1) - 1
+                                if (remaining <= 0) {
+                                    activeTransitionCounts.remove(destination.key)
+                                } else {
+                                    activeTransitionCounts[destination.key] = remaining
+                                }
+                            }
+                        }
+                        renderDestination(
+                            destination,
+                            artworkMotion && transition.targetState == EnterExitState.Visible,
+                            true,
+                        )
                     }
                 }
 

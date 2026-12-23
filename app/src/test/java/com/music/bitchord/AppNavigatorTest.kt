@@ -4,6 +4,7 @@ import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.ui.navigation.AppRoute
+import com.music.bitchord.ui.navigation.resolvePeekDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -149,5 +150,21 @@ class AppNavigatorTest {
 
         navigator.push(AppRoute.History)
         assertEquals(AppDestination.Release("artist:1"), navigator.previousDestination(releases, fallbackTabIndex = 0))
+    }
+
+    @Test
+    fun resolvePeekDestinationSkipsActiveAndStillTransitioningKeys() {
+        navigator.push(AppRoute.Settings)
+        navigator.push(AppRoute.Sources)
+        val settings = AppDestination.Route(navigator.entries[0])
+        val sources = AppDestination.Route(navigator.entries[1])
+        val release = AppDestination.Release("album:1")
+
+        assertNull(resolvePeekDestination(null, sources, emptySet()))
+        assertNull(resolvePeekDestination(sources, sources, emptySet()))
+        assertNull(resolvePeekDestination(settings, sources, setOf(settings.key, sources.key)))
+        assertEquals(settings, resolvePeekDestination(settings, sources, setOf(sources.key)))
+        assertNull(resolvePeekDestination(release, sources, setOf(release.key, sources.key)))
+        assertEquals(release, resolvePeekDestination(release, sources, setOf(sources.key)))
     }
 }
