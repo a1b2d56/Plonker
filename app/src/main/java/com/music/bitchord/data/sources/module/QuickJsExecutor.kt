@@ -108,7 +108,7 @@ internal object QuickJsExecutor {
      * ever holds engines this pool made, so a send to it cannot fail or block;
      * a receive is a caller waiting its turn.
      */
-    private class Pool(val jsCode: String, val fetchBase: String) {
+    private class Pool(val moduleId: String, val jsCode: String, val fetchBase: String) {
         val free = Channel<QuickJs>(Channel.UNLIMITED)
         val lock = Mutex()
         /** Engines made or being made — the claim that stops two callers both growing the pool. */
@@ -181,7 +181,12 @@ internal object QuickJsExecutor {
             if (com.music.bitchord.data.webdav.WebDavAuth.shouldAuthorize(request.url.toString())) {
                 throw SecurityException("Module network access to private WebDAV storage endpoint is blocked")
             }
-            chain.proceed(request)
+            val response = chain.proceed(request)
+            if (ModuleTrafficGuard.isHttpsDowngradeRedirect(request.url, response.code, response.header("Location"))) {
+                response.close()
+                throw SecurityException("Module redirect downgrade from HTTPS to HTTP is blocked")
+            }
+            response
         })
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -240,12 +245,12 @@ internal object QuickJsExecutor {
 
         TrackLog.d(TAG, "QuickJsExecutor.loadModule($moduleId) fetchBase=$fetchBase jsCodeLength=${jsCode.length}")
         return withContext(Dispatchers.Default) {
-            runCatching { newEngine(jsCode, fetchBase) }
+            runCatching { newEngine(moduleId, jsCode, fetchBase) }
                 .onSuccess { qjs ->
                     // The pool starts at one and grows only if two callers ever
                     // want this module at the same moment. A module that is
                     // never contended never pays for a second interpreter.
-                    val pool = Pool(jsCode, fetchBase)
+                    val pool = Pool(moduleId, jsCode, fetchBase)
                     pool.started = 1
                     pool.made += qjs
                     pool.free.trySend(qjs)
@@ -257,7 +262,7 @@ internal object QuickJsExecutor {
     }
 
     /** A fresh interpreter with [jsCode] evaluated into it, or a throw saying why not. */
-    private suspend fun newEngine(jsCode: String, fetchBase: String): QuickJs {
+    private suspend fun newEngine(moduleId: String, jsCode: String, fetchBase: String): QuickJs {
         val qjs = QuickJs.create(Dispatchers.Default)
         qjs.maxStackSize = 512 * 1024L
         // A module is untrusted code: bound the heap it can allocate and the
@@ -269,7 +274,7 @@ internal object QuickJsExecutor {
         qjs.evaluationTimeoutMillis = EVALUATION_TIMEOUT_MS
         try {
             bindConsole(qjs)
-            bindAsyncFetch(qjs, fetchBase)
+            bindAsyncFetch(qjs, moduleId, fetchBase)
 
             qjs.evaluate<String>(POLYFILLS)
             val cleanCode = preprocessModuleCode(jsCode)
@@ -330,7 +335,7 @@ internal object QuickJsExecutor {
         if (!mine) return pool.free.receive()
 
         return try {
-            newEngine(pool.jsCode, pool.fetchBase).also { fresh ->
+            newEngine(pool.moduleId, pool.jsCode, pool.fetchBase).also { fresh ->
                 pool.lock.withLock { pool.made += fresh }
             }
         } catch (e: Throwable) {
@@ -529,7 +534,7 @@ internal object QuickJsExecutor {
 
     // ── Fetch binding ────────────────────────────────────────────────────
 
-    private suspend fun bindAsyncFetch(qjs: QuickJs, fetchBase: String) {
+    private suspend fun bindAsyncFetch(qjs: QuickJs, moduleId: String, fetchBase: String) {
         qjs.define("__spine") {
             asyncFunction("fetch", object : AsyncFunctionBinding<String> {
                 override suspend fun invoke(args: Array<Any?>): String {
@@ -541,7 +546,7 @@ internal object QuickJsExecutor {
                     val url = resolveUrl(rawUrl, fetchBase)
 
                     TrackLog.d(TAG, "  → fetch $method ${redactModuleUrl(url)}")
-                    val (statusCode, responseBody) = fetchUrlSync(url, method, headersJson, body)
+                    val (statusCode, responseBody) = fetchUrlSync(moduleId, url, method, headersJson, body)
                     TrackLog.d(TAG, "    HTTP $statusCode (${responseBody.length} bytes)")
 
                     val respObj = JSONObject().apply {
@@ -664,6 +669,7 @@ internal object QuickJsExecutor {
     }
 
     private fun fetchUrlSync(
+        moduleId: String,
         url: String,
         method: String,
         headersJson: String,
@@ -681,6 +687,9 @@ internal object QuickJsExecutor {
         }
         if (com.music.bitchord.data.webdav.WebDavAuth.shouldAuthorize(url)) {
             throw SecurityException("Module network access to private WebDAV storage endpoint is blocked")
+        }
+        if (ModuleTrafficGuard.isCooling(moduleId, host)) {
+            return 429 to "Rate limited (Retry-After cooldown)"
         }
 
         val builder = Request.Builder().url(url)
@@ -713,6 +722,12 @@ internal object QuickJsExecutor {
         }
 
         syncHttpClient.newCall(builder.build()).execute().use { response ->
+            ModuleTrafficGuard.recordResponse(
+                moduleId = moduleId,
+                host = response.request.url.host,
+                code = response.code,
+                retryAfterHeader = response.header("Retry-After"),
+            )
             // Read through a window one byte past the cap: a body that fills it
             // is too big to hand to the VM, whatever its headers claimed.
             val responseBody = response.peekBody(MAX_RESPONSE_BYTES + 1)
