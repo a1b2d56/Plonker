@@ -65,14 +65,19 @@ abstract class MediaWidget : AppWidgetProvider() {
         renderAsync(context, intArrayOf(id))
     }
 
-    /** A widget that has been dragged off the home screen has no last cover. */
+    /** A widget that has been dragged off the home screen has no last cover or style. */
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastArt.remove(id)
+        for (id in ids) {
+            lastArt.remove(id)
+            lastDisc.remove(id)
+            WidgetStyleStore.remove(context, id)
+        }
     }
 
     override fun onDisabled(context: Context) {
         MediaWidgetArt.clear()
         lastArt.clear()
+        lastDisc.clear()
     }
 
     /**
@@ -188,52 +193,74 @@ abstract class MediaWidget : AppWidgetProvider() {
             fallbackWidthDp: Int,
         ) {
             val size = measure(context, manager, id, fallbackWidthDp)
-            val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
-            if (cached == null) {
-                // The picture still has to be drawn, and that can mean a network
-                // fetch. Push the transport now so a tap is answered in a frame;
-                // the artwork catches up below.
-                //
-                // With the cover this widget last drew, not with nothing. A
-                // RemoteViews replaces the whole tree, so leaving widget_art
-                // unset does not leave it alone — it clears it, and the layout's
-                // placeholder background shows through. That is only correct if
-                // the render below then succeeds; when it fails, or times out, or
-                // never gets a turn, the wipe is all that happens and the widget
-                // sits on a gradient until something else refreshes it. Holding
-                // the old cover for the fraction of a second the new one takes is
-                // the smaller wrong: it is briefly the wrong picture rather than
-                // durably no picture.
-                manager.push(id, views(context, snapshot, size, lastArt[id]))
+            val style = WidgetStyleStore.get(context, id)
+            if (style == WidgetStyle.CLASSIC) {
+                val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
+                if (cached == null) {
+                    manager.push(id, buildViews(context, snapshot, size.wide, style, lastArt[id], null))
+                }
+                val art = cached ?: MediaWidgetArt.render(
+                    context = context,
+                    artworkUrl = snapshot.artworkUrl,
+                    widthPx = size.widthPx,
+                    heightPx = size.heightPx,
+                    bandPx = size.bandPx,
+                    key = key,
+                    cornerRadiusPx = size.cornerRadiusPx,
+                )
+                lastArt[id] = art
+                manager.push(id, buildViews(context, snapshot, size.wide, style, art, null))
+            } else {
+                val discPx = (minOf(size.widthPx, size.heightPx) * 0.52f).roundToInt().coerceAtLeast(1)
+                val cachedBg = MediaWidgetArt.peekPill(key, size.widthPx, size.heightPx)
+                val cachedDisc = MediaWidgetArt.peekCircle(key, discPx)
+                if (cachedBg == null || cachedDisc == null) {
+                    manager.push(id, buildViews(context, snapshot, size.wide, style, lastArt[id], lastDisc[id]))
+                }
+                val art = cachedBg ?: MediaWidgetArt.pill(
+                    context = context,
+                    artworkUrl = snapshot.artworkUrl,
+                    widthPx = size.widthPx,
+                    heightPx = size.heightPx,
+                    key = key,
+                )
+                val disc = cachedDisc ?: MediaWidgetArt.circle(
+                    context = context,
+                    artworkUrl = snapshot.artworkUrl,
+                    sizePx = discPx,
+                    key = key,
+                )
+                lastArt[id] = art
+                if (disc != null) lastDisc[id] = disc
+                manager.push(id, buildViews(context, snapshot, size.wide, style, art, disc))
             }
-            val art = cached ?: MediaWidgetArt.render(
-                context = context,
-                artworkUrl = snapshot.artworkUrl,
-                widthPx = size.widthPx,
-                heightPx = size.heightPx,
-                bandPx = size.bandPx,
-                key = key,
-                cornerRadiusPx = size.cornerRadiusPx,
-            )
-            lastArt[id] = art
-            manager.push(id, views(context, snapshot, size, art))
         }
 
         // ---- views ----
 
-        private fun views(
+        internal fun buildViews(
             context: Context,
             snapshot: MediaWidgetSnapshot,
-            size: WidgetSize,
+            wide: Boolean,
+            style: WidgetStyle,
             art: Bitmap?,
+            disc: Bitmap?,
         ): RemoteViews {
-            val layout =
-                if (size.wide) R.layout.widget_media_wide else R.layout.widget_media_compact
+            val layout = when (style) {
+                WidgetStyle.CLASSIC -> if (wide) R.layout.widget_media_wide else R.layout.widget_media_compact
+                WidgetStyle.TURNTABLE -> R.layout.widget_media_turntable
+                WidgetStyle.CONTROLS -> R.layout.widget_media_controls
+            }
             val views = RemoteViews(context.packageName, layout)
             art?.let { views.setImageViewBitmap(R.id.widget_art, it) }
+            if (style != WidgetStyle.CLASSIC) {
+                if (disc != null) {
+                    views.setImageViewBitmap(R.id.widget_disc, disc)
+                } else {
+                    views.setImageViewResource(R.id.widget_disc, R.drawable.widget_preview_art)
+                }
+            }
 
-            // Both layouts carry the title; only the wide one has room for the
-            // artist beneath it.
             views.setTextViewText(
                 R.id.widget_title,
                 if (snapshot.hasTrack) {
@@ -242,7 +269,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                     context.getString(R.string.widget_nothing_played)
                 },
             )
-            if (size.wide) {
+            if ((style == WidgetStyle.CLASSIC && wide) || style == WidgetStyle.CONTROLS) {
                 views.setTextViewText(R.id.widget_artist, snapshot.artist)
                 views.setViewVisibility(
                     R.id.widget_artist,
@@ -261,17 +288,32 @@ abstract class MediaWidget : AppWidgetProvider() {
                 ),
             )
 
-            // On the root, not on widget_art: the root is the last view offered a
-            // touch, so this catches every pixel that isn't a button — including
-            // the empty space either side of them in the band, which is over the
-            // artwork and should behave like it.
             val open = openPlayer(context)
             views.setOnClickPendingIntent(R.id.widget_root, open)
 
+            if (style == WidgetStyle.CONTROLS) {
+                views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.GONE)
+                views.setImageViewResource(
+                    R.id.widget_like,
+                    if (snapshot.isLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                )
+                views.setContentDescription(
+                    R.id.widget_like,
+                    context.getString(if (snapshot.isLiked) R.string.remove_from_liked else R.string.like),
+                )
+                views.setInt(
+                    R.id.widget_shuffle,
+                    "setBackgroundResource",
+                    if (snapshot.shuffleEnabled) R.drawable.widget_toggle_on else R.drawable.widget_transport_button,
+                )
+                views.setContentDescription(
+                    R.id.widget_shuffle,
+                    context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
+                )
+            }
+
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
-                // Dimmed at the ends of the queue, matching what the media
-                // notification does with the same commands unavailable.
                 views.setImageAlpha(
                     R.id.widget_previous,
                     if (snapshot.hasPrevious) ALPHA_ENABLED else ALPHA_DISABLED,
@@ -292,13 +334,28 @@ abstract class MediaWidget : AppWidgetProvider() {
                     R.id.widget_next,
                     MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
                 )
+                if (style == WidgetStyle.CONTROLS) {
+                    views.setImageAlpha(R.id.widget_like, ALPHA_ENABLED)
+                    views.setImageAlpha(R.id.widget_shuffle, ALPHA_ENABLED)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_like,
+                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_LIKE),
+                    )
+                    views.setOnClickPendingIntent(
+                        R.id.widget_shuffle,
+                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_SHUFFLE),
+                    )
+                }
             } else {
-                // Nothing has ever played, so there is nothing to control. Dim the
-                // transport and send every button to the app: a control that opens
-                // the library is more use than one that does nothing at all.
                 for (button in TRANSPORT) {
                     views.setImageAlpha(button, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(button, open)
+                }
+                if (style == WidgetStyle.CONTROLS) {
+                    views.setImageAlpha(R.id.widget_like, ALPHA_DISABLED)
+                    views.setImageAlpha(R.id.widget_shuffle, ALPHA_DISABLED)
+                    views.setOnClickPendingIntent(R.id.widget_like, open)
+                    views.setOnClickPendingIntent(R.id.widget_shuffle, open)
                 }
             }
             return views
@@ -449,6 +506,7 @@ abstract class MediaWidget : AppWidgetProvider() {
          * is on screen, and dropped when the widget is.
          */
         private val lastArt = ConcurrentHashMap<Int, Bitmap>()
+        private val lastDisc = ConcurrentHashMap<Int, Bitmap>()
 
         private const val MAX_BITMAP_PX = 1_200f
 

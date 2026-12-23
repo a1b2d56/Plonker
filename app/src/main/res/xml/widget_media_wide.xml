@@ -11,6 +11,7 @@
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_wide_description"
+    android:configure="com.music.bitchord.widget.WidgetStyleConfigureActivity"
     android:initialLayout="@layout/widget_media_wide"
     android:maxResizeWidth="288dp"
     android:minHeight="110dp"
@@ -22,4 +23,5 @@
     android:targetCellHeight="2"
     android:targetCellWidth="4"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

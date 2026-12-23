@@ -1846,4 +1846,8 @@
         <item quantity="other">%1$d artists blocked</item>
     </plurals>
     <string name="app_font">App font</string>
+    <string name="widget_style_picker_title">Widget style</string>
+    <string name="widget_style_classic">Classic</string>
+    <string name="widget_style_turntable">Turntable</string>
+    <string name="widget_style_controls">Controls</string>
 </resources>
