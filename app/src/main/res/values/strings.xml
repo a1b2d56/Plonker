@@ -1845,4 +1845,5 @@
         <item quantity="one">%1$d artist blocked</item>
         <item quantity="other">%1$d artists blocked</item>
     </plurals>
+    <string name="app_font">App font</string>
 </resources>

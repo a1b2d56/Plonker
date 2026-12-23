@@ -891,6 +891,7 @@ object AppSettings {
      * where a mesh is drawn once per track and then composited).
      */
     val playerTheme = MutableStateFlow(PlayerTheme.DEFAULT)
+    val appFont = MutableStateFlow(AppFont.SF_PRO_DISPLAY)
 
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
@@ -1492,6 +1493,7 @@ object AppSettings {
         }.getOrElse {
             if (prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)) PlayerTheme.LEGACY else PlayerTheme.DEFAULT
         }
+        appFont.value = AppFont.fromId(prefs.getString(KEY_APP_FONT, null))
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
@@ -2669,6 +2671,11 @@ object AppSettings {
         prefs.edit().putString(KEY_PLAYER_THEME, value.name).apply()
     }
 
+    fun setAppFont(value: AppFont) {
+        appFont.value = value
+        prefs.edit().putString(KEY_APP_FONT, value.id).apply()
+    }
+
     fun setLastPlayerScreen(value: LastPlayerScreen) {
         if (lastPlayerScreen.value == value) return
         lastPlayerScreen.value = value
@@ -3503,6 +3510,7 @@ object AppSettings {
     private const val KEY_WAVEFORM_SEEK_BAR = "waveform_seek_bar"
     private const val KEY_LIKE_ANIMATION = "like_animation"
     private const val KEY_PLAYER_THEME = "player_theme"
+    private const val KEY_APP_FONT = "app_font"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
