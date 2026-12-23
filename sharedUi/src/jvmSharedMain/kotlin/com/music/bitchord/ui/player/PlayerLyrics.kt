@@ -1838,6 +1838,10 @@ internal fun LyricsPanel(
      * under each original line. Null shows the originals alone.
      */
     subLines: List<LyricLine>? = null,
+    /** Dedicated romanization slot shown directly under each original line. */
+    romanizedSubLines: List<LyricLine>? = null,
+    /** Dedicated translation slot shown beneath romanization when both are active. */
+    translatedSubLines: List<LyricLine>? = null,
     trackKey: String,
     playhead: LyricPlayhead,
     /** Whether a lookup for this track is still in flight. */
@@ -1873,7 +1877,11 @@ internal fun LyricsPanel(
 ) {
     val panelPlaying = isPlaying && active
     val clock = rememberLyricClock(trackKey, playhead, panelPlaying)
-    val subReveal = rememberSubLyricsReveal(subLines, trackKey)
+    val romanReveal = rememberSubLyricsReveal(romanizedSubLines, trackKey)
+    val transReveal = rememberSubLyricsReveal(
+        translatedSubLines ?: subLines.takeIf { romanizedSubLines == null },
+        trackKey,
+    )
 
     val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
     // Only a song that actually names a second voice is laid out as one. A
@@ -2451,7 +2459,8 @@ internal fun LyricsPanel(
                     // Lead and answering vocal are one row: they are one line of
                     // the song, they scale and dim together, and tapping either
                     // seeks to the same place.
-                    val sub = subReveal.lines?.getOrNull(index)
+                    val romanSub = romanReveal.lines?.getOrNull(index)
+                    val transSub = transReveal.lines?.getOrNull(index)
                     val subStyle = style.copy(
                         fontSize = SUB_LYRIC_FONT_SIZE,
                         lineHeight = SUB_LYRIC_LINE_HEIGHT,
@@ -2516,9 +2525,8 @@ internal fun LyricsPanel(
                             laneLocked = duet,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        // A line the service handed back unchanged ("falling
-                        // down" in a Korean song) gets no second copy of itself.
-                        sub?.takeIf { it.text.differsFrom(line.text) }?.let { subLine ->
+                        // Dedicated romanization slot (always top) and translation slot (always bottom).
+                        romanSub?.takeIf { it.text.differsFrom(line.text) }?.let { subLine ->
                             PanelVoice(
                                 line = subLine,
                                 clock = clock,
@@ -2532,17 +2540,37 @@ internal fun LyricsPanel(
                                 alignEnd = alignEnd,
                                 laneLocked = duet,
                                 rise = false,
-                                // Only the rows actually in front of the reader get the
-                                // particle pass. Sixty rows' worth of glyph boxes is a
-                                // layout walk per frame for text nobody is looking at.
                                 translationProgress = translationProgress.takeIf {
                                     if (isSynced) abs(index - focusLine) <= 1 else index < 4
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .revealBelow(subReveal.progress)
-                                    // Tucked up into the lead's glow inset so the
-                                    // pair reads as one line in two scripts.
+                                    .revealBelow(romanReveal.progress)
+                                    .padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = GLOW_ROOM)
+                                    .offset(y = -SUB_LYRIC_TUCK)
+                                    .graphicsLayer { alpha = SUB_LYRIC_ALPHA },
+                            )
+                        }
+                        transSub?.takeIf { it.text.differsFrom(line.text) }?.let { subLine ->
+                            PanelVoice(
+                                line = subLine,
+                                clock = clock,
+                                style = voiceStyle(subStyle, subLine.text, alignEnd, duet),
+                                isActive = isActive,
+                                sung = sung,
+                                synced = isSynced,
+                                browsing = browsing,
+                                glowAlpha = 0f,
+                                room = 0.dp,
+                                alignEnd = alignEnd,
+                                laneLocked = duet,
+                                rise = false,
+                                translationProgress = translationProgress.takeIf {
+                                    if (isSynced) abs(index - focusLine) <= 1 else index < 4
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .revealBelow(transReveal.progress, compact = romanReveal.progress, alignEnd = alignEnd)
                                     .padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = GLOW_ROOM)
                                     .offset(y = -SUB_LYRIC_TUCK)
                                     .graphicsLayer { alpha = SUB_LYRIC_ALPHA },
@@ -2582,7 +2610,7 @@ internal fun LyricsPanel(
                                         .padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = GLOW_ROOM)
                                         .graphicsLayer { alpha = BACKING_ALPHA },
                                 )
-                                sub?.background
+                                romanSub?.background
                                     ?.takeIf { it.text.differsFrom(backing.text) }
                                     ?.let { subBacking ->
                                         PanelVoice(
@@ -2603,7 +2631,34 @@ internal fun LyricsPanel(
                                             rise = false,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .revealBelow(subReveal.progress)
+                                                .revealBelow(romanReveal.progress)
+                                                .padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = GLOW_ROOM)
+                                                .offset(y = -SUB_LYRIC_TUCK)
+                                                .graphicsLayer { alpha = BACKING_ALPHA * SUB_LYRIC_ALPHA },
+                                        )
+                                    }
+                                transSub?.background
+                                    ?.takeIf { it.text.differsFrom(backing.text) }
+                                    ?.let { subBacking ->
+                                        PanelVoice(
+                                            line = subBacking.withoutBracketPunctuation(),
+                                            clock = clock,
+                                            style = voiceStyle(subStyle.copy(
+                                                fontSize = SUB_BACKING_FONT_SIZE,
+                                                lineHeight = SUB_BACKING_LINE_HEIGHT,
+                                            ), subBacking.text, alignEnd, duet),
+                                            isActive = isActive,
+                                            sung = sung,
+                                            synced = isSynced,
+                                            browsing = browsing,
+                                            glowAlpha = 0f,
+                                            room = 0.dp,
+                                            alignEnd = alignEnd,
+                                            laneLocked = duet,
+                                            rise = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .revealBelow(transReveal.progress, compact = romanReveal.progress, alignEnd = alignEnd)
                                                 .padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = GLOW_ROOM)
                                                 .offset(y = -SUB_LYRIC_TUCK)
                                                 .graphicsLayer { alpha = BACKING_ALPHA * SUB_LYRIC_ALPHA },
@@ -2797,13 +2852,22 @@ private fun rememberSubLyricsReveal(target: List<LyricLine>?, trackKey: String):
  * the words slide down from behind the original and fade up. Both read
  * [progress] outside composition, so only layout and draw run per frame.
  */
-private fun Modifier.revealBelow(progress: State<Float>): Modifier = this
+private fun Modifier.revealBelow(
+    progress: State<Float>,
+    compact: State<Float>? = null,
+    alignEnd: Boolean = false,
+): Modifier = this
     .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         val open = progress.value
-        val height = (placeable.height * open).roundToInt()
+        val scale = 1f - 0.12f * (compact?.value ?: 0f)
+        val height = (placeable.height * open * scale).roundToInt()
+        val pivotX = if (alignEnd xor (layoutDirection == LayoutDirection.Rtl)) 1f else 0f
         layout(placeable.width, height) {
             placeable.placeWithLayer(0, 0) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(pivotX, 0f)
                 translationY = -placeable.height * (1f - open) * 0.6f
                 alpha = open * open
             }

@@ -4,8 +4,10 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.ui.player.lyrics.LyricsDisplayMode
 import com.music.bitchord.ui.player.lyrics.LyricsTranslationUiState
 import com.music.bitchord.ui.player.lyrics.displayedLyricsFor
+import com.music.bitchord.ui.player.lyrics.romanizedSubLinesFor
 import com.music.bitchord.ui.player.lyrics.shouldAutoRomanize
 import com.music.bitchord.ui.player.lyrics.subLinesFor
+import com.music.bitchord.ui.player.lyrics.translatedSubLinesFor
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +50,24 @@ class LyricsCoordinatorTest {
         assertEquals(original, displayedLyricsFor(LyricsDisplayMode.Translated, original, loading, loading))
         assertNull(subLinesFor(LyricsDisplayMode.Translated, loading, loading))
         assertEquals(emptyList<LyricLine>(), displayedLyricsFor(LyricsDisplayMode.Romanized, null, loading, loading))
+    }
+
+    @Test
+    fun bothModeKeepsDedicatedSlotsAndPrefersTranslationForStrip() {
+        assertEquals(LyricsDisplayMode.Original, LyricsDisplayMode.of(romanization = false, translation = false))
+        assertEquals(LyricsDisplayMode.Romanized, LyricsDisplayMode.of(romanization = true, translation = false))
+        assertEquals(LyricsDisplayMode.Translated, LyricsDisplayMode.of(romanization = false, translation = true))
+        assertEquals(LyricsDisplayMode.Both, LyricsDisplayMode.of(romanization = true, translation = true))
+
+        assertTrue(LyricsDisplayMode.Both.showsRomanization)
+        assertTrue(LyricsDisplayMode.Both.showsTranslation)
+        assertEquals(romanized, romanizedSubLinesFor(LyricsDisplayMode.Both, readyRoman))
+        assertEquals(translated, translatedSubLinesFor(LyricsDisplayMode.Both, ready))
+        assertEquals(translated, displayedLyricsFor(LyricsDisplayMode.Both, original, ready, readyRoman))
+        assertEquals(romanized, displayedLyricsFor(LyricsDisplayMode.Both, original, LyricsTranslationUiState.Loading, readyRoman))
+        assertNull(romanizedSubLinesFor(LyricsDisplayMode.Translated, readyRoman))
+        assertNull(translatedSubLinesFor(LyricsDisplayMode.Romanized, ready))
+        assertEquals(translated, subLinesFor(LyricsDisplayMode.Both, ready, readyRoman))
     }
 
     // ---- "Romanized lyrics" in Settings ----

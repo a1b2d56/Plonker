@@ -46,17 +46,39 @@ internal sealed interface LyricsTranslationUiState {
     data object SameLanguage : LyricsTranslationUiState
 }
 
-internal enum class LyricsDisplayMode { Original, Romanized, Translated }
+internal enum class LyricsDisplayMode {
+    Original,
+    Romanized,
+    Translated,
+    Both,
+    ;
+
+    val showsRomanization: Boolean get() = this == Romanized || this == Both
+    val showsTranslation: Boolean get() = this == Translated || this == Both
+
+    companion object {
+        fun of(romanization: Boolean, translation: Boolean): LyricsDisplayMode = when {
+            romanization && translation -> Both
+            translation -> Translated
+            romanization -> Romanized
+            else -> Original
+        }
+    }
+}
 
 /**
  * Everything the player shows about a lyric translation or romanization, and
  * the two toggles that ask for one — see [rememberLyricsTranslation].
  */
 internal class LyricsTranslationUi(
-    /** The lines the one-line strip reads: the originals, or their translation. */
+    /** The lines the one-line strip reads: the originals, or their translation/romanization. */
     val displayedLyrics: List<LyricLine>,
-    /** Drawn small under each original line in the panel; null for none. */
+    /** Single preferred sub-line track for share cards (translation preferred over romanization). */
     val subLines: List<LyricLine>?,
+    /** Dedicated top slot under each original line. */
+    val romanizedSubLines: List<LyricLine>?,
+    /** Dedicated bottom slot under each original line. */
+    val translatedSubLines: List<LyricLine>?,
     val translationState: LyricsTranslationUiState,
     val romanizationState: LyricsTranslationUiState,
     val showingTranslation: Boolean,
@@ -119,8 +141,8 @@ internal fun rememberLyricsTranslation(
     var lyricsDisplayMode by remember(trackId, translationLanguage, lyrics) {
         mutableStateOf(LyricsDisplayMode.Original)
     }
-    val showingTranslation = lyricsDisplayMode == LyricsDisplayMode.Translated
-    val showingRomanization = lyricsDisplayMode == LyricsDisplayMode.Romanized
+    val showingTranslation = lyricsDisplayMode.showsTranslation
+    val showingRomanization = lyricsDisplayMode.showsRomanization
     var translationTransition by remember(trackId) { mutableIntStateOf(0) }
     var translationJob by remember(trackId, translationLanguage, lyrics) {
         mutableStateOf<Job?>(null)
@@ -139,16 +161,17 @@ internal fun rememberLyricsTranslation(
     // Music style. The panel itself always keeps the original words; only the
     // one-line strip over the scrubber swaps to [displayedLyrics]. One mode at
     // a time by construction — [lyricsDisplayMode] holds a single value.
+    val romanizedSubLines = romanizedSubLinesFor(lyricsDisplayMode, romanizationState)
+    val translatedSubLines = translatedSubLinesFor(lyricsDisplayMode, translationState)
     val lyricsSubLines = subLinesFor(lyricsDisplayMode, translationState, romanizationState)
     val translationScope = rememberCoroutineScope()
     val toggleTranslation: () -> Unit = toggleTranslation@{
-        when (val state = translationState) {
+        when (translationState) {
             is LyricsTranslationUiState.Ready -> {
-                lyricsDisplayMode = if (showingTranslation) {
-                    LyricsDisplayMode.Original
-                } else {
-                    LyricsDisplayMode.Translated
-                }
+                lyricsDisplayMode = LyricsDisplayMode.of(
+                    romanization = lyricsDisplayMode.showsRomanization,
+                    translation = !lyricsDisplayMode.showsTranslation,
+                )
                 translationTransition++
                 haptics.play(Haptic.Select)
             }
@@ -162,10 +185,6 @@ internal fun rememberLyricsTranslation(
                 if (source.isEmpty()) return@toggleTranslation
                 haptics.play(Haptic.Tap)
                 translationState = LyricsTranslationUiState.Loading
-                romanizationJob?.cancel()
-                if (romanizationState is LyricsTranslationUiState.Loading) {
-                    romanizationState = LyricsTranslationUiState.Idle
-                }
                 translationJob?.cancel()
                 translationJob = translationScope.launch {
                     when (
@@ -177,7 +196,10 @@ internal fun rememberLyricsTranslation(
                     ) {
                         is LyricsTranslationResult.Translated -> {
                             translationState = LyricsTranslationUiState.Ready(result.lines)
-                            lyricsDisplayMode = LyricsDisplayMode.Translated
+                            lyricsDisplayMode = LyricsDisplayMode.of(
+                                romanization = lyricsDisplayMode.showsRomanization,
+                                translation = true,
+                            )
                             translationTransition++
                             haptics.play(Haptic.ToggleOn)
                         }
@@ -204,10 +226,6 @@ internal fun rememberLyricsTranslation(
         if (source.isEmpty()) return@startRomanization
         if (announce) haptics.play(Haptic.Tap)
         romanizationState = LyricsTranslationUiState.Loading
-        translationJob?.cancel()
-        if (translationState is LyricsTranslationUiState.Loading) {
-            translationState = LyricsTranslationUiState.Idle
-        }
         romanizationJob?.cancel()
         romanizationJob = translationScope.launch {
             when (
@@ -219,7 +237,10 @@ internal fun rememberLyricsTranslation(
             ) {
                 is LyricsRomanizationResult.Romanized -> {
                     romanizationState = LyricsTranslationUiState.Ready(result.lines)
-                    lyricsDisplayMode = LyricsDisplayMode.Romanized
+                    lyricsDisplayMode = LyricsDisplayMode.of(
+                        romanization = true,
+                        translation = lyricsDisplayMode.showsTranslation,
+                    )
                     translationTransition++
                     if (announce) haptics.play(Haptic.ToggleOn)
                 }
@@ -252,13 +273,12 @@ internal fun rememberLyricsTranslation(
         }
     }
     val toggleRomanization: () -> Unit = toggleRomanization@{
-        when (val state = romanizationState) {
+        when (romanizationState) {
             is LyricsTranslationUiState.Ready -> {
-                lyricsDisplayMode = if (showingRomanization) {
-                    LyricsDisplayMode.Original
-                } else {
-                    LyricsDisplayMode.Romanized
-                }
+                lyricsDisplayMode = LyricsDisplayMode.of(
+                    romanization = !lyricsDisplayMode.showsRomanization,
+                    translation = lyricsDisplayMode.showsTranslation,
+                )
                 translationTransition++
                 haptics.play(Haptic.Select)
             }
@@ -280,6 +300,8 @@ internal fun rememberLyricsTranslation(
             stringResource(Res.string.translating_lyrics_to, translationLanguageName)
         romanizationState is LyricsTranslationUiState.Loading ->
             stringResource(Res.string.romanizing_lyrics)
+        showingTranslation && showingRomanization ->
+            "${stringResource(Res.string.lyrics_translated_to, translationLanguageName)} · ${stringResource(Res.string.lyrics_romanized)}"
         showingTranslation ->
             stringResource(Res.string.lyrics_translated_to, translationLanguageName)
         showingRomanization ->
@@ -297,6 +319,8 @@ internal fun rememberLyricsTranslation(
     return LyricsTranslationUi(
         displayedLyrics = displayedLyrics,
         subLines = lyricsSubLines,
+        romanizedSubLines = romanizedSubLines,
+        translatedSubLines = translatedSubLines,
         translationState = translationState,
         romanizationState = romanizationState,
         showingTranslation = showingTranslation,
@@ -309,28 +333,46 @@ internal fun rememberLyricsTranslation(
     )
 }
 
-/** The lines the one-line strip reads in [mode]: a version that has come back, else the originals. */
+/** The lines the one-line strip reads in [mode]: translation preferred over romanization, else originals. */
 internal fun displayedLyricsFor(
     mode: LyricsDisplayMode,
     lyrics: List<LyricLine>?,
     translation: LyricsTranslationUiState,
     romanization: LyricsTranslationUiState,
 ): List<LyricLine> = when (mode) {
+    LyricsDisplayMode.Both -> (translation as? LyricsTranslationUiState.Ready)?.lines
+        ?: (romanization as? LyricsTranslationUiState.Ready)?.lines
+        ?: lyrics.orEmpty()
     LyricsDisplayMode.Translated -> (translation as? LyricsTranslationUiState.Ready)?.lines ?: lyrics.orEmpty()
     LyricsDisplayMode.Romanized -> (romanization as? LyricsTranslationUiState.Ready)?.lines ?: lyrics.orEmpty()
     LyricsDisplayMode.Original -> lyrics.orEmpty()
 }
 
-/** What the panel draws small under each original line in [mode]; null for nothing. */
+internal fun romanizedSubLinesFor(
+    mode: LyricsDisplayMode,
+    romanization: LyricsTranslationUiState,
+): List<LyricLine>? = if (mode.showsRomanization) {
+    (romanization as? LyricsTranslationUiState.Ready)?.lines
+} else {
+    null
+}
+
+internal fun translatedSubLinesFor(
+    mode: LyricsDisplayMode,
+    translation: LyricsTranslationUiState,
+): List<LyricLine>? = if (mode.showsTranslation) {
+    (translation as? LyricsTranslationUiState.Ready)?.lines
+} else {
+    null
+}
+
+/** Single preferred sub-line track for callers that show only one (e.g. share cards). */
 internal fun subLinesFor(
     mode: LyricsDisplayMode,
     translation: LyricsTranslationUiState,
     romanization: LyricsTranslationUiState,
-): List<LyricLine>? = when (mode) {
-    LyricsDisplayMode.Translated -> (translation as? LyricsTranslationUiState.Ready)?.lines
-    LyricsDisplayMode.Romanized -> (romanization as? LyricsTranslationUiState.Ready)?.lines
-    LyricsDisplayMode.Original -> null
-}
+): List<LyricLine>? =
+    translatedSubLinesFor(mode, translation) ?: romanizedSubLinesFor(mode, romanization)
 
 /**
  * Whether the "Romanized lyrics" setting should ask for a sheet's romanization

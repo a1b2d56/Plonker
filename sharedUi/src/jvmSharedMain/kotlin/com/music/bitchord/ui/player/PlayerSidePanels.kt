@@ -110,6 +110,8 @@ fun LyricsSidePanel(
                     LyricsPanel(
                         lines = lyrics.orEmpty(),
                         subLines = lyricsTranslation.subLines,
+                        romanizedSubLines = lyricsTranslation.romanizedSubLines,
+                        translatedSubLines = lyricsTranslation.translatedSubLines,
                         trackKey = song.videoId,
                         playhead = lyricsPlayhead,
                         looking = !lyricsUnavailable,
