@@ -209,6 +209,7 @@ import kotlin.math.roundToInt
  * large home-screen widget asks for the same copy — see [PLAYER_ART_PX].
  */
 internal const val ART_PX = PLAYER_ART_PX
+private const val LANDSCAPE_END_FADE_FRACTION = 0.28f
 
 /**
  * How many further goes a cover that failed to load gets.
@@ -765,8 +766,15 @@ fun NowPlayingScreen(
     // nothing to re-tint, and each read is a GPU readback.
     val tintsOffClip = playerTheme != PlayerTheme.SIMPLE
     // How often those colours are re-read — see CanvasArtworkPlayer's
-    // refreshFrameEveryMs.
-    val meshRefreshMs = MESH_REFRESH_MS.takeIf { tintsOffClip }
+    // refreshFrameEveryMs. The default theme follows the clip live; the legacy
+    // one, and either under "Reduce animation", every few seconds.
+    val reduceMotionSetting by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val meshRefreshMs = when {
+        !tintsOffClip -> null
+        playerTheme == PlayerTheme.DEFAULT && !reduceMotionSetting -> MESH_LIVE_REFRESH_MS
+        else -> MESH_REFRESH_MS
+    }
+    val meshCapturePx = if (meshRefreshMs == MESH_LIVE_REFRESH_MS) MESH_LIVE_CAPTURE_PX else CANVAS_FRAME_CAPTURE_PX
 
     val scrub = rememberPlayerScrub(song.videoId, position, durationMs)
     // Read by the scrubber itself — see [PlayerScrubber.shown].
@@ -1170,7 +1178,7 @@ fun NowPlayingScreen(
     // A music video sits in the card's place at its own 16:9, never full bleed.
     val heroMode = !videoMode && (
         spotifyCanvasOnPhone ||
-            (fullBleedArt && playerFillsWindow(windowWidth))
+            (fullBleedArt && (playerFillsWindow(windowWidth) || (!sideways && tabletSizedPlayer(windowWidth))))
         )
 
     // Whether there's a still image to blow out — a placeholder tile is a card
@@ -1517,7 +1525,7 @@ fun NowPlayingScreen(
     val landscape = sideways
     // Tablet-sized players use the full-cover blur in all three states, and so
     // does the phone under the simple theme — see the backdrop.
-    val tabletArtworkBackdrop = tabletSizedPlayer(windowWidth)
+    val tabletArtworkBackdrop = tabletSizedPlayer(windowWidth) && !heroMode
     // Owned by the song-level player composition, not by any one screen state.
     // Opening lyrics/queue, and rotating into or out of landscape, therefore
     // reuse the same tiny pre-blurred bitmap instead of running a screen-sized
@@ -1865,6 +1873,15 @@ fun NowPlayingScreen(
                 }
             }
 
+            val landscapeFullBleed = fullBleedArt && !videoMode
+            val landscapeThemedBackdrop = landscapeFullBleed && playerTheme != PlayerTheme.SIMPLE
+            val landscapeLegacyBackdrop = landscapeThemedBackdrop && playerTheme == PlayerTheme.LEGACY
+            val landscapeClipLive = canvas != null && canvasRendered && tintsOffClip
+            val landscapeBlurAlpha by animateFloatAsState(
+                targetValue = if (!landscapeThemedBackdrop || (!landscapeLegacyBackdrop && !landscapeClipLive && panelOpen)) 1f else 0f,
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                label = "landscapeBackdropCrossfade",
+            )
             Box(modifier = Modifier.fillMaxSize().then(dockHost)) {
                 LandscapePlayerLayout(
                     pane = when {
@@ -1872,12 +1889,34 @@ fun NowPlayingScreen(
                         queueOpen -> PlayerPane.Queue
                         else -> PlayerPane.Main
                     },
+                    fullBleedArtwork = landscapeFullBleed,
                     background = { backgroundModifier ->
-                        // The whole screen is the sheets' frost source: there is
-                        // no full-bleed banner here to be it instead.
-                        fullArtworkBlurContent(backgroundModifier.recordBackdrop(backdropLayer).hazeSource(playerHaze))
+                        Box(backgroundModifier.recordBackdrop(backdropLayer).hazeSource(playerHaze)) {
+                            if (landscapeLegacyBackdrop) {
+                                LegacyMeshBackdrop(
+                                    imageUrl = remoteArt,
+                                    canvasFrame = { canvasFrame },
+                                    trackKey = song.videoId,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else if (landscapeThemedBackdrop) {
+                                PlayerMeshBackdrop(
+                                    trackKey = song.videoId,
+                                    imageUrl = remoteArt,
+                                    canvasFrame = { canvasFrame },
+                                    seamTarget = { 0.dp },
+                                    alpha = { if (landscapeBlurAlpha >= 1f) 0f else 1f },
+                                    artPx = artPx,
+                                )
+                            }
+                            if (landscapeBlurAlpha > 0f) {
+                                fullArtworkBlurContent(
+                                    Modifier.fillMaxSize().graphicsLayer { alpha = landscapeBlurAlpha },
+                                )
+                            }
+                        }
                     },
-                    artwork = { artworkModifier ->
+                    artwork = { artworkModifier, overlayPadding ->
                         LandscapeArtwork(
                             artRequest = art.request,
                             artLoaded = art.loaded,
@@ -1893,6 +1932,10 @@ fun NowPlayingScreen(
                             // Let go of on the way to the mini player, whose
                             // cover sits flat in its bar.
                             shadowFraction = dockT,
+                            clipEndFade = if (landscapeFullBleed) LANDSCAPE_END_FADE_FRACTION else 0f,
+                            frameCapturePx = if (landscapeThemedBackdrop) meshCapturePx else 0,
+                            refreshFrameEveryMs = if (landscapeThemedBackdrop && !dockMoving) meshRefreshMs else null,
+                            onFrameCaptured = { if (landscapeThemedBackdrop) canvasFrame = it },
                             modifier = artworkModifier
                                 .likeArtworkAnchor(likeMotion)
                                 .then(
@@ -1952,6 +1995,7 @@ fun NowPlayingScreen(
                                 song = song,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
+                                    .padding(overlayPadding)
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
                                     // Faded with the player rather than flown with
                                     // the sleeve: the cover in the bar has none.
@@ -2298,7 +2342,7 @@ fun NowPlayingScreen(
                             onRenderedChanged = { canvasRendered = it },
                             // Frames only for a mesh that will use them.
                             frameCapturePx = if (tintsOffClip && !clipFullscreen && !tabletArtworkBackdrop) {
-                                CANVAS_FRAME_CAPTURE_PX
+                                meshCapturePx
                             } else {
                                 0
                             },
@@ -3303,7 +3347,7 @@ fun NowPlayingScreen(
                                         onResumed = onClipResumed,
                                         onRenderedChanged = { canvasRendered = it },
                                         frameCapturePx = if (tintsOffClip && !tabletArtworkBackdrop) {
-                                            CANVAS_FRAME_CAPTURE_PX
+                                            meshCapturePx
                                         } else {
                                             0
                                         },

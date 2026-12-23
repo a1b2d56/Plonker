@@ -41,7 +41,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import com.music.bitchord.ui.components.damageBoundary
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.annotation.RequiresApi
 import androidx.media3.common.C
@@ -200,6 +203,12 @@ internal fun AndroidCanvasArtworkPlayer(
     /** Optional end of the fade in view pixels; defaults to the view's bottom edge. */
     bottomFadeEndPx: Float? = null,
     /**
+     * Share of the clip's width, in from its end edge, over which it dissolves
+     * instead — the landscape full-bleed sleeve's feather. Takes the place of
+     * [bottomFade] when set.
+     */
+    endFade: Float = 0f,
+    /**
      * Halts decoding for the length of a caller-driven transition — the sleeve
      * collapsing into the queue or lyrics panel and back — rather than only at
      * the two ends of it. That collapse is driven by the same clock as this
@@ -218,8 +227,11 @@ internal fun AndroidCanvasArtworkPlayer(
     onResumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val edgeFade = remember(endFade, rtl) { EdgeFade(endFade, rtl).takeIf { endFade > 0f } }
 
     var url by remember(canvas) { mutableStateOf(canvas.url) }
+    var preparedUrl by remember(canvas) { mutableStateOf<String?>(null) }
     var rendered by remember(canvas) { mutableStateOf(false) }
     // Aspect of the clip itself. Zero until the decoder reports it, which is
     // also the signal that there is nothing sensible to crop to yet.
@@ -314,7 +326,9 @@ internal fun AndroidCanvasArtworkPlayer(
         }
     }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, pausedForTransition) {
+        if (preparedUrl == url || pausedForTransition) return@LaunchedEffect
+        preparedUrl = url
         rendered = false
         clipAspect = 0f
         reportAspect(0f)
@@ -419,12 +433,12 @@ internal fun AndroidCanvasArtworkPlayer(
     // while the clip holds still, whose next frame would be this one again.
     LaunchedEffect(
         rendered, refreshFrameEveryMs, frameCapturePx, clipAspect, contentMode, alignPortraitTop,
-        isPlaying, pausedForTransition,
+        foreground, pausedForTransition,
     ) {
         val interval = refreshFrameEveryMs ?: return@LaunchedEffect
         if (frameCapturePx <= 0) return@LaunchedEffect
         Log.d(TAG, "periodic frame refresh started, interval=$interval")
-        if (!rendered || !isPlaying || pausedForTransition) return@LaunchedEffect
+        if (!rendered || !foreground || pausedForTransition) return@LaunchedEffect
         while (isActive) {
             delay(interval)
             val view = textureView ?: continue
@@ -599,15 +613,15 @@ internal fun AndroidCanvasArtworkPlayer(
                 view.applyContentTransform(clipAspect, contentMode, alignPortraitTop)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (applied.fadeDiffers(bottomFade, bounds, bottomFadeEndPx)) {
-                    view.setBottomFade(bottomFade, bounds, bottomFadeEndPx)
+                if (applied.fadeDiffers(bottomFade, bounds, bottomFadeEndPx, edgeFade)) {
+                    view.setBottomFade(bottomFade, bounds, bottomFadeEndPx, edgeFade)
                 }
             } else {
                 frame.fadeFraction = bottomFade
                 frame.fadeEndPx = bottomFadeEndPx
             }
         },
-        modifier = modifier.onSizeChanged { bounds = it },
+        modifier = modifier.onSizeChanged { bounds = it }.damageBoundary(),
     )
 }
 
@@ -782,23 +796,44 @@ private val FADE_ARGB_COLORS = IntArray(FADE_CURVE_STOPS + 1) { i ->
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
-private fun TextureView.setBottomFade(fraction: Float, bounds: IntSize, endPx: Float?) {
-    val endY = endPx?.coerceIn(0f, bounds.height.toFloat()) ?: bounds.height.toFloat()
-    if (fraction <= 0.001f || endY <= 0f) {
-        setRenderEffect(null)
-        return
+private fun TextureView.setBottomFade(
+    fraction: Float,
+    bounds: IntSize,
+    endPx: Float?,
+    edgeFade: EdgeFade?,
+) {
+    val gradient = if (edgeFade != null) {
+        val span = bounds.width.toFloat()
+        if (edgeFade.fraction <= 0.001f || span <= 0f) {
+            setRenderEffect(null)
+            return
+        }
+        val start = span * (1f - edgeFade.fraction.coerceAtMost(1f))
+        LinearGradient(
+            if (edgeFade.rtl) span - start else start,
+            0f,
+            if (edgeFade.rtl) 0f else span,
+            0f,
+            FADE_ARGB_COLORS,
+            FADE_CURVE_T_TABLE,
+            Shader.TileMode.CLAMP,
+        )
+    } else {
+        val endY = endPx?.coerceIn(0f, bounds.height.toFloat()) ?: bounds.height.toFloat()
+        if (fraction <= 0.001f || endY <= 0f) {
+            setRenderEffect(null)
+            return
+        }
+        LinearGradient(
+            0f,
+            endY * (1f - fraction.coerceAtMost(1f)),
+            0f,
+            endY,
+            FADE_ARGB_COLORS,
+            FADE_CURVE_T_TABLE,
+            Shader.TileMode.CLAMP,
+        )
     }
-    // Along smootherstep, as the still sleeve's banner dissolves, so the clip
-    // and a still of it standing in for it end the same way.
-    val gradient = LinearGradient(
-        0f,
-        endY * (1f - fraction.coerceAtMost(1f)),
-        0f,
-        endY,
-        FADE_ARGB_COLORS,
-        FADE_CURVE_T_TABLE,
-        Shader.TileMode.CLAMP,
-    )
     // createOffsetEffect(0, 0) is the identity effect over the node's own
     // content, which is the only way to name "what this view drew" as the
     // destination of a blend.
@@ -830,6 +865,8 @@ private fun TextureView.setBottomFade(fraction: Float, bounds: IntSize, endPx: F
  * What the update block last applied to the clip's view, so it re-applies a
  * transform or a fade only when one of its inputs has actually changed.
  */
+internal data class EdgeFade(val fraction: Float, val rtl: Boolean)
+
 private class AppliedLook {
     private var aspect = Float.NaN
     private var mode: CanvasContentMode? = null
@@ -840,6 +877,7 @@ private class AppliedLook {
     private var fade = Float.NaN
     private var fadeBounds = IntSize(-1, -1)
     private var fadeEnd: Float? = Float.NaN
+    private var fadeEdge: EdgeFade? = null
 
     fun transformDiffers(
         clipAspect: Float,
@@ -859,11 +897,12 @@ private class AppliedLook {
         return true
     }
 
-    fun fadeDiffers(fraction: Float, bounds: IntSize, endPx: Float?): Boolean {
-        if (fraction == fade && bounds == fadeBounds && endPx == fadeEnd) return false
+    fun fadeDiffers(fraction: Float, bounds: IntSize, endPx: Float?, edge: EdgeFade? = null): Boolean {
+        if (fraction == fade && bounds == fadeBounds && endPx == fadeEnd && edge == fadeEdge) return false
         fade = fraction
         fadeBounds = bounds
         fadeEnd = endPx
+        fadeEdge = edge
         return true
     }
 }
@@ -964,6 +1003,7 @@ internal fun AndroidCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
         onCoverChanged = spec.onCoverChanged,
         bottomFade = spec.bottomFade,
         bottomFadeEndPx = spec.bottomFadeEndPx,
+        endFade = spec.endFade,
         pausedForTransition = spec.pausedForTransition,
         resumeDelayMs = spec.resumeDelayMs,
         startPositionMs = spec.startPositionMs,

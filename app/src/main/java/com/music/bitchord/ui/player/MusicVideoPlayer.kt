@@ -3,6 +3,7 @@ package com.music.bitchord.ui.player
 import android.content.Context
 import android.view.TextureView
 import android.view.ViewGroup
+import com.music.bitchord.ui.components.damageBoundary
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -710,7 +711,7 @@ internal fun AndroidMusicVideo(
             onRelease = { if (view === it) view = null },
             // The picture at its own shape: letterboxed into the bounds, or
             // overflowing them and cropped by the clip above.
-            modifier = Modifier.layout { measurable, constraints ->
+            modifier = Modifier.damageBoundary().layout { measurable, constraints ->
                 val width = constraints.maxWidth
                 val height = if (constraints.hasBoundedHeight) {
                     constraints.maxHeight

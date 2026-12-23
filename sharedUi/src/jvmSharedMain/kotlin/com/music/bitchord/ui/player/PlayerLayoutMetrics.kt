@@ -45,11 +45,9 @@ internal val LANDSCAPE_PLAYER_MIN_WIDTH = 560.dp
  * entirely where it would do nothing.
  *
  * A window narrow enough that the player fills it is where the setting
- * acts: edge to edge there means the artwork *is* the screen. The tablet
- * half is left from the docked player, whose phone-width pane ran the
- * artwork edge to edge too; with the pane gone the portrait player no
- * longer goes full bleed at these widths, but the switch is still listed
- * there, unchanged, until that is decided on its own.
+ * acts: edge to edge there means the artwork *is* the screen. A tablet-sized
+ * window honours it too — full-bleed banner in portrait, and the left half
+ * of the window in landscape (see [LandscapePlayerLayout]).
  */
 fun fullBleedArtworkAvailable(windowWidth: Dp): Boolean =
     playerFillsWindow(windowWidth) || tabletSizedPlayer(windowWidth)
