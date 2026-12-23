@@ -12,7 +12,9 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -66,6 +68,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.icons.Icons
@@ -91,6 +94,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -253,6 +257,7 @@ import com.music.bitchord.ui.components.MiniPlayer
 import com.music.bitchord.ui.components.QueueActionNotice
 import com.music.bitchord.ui.components.QueueActionNoticeHost
 import com.music.bitchord.ui.components.RecognitionSheet
+import com.music.bitchord.ui.components.computePredictiveBackTransform
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.sharedui.resources.Res as SharedRes
 import com.music.bitchord.sharedui.resources.search_hint
@@ -2780,7 +2785,32 @@ private fun BitChordApp(
         // drawn over a page, then the alerts drawn over everything. Each sheet
         // and dialog further down registers its own handler as it opens, and
         // so outranks all of these while it is up.
-        BackHandler(enabled = canGoBack, onBack = goBack)
+        var backProgress by remember { mutableFloatStateOf(0f) }
+        var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+        var backTouchY by remember { mutableFloatStateOf(0.5f) }
+        var skipNextPopAnim by remember { mutableStateOf(false) }
+        var contentWidthPx by remember { mutableFloatStateOf(0f) }
+        var contentHeightPx by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(enabled = canGoBack) { events ->
+            try {
+                events.collect { event ->
+                    if (!reducePlayerMotion) {
+                        backEdge = event.swipeEdge
+                        backTouchY = if (contentHeightPx > 0f) {
+                            (event.touchY / contentHeightPx).coerceIn(0f, 1f)
+                        } else {
+                            0.5f
+                        }
+                        backProgress = event.progress
+                    }
+                }
+                if (!reducePlayerMotion) skipNextPopAnim = true
+                backProgress = 0f
+                goBack()
+            } catch (_: CancellationException) {
+                backProgress = 0f
+            }
+        }
         // Replay's stories and its share sheet are drawn over everything, and
         // unwind in the order they were opened. Only while there is a summary
         // to draw them from — otherwise back would spend a step closing
@@ -2812,99 +2842,20 @@ private fun BitChordApp(
                 .fillMaxSize()
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                AnimatedContent(
-                    // Whatever is on top of the back stack — see [AppNavigator].
-                    targetState = when {
-                        visibleEntry != null -> AppDestination.Route(visibleEntry)
-                        detail != null -> AppDestination.Release(detail.browseId)
-                        else -> AppDestination.Tab(selectedTab)
-                    },
-                    // A route's entry is copied when the release pages under it
-                    // change, which is not a different page.
-                    contentKey = { it.key },
-                    // Tabs swap outright; everything else crossfades.
-                    //
-                    // A tab is not a place you travel to — the bar is the whole
-                    // navigation and it carries its own movement — so a fade
-                    // between two of them only ever reads as a stutter. And it
-                    // cannot read as anything else: neither page paints a
-                    // background, so a crossfade dissolves both through to the
-                    // window and the switch dips through a dimmer frame in the
-                    // middle. Pushing a page or raising Settings is a real
-                    // change of context and keeps the fade.
-                    //
-                    // "Show all" swapping with the Library tab underneath it is
-                    // the same case as a tab swap, not a pushed page: it's still
-                    // that tab, just laid out as a grid instead of a row, sharing
-                    // its background rather than painting its own — so this one
-                    // pair gets the tab's no-fade swap too, in both directions, or
-                    // the dip through a dim frame shows up on every hold of a
-                    // card there. A card opened *from* the grid is a real page
-                    // and keeps the fade, same as one opened from the row.
-                    transitionSpec = {
-                        val initial = initialState
-                        val target = targetState
-                        val tabSwap = initial is AppDestination.Tab && target is AppDestination.Tab
-                        val libraryTab = AppDestination.Tab(TAB_LIBRARY)
-                        fun AppDestination.isShowAll() =
-                            (this as? AppDestination.Route)?.entry?.route is AppRoute.LibraryShowAll
-                        val libraryShowAllSwap = (initial.isShowAll() && target == libraryTab) ||
-                            (target.isShowAll() && initial == libraryTab)
-
-                        fun destinationDepth(dest: AppDestination): Int = when (dest) {
-                            is AppDestination.Tab -> 0
-                            is AppDestination.Release -> {
-                                val detailIndex = detailStack.indexOfFirst { it.browseId == dest.browseId }
-                                val d = if (detailIndex >= 0) detailIndex + 1 else detailStack.size.coerceAtLeast(1)
-                                val routesUnder = navigator.entries.count { it.detailDepth < d }
-                                d + routesUnder
-                            }
-                            is AppDestination.Route -> {
-                                val routeIndex = navigator.entries.indexOfFirst { it.id == dest.entry.id }
-                                if (routeIndex >= 0) {
-                                    val entry = navigator.entries[routeIndex]
-                                    entry.detailDepth + routeIndex + 1
-                                } else {
-                                    detailStack.size + navigator.entries.size + 1
-                                }
-                            }
-                        }
-
-                        val initialDepth = destinationDepth(initial)
-                        val targetDepth = destinationDepth(target)
-                        val isPush = targetDepth > initialDepth
-                        val isPop = targetDepth < initialDepth
-
-                        if (tabSwap || libraryShowAllSwap) {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        } else if (reducePlayerMotion) {
-                            IosMotion.navCrossfade()
-                        } else if (isPush) {
-                            // Forward: in from the right, the old page shifts back with parallax.
-                            IosMotion.navPush()
-                        } else if (isPop) {
-                            // Back: out to the right, the previous page slides back in.
-                            IosMotion.navPop()
-                        } else {
-                            IosMotion.navCrossfade()
-                        }
-                    },
-                    modifier = Modifier
-                        .hazeSource(hazeState)
-                        .then(
-                            if (glassSamplesBackdrop) {
-                                Modifier.layerBackdrop(appBackdrop)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        // Every page's scroll passes through here, so
-                        // the navigation bar collapses on all of them
-                        // without each one having to know about it.
-                        .nestedScroll(navBarScroll),
-                    label = "content",
-                ) { destination ->
+            val activeDestination = when {
+                visibleEntry != null -> AppDestination.Route(visibleEntry)
+                detail != null -> AppDestination.Release(detail.browseId)
+                else -> AppDestination.Tab(selectedTab)
+            }
+            val peekDestination = if (backProgress > 0f && !reducePlayerMotion) {
+                navigator.previousDestination(
+                    detailIds = detailStack.map { it.browseId },
+                    fallbackTabIndex = selectedTab,
+                )?.takeIf { it.key != activeDestination.key }
+            } else {
+                null
+            }
+            val renderDestination: @Composable (AppDestination, Boolean) -> Unit = { destination, barsMotion ->
                     // Every branch below reads `destination` rather than the
                     // stack that produced it. The two are the same thing only
                     // for the page being entered: the one on its way out is
@@ -3074,7 +3025,6 @@ private fun BitChordApp(
                     // The playing bars hold still with the player up, the app in
                     // the background, or this page on its way out: each frame of
                     // them redraws the page under the glass, for nobody.
-                    val barsMotion = artworkMotion && transition.targetState == EnterExitState.Visible
                     CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
                         if (destination is AppDestination.Tab) {
                             pageContent()
@@ -3082,6 +3032,117 @@ private fun BitChordApp(
                             pageKeysSeen += key
                             pageStates.SaveableStateProvider(key, pageContent)
                         }
+                    }
+            }
+            val backEdgeMarginPx = with(LocalDensity.current) { 8.dp.toPx() }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .onSizeChanged {
+                        contentWidthPx = it.width.toFloat()
+                        contentHeightPx = it.height.toFloat()
+                    },
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .hazeSource(hazeState)
+                        .then(
+                            if (glassSamplesBackdrop) {
+                                Modifier.layerBackdrop(appBackdrop)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .nestedScroll(navBarScroll),
+                ) {
+                    if (peekDestination != null) {
+                        Box(Modifier.fillMaxSize()) {
+                            renderDestination(peekDestination, false)
+                        }
+                    }
+                    AnimatedContent(
+                        targetState = activeDestination,
+                        contentKey = { it.key },
+                        transitionSpec = {
+                            val initial = initialState
+                            val target = targetState
+                            val tabSwap = initial is AppDestination.Tab && target is AppDestination.Tab
+                            val libraryTab = AppDestination.Tab(TAB_LIBRARY)
+                            fun AppDestination.isShowAll() =
+                                (this as? AppDestination.Route)?.entry?.route is AppRoute.LibraryShowAll
+                            val libraryShowAllSwap = (initial.isShowAll() && target == libraryTab) ||
+                                (target.isShowAll() && initial == libraryTab)
+
+                            fun destinationDepth(dest: AppDestination): Int = when (dest) {
+                                is AppDestination.Tab -> 0
+                                is AppDestination.Release -> {
+                                    val detailIndex = detailStack.indexOfFirst { it.browseId == dest.browseId }
+                                    val d = if (detailIndex >= 0) detailIndex + 1 else detailStack.size.coerceAtLeast(1)
+                                    val routesUnder = navigator.entries.count { it.detailDepth < d }
+                                    d + routesUnder
+                                }
+                                is AppDestination.Route -> {
+                                    val routeIndex = navigator.entries.indexOfFirst { it.id == dest.entry.id }
+                                    if (routeIndex >= 0) {
+                                        val entry = navigator.entries[routeIndex]
+                                        entry.detailDepth + routeIndex + 1
+                                    } else {
+                                        detailStack.size + navigator.entries.size + 1
+                                    }
+                                }
+                            }
+
+                            val initialDepth = destinationDepth(initial)
+                            val targetDepth = destinationDepth(target)
+                            val isPush = targetDepth > initialDepth
+                            val isPop = targetDepth < initialDepth
+                            val instantBackPop = isPop && skipNextPopAnim
+                            if (instantBackPop) skipNextPopAnim = false
+
+                            if (tabSwap || libraryShowAllSwap || instantBackPop) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else if (reducePlayerMotion) {
+                                IosMotion.navCrossfade()
+                            } else if (isPush) {
+                                IosMotion.navPush()
+                            } else if (isPop) {
+                                IosMotion.navPop()
+                            } else {
+                                IosMotion.navCrossfade()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (peekDestination != null && backProgress > 0f) {
+                                    val transform = computePredictiveBackTransform(
+                                        progress = backProgress,
+                                        swipeEdge = backEdge,
+                                        touchYFraction = backTouchY,
+                                        widthPx = contentWidthPx,
+                                        heightPx = contentHeightPx,
+                                        edgeMarginPx = backEdgeMarginPx,
+                                    )
+                                    scaleX = transform.scale
+                                    scaleY = transform.scale
+                                    translationX = transform.translationX
+                                    translationY = transform.translationY
+                                    shape = RoundedCornerShape(transform.cornerRadius)
+                                    clip = true
+                                }
+                            }
+                            .then(
+                                if (peekDestination != null) {
+                                    Modifier.background(MaterialTheme.colorScheme.background)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        label = "content",
+                    ) { destination ->
+                        renderDestination(destination, artworkMotion && transition.targetState == EnterExitState.Visible)
                     }
                 }
 

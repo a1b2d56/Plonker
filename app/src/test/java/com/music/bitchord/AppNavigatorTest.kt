@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.ui.navigation.AppRoute
 import org.junit.Assert.assertEquals
@@ -126,5 +127,27 @@ class AppNavigatorTest {
         releases += "playlist"
         assertTrue(navigator.pop())
         assertTrue(navigator.visibleRoute() is AppRoute.LibraryShowAll)
+    }
+
+    @Test
+    fun previousDestinationTracksInterleavedRoutesAndDetails() {
+        assertNull(navigator.previousDestination(releases, fallbackTabIndex = 0))
+
+        navigator.push(AppRoute.Settings)
+        assertEquals(AppDestination.Tab(0), navigator.previousDestination(releases, fallbackTabIndex = 0))
+
+        navigator.push(AppRoute.Spotify)
+        val settingsEntry = navigator.entries[0]
+        assertEquals(AppDestination.Route(settingsEntry), navigator.previousDestination(releases, fallbackTabIndex = 0))
+
+        releases += "playlist:1"
+        val spotifyEntry = navigator.entries[1]
+        assertEquals(AppDestination.Route(spotifyEntry), navigator.previousDestination(releases, fallbackTabIndex = 0))
+
+        releases += "artist:1"
+        assertEquals(AppDestination.Release("playlist:1"), navigator.previousDestination(releases, fallbackTabIndex = 0))
+
+        navigator.push(AppRoute.History)
+        assertEquals(AppDestination.Release("artist:1"), navigator.previousDestination(releases, fallbackTabIndex = 0))
     }
 }

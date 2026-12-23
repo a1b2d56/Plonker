@@ -157,6 +157,34 @@ class AppNavigator(
         return true
     }
 
+    /**
+     * Destination that would appear directly after one [pop], or null when on
+     * the root tab with nothing pushed.
+     */
+    fun previousDestination(detailIds: List<String>, fallbackTabIndex: Int): AppDestination? {
+        val top = stack.lastOrNull()
+        val depth = detailIds.size
+        return when {
+            depth > (top?.detailDepth ?: 0) -> {
+                val nextDepth = depth - 1
+                when {
+                    top != null && nextDepth <= top.detailDepth -> AppDestination.Route(top)
+                    nextDepth > 0 -> AppDestination.Release(detailIds[nextDepth - 1])
+                    else -> AppDestination.Tab(fallbackTabIndex)
+                }
+            }
+            top != null -> {
+                val prevRoute = stack.getOrNull(stack.lastIndex - 1)
+                when {
+                    prevRoute != null && depth <= prevRoute.detailDepth -> AppDestination.Route(prevRoute)
+                    depth > 0 -> AppDestination.Release(detailIds.last())
+                    else -> AppDestination.Tab(fallbackTabIndex)
+                }
+            }
+            else -> null
+        }
+    }
+
     /** Back to the bare tab: every route and every release page closed. */
     fun clear() {
         stack.clear()
