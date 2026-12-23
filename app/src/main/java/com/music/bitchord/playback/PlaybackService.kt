@@ -443,7 +443,9 @@ class PlaybackService : MediaLibraryService() {
         ZeroVolumePlaybackObserver(
             context = this,
             audioManager = getSystemService(android.media.AudioManager::class.java),
-            isPauseOnZeroVolumeEnabled = { com.music.bitchord.data.settings.AppSettings.pauseOnZeroVolume.value },
+            isPauseOnZeroVolumeEnabled = {
+                com.music.bitchord.data.settings.AppSettings.pauseOnZeroVolume.value && !carConnection.inCar
+            },
             isPlaying = { player?.isPlaying == true },
             onPausePlayback = { player?.pause() },
             onResumePlayback = { player?.play() },
@@ -2430,12 +2432,12 @@ class PlaybackService : MediaLibraryService() {
         mediaSession?.release()
         mediaSession = null
         sessionListeners.detach()
-        player?.release()
+        runCatching { player?.release() }
         player = null
         // Released too, and not conditionally: mid-crossfade it is holding a
         // decoder and an open audio track of its own, and the service going away
         // is not a reason to leave either behind.
-        spare?.release()
+        runCatching { spare?.release() }
         spare = null
         AudioOutputStatus.reset()
         zeroVolumeObserver.unregister()

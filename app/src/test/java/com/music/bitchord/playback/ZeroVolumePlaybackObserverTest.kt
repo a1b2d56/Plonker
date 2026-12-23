@@ -79,6 +79,7 @@ class ZeroVolumePlaybackObserverTest {
         observer.onVolumeChanged(currentVolume = 0, isMuted = false)
         assertFalse(paused)
         assertFalse(observer.pausedByZeroVolume)
+        assertFalse(observer.shouldBlockPlayAction())
     }
 
     @Test
