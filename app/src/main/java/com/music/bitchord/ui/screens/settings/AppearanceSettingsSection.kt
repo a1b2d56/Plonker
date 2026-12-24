@@ -220,9 +220,7 @@ internal fun AppearanceSettingsGroup(
                 )
                 SegmentedControl(
                     options = listOf("0.5×", "1×", "1.5×", "2×"),
-                    selectedIndex = AppSettings.MOTION_PACE_PRESETS.indexOfFirst {
-                        kotlin.math.abs(it - motionPace) < 0.01f
-                    }.coerceAtLeast(1),
+                    selectedIndex = AppSettings.MOTION_PACE_PRESETS.indexOf(motionPace),
                     onSelect = { index ->
                         AppSettings.setMotionPace(AppSettings.MOTION_PACE_PRESETS[index])
                     },

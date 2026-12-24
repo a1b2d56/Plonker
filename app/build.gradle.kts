@@ -139,6 +139,7 @@ android {
         }
         create("prod") {
             dimension = "env"
+            isDefault = true
             applicationId = "com.app.plonker"
             resValue("string", "app_name", "Plonker")
         }
@@ -169,6 +170,7 @@ android {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
         release {
+            isDefault = true
             // Carried here too — see [betaSuffix]. A sideloaded beta is a
             // release build, and it is the one that most needs the marker.
             if (betaSuffix.isNotEmpty()) versionNameSuffix = "-$betaSuffix"
@@ -205,6 +207,7 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
+            isDefault = false
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("release")
