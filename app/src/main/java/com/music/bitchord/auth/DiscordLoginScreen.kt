@@ -196,8 +196,7 @@ fun DiscordLoginScreen(
 
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
+                protectSignInContent()
                 settings.userAgentString = browserUserAgent(settings.userAgentString)
 
                 var captured = false

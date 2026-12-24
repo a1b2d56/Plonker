@@ -50,7 +50,7 @@ internal const val LYRICS_RESUME_MS = 4_000
  * timed to the run-up to the line, because each row trails the list on that
  * same clock — a spring there would leave the rows behind it.
  */
-internal val LyricJumpSpring: AnimationSpec<Float> = spring(dampingRatio = 0.85f, stiffness = 350f)
+internal val LyricJumpSpring: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 350f)
 
 /** The most a jump springs through; anything further is cut to this first. */
 private const val JUMP_SPRING_VIEWPORTS = 1.5f

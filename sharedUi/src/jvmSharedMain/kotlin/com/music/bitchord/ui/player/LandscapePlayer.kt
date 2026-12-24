@@ -257,15 +257,24 @@ internal fun LandscapePlayerLayout(
                     }
                 }
 
+                val pace = com.music.bitchord.ui.motion.rememberMotionPace()
+                val reduceMotion = com.music.bitchord.ui.motion.rememberReduceMotion()
                 AnimatedContent(
                     targetState = pane,
                     transitionSpec = {
-                        fadeIn(
-                            tween(
-                                LANDSCAPE_PANE_FADE_IN_MS,
-                                delayMillis = LANDSCAPE_PANE_FADE_IN_DELAY_MS,
-                            ),
-                        ) togetherWith fadeOut(tween(LANDSCAPE_PANE_FADE_OUT_MS))
+                        if (reduceMotion) {
+                            androidx.compose.animation.EnterTransition.None togetherWith
+                                androidx.compose.animation.ExitTransition.None
+                        } else {
+                            fadeIn(
+                                tween(
+                                    com.music.bitchord.ui.motion.scaleMillis(LANDSCAPE_PANE_FADE_IN_MS, pace),
+                                    delayMillis = com.music.bitchord.ui.motion.scaleMillis(LANDSCAPE_PANE_FADE_IN_DELAY_MS, pace),
+                                ),
+                            ) togetherWith fadeOut(
+                                tween(com.music.bitchord.ui.motion.scaleMillis(LANDSCAPE_PANE_FADE_OUT_MS, pace)),
+                            )
+                        }
                     },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier

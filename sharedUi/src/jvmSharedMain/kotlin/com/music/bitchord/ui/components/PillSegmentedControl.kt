@@ -36,7 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.HapticSettings
 import com.music.bitchord.ui.motion.Motion
-import com.music.bitchord.ui.player.PlayerSettings
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
@@ -75,7 +76,8 @@ fun PillSegmentedControl(
     val trackColor = TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
     val pillColor = if (light) Color.White else DARK_PILL
     val labelColor = if (light) Color.Black else Color.White
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceAnimation = rememberReduceMotion()
+    val pace = rememberMotionPace()
     val selected = selectedIndex.takeIf { it in options.indices }
 
     BoxWithConstraints(
@@ -113,9 +115,9 @@ fun PillSegmentedControl(
         }
         val movingRight = directionState[0]
         val leftMotion: AnimationSpec<Float> =
-            if (reduceAnimation) snap() else if (movingRight) Motion.pillTrailing else Motion.pillLeading
+            if (movingRight) Motion.pillTrailingSpec(pace, reduceAnimation) else Motion.pillLeadingSpec(pace, reduceAnimation)
         val rightMotion: AnimationSpec<Float> =
-            if (reduceAnimation) snap() else if (movingRight) Motion.pillLeading else Motion.pillTrailing
+            if (movingRight) Motion.pillLeadingSpec(pace, reduceAnimation) else Motion.pillTrailingSpec(pace, reduceAnimation)
         val pillLeft by animateFloatAsState(targetLeft, leftMotion, label = "segmentLeft")
         val pillRight by animateFloatAsState(targetRight, rightMotion, label = "segmentRight")
 

@@ -10,19 +10,32 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
 import com.music.bitchord.ui.components.IosMotion
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,7 +72,6 @@ internal fun ContentPreferencesSettingsGroup(
             SettingsRow(
                 icon = SfIcons.Video,
                 title = preferMusicOnlyTitle,
-                subtitle = stringResource(R.string.prefer_music_only_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = preferMusicOnly,
@@ -112,7 +124,6 @@ internal fun ContentPreferencesSettingsGroup(
                 Column {
                     SettingsSubRow(
                         title = hideLikelyAiMusicTitle,
-                        subtitle = stringResource(R.string.hide_likely_ai_music_subtitle),
                         checked = hideLikelyAiMusic,
                         onCheckedChange = AppSettings::setHideLikelyAiMusic,
                     )
@@ -143,10 +154,10 @@ internal fun ContentPreferencesSettingsGroup(
             SettingsRow(
                 icon = androidx.compose.material.icons.Icons.Rounded.Block,
                 title = blockedArtistsTitle,
-                subtitle = if (blockedArtists.isEmpty()) {
+                value = if (blockedArtists.isEmpty()) {
                     stringResource(R.string.blocked_artists_empty)
                 } else {
-                    context.resources.getQuantityString(R.plurals.blocked_artists_count, blockedArtists.size, blockedArtists.size)
+                    blockedArtists.size.toString()
                 },
                 onClick = { showBlockedArtists = true },
             )
@@ -181,7 +192,6 @@ internal fun ContentPreferencesSettingsGroup(
             SettingsRow(
                 icon = SfIcons.VisibilityOff,
                 title = hideHomeVideosTitle,
-                subtitle = stringResource(R.string.hide_home_videos_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = hideHomeVideos,
@@ -224,7 +234,6 @@ internal fun ContentPreferencesSettingsGroup(
             SettingsRow(
                 icon = SfIcons.Apps,
                 title = squareVideoThumbnailsTitle,
-                subtitle = stringResource(R.string.square_video_thumbnails_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = squareVideoThumbnails,
@@ -235,27 +244,55 @@ internal fun ContentPreferencesSettingsGroup(
             )
         }
     }
-    if (showBlockedArtists) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showBlockedArtists = false },
-            title = { Text(stringResource(R.string.blocked_artists)) },
-            text = {
+    MornyeDialogOverlay(
+        visible = showBlockedArtists,
+        onDismiss = { showBlockedArtists = false },
+    ) {
+        AlertScaffold(onDismiss = { showBlockedArtists = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.blocked_artists),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.W600,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
                 if (blockedArtists.isEmpty()) {
-                    Text(stringResource(R.string.blocked_artists_empty))
+                    Text(
+                        text = stringResource(R.string.blocked_artists_empty),
+                        modifier = Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Center,
+                    )
                 } else {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 10.dp),
+                    ) {
                         blockedArtists.forEach { artist ->
-                            androidx.compose.foundation.layout.Row(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = artist.name,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f),
                                 )
-                                androidx.compose.material3.TextButton(
+                                TextButton(
                                     onClick = { com.music.bitchord.data.RecommendationFilter.unblockArtist(artist) },
                                 ) {
                                     Text(stringResource(R.string.unblock))
@@ -264,13 +301,14 @@ internal fun ContentPreferencesSettingsGroup(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showBlockedArtists = false }) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-        )
+            }
+            AlertRule()
+            AlertAction(
+                label = stringResource(android.R.string.ok),
+                emphasised = true,
+                onClick = { showBlockedArtists = false },
+            )
+        }
     }
 }
 

@@ -314,6 +314,7 @@ fun SpeedPitchCard(
             Spacer(Modifier.height(6.dp))
             IosSlider(
                 value = speed,
+                valueLabel = String.format("%.2f×", speed),
                 onValueChange = { AppSettings.setPlaybackSpeed(((it * 100).roundToInt() / 100f)) },
                 valueRange = 0.50f..2.00f,
             )
@@ -376,6 +377,7 @@ fun SpeedPitchCard(
                     Spacer(Modifier.height(6.dp))
                     IosSlider(
                         value = pitchSemitones,
+                        valueLabel = pitchSemitones.roundToInt().toString(),
                         onValueChange = { AppSettings.setPlaybackPitchSemitones(it.roundToInt().toFloat()) },
                         valueRange = -12f..12f,
                         steps = 23,

@@ -9,11 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 
 /**
- * The card spring — settled with a hint of overshoot — kept here so both
+ * The critically damped card spring, kept here so both
  * modules move on the same one. `IosMotion` in :app reads these numbers.
  */
 object CardSpring {
-    const val DAMPING = 0.82f
+    const val DAMPING = 1f
     const val STIFFNESS = 380f
 }
 
@@ -36,8 +36,8 @@ val LocalUiMotion = compositionLocalOf { true }
 fun LazyItemScope.trackRowMotion(): Modifier =
     if (LocalUiMotion.current) {
         Modifier.animateItem(
-            // Opacity has nothing to overshoot, so the fades are undamped
-            // springs at the card's stiffness: the same pace, no bounce.
+            // Fade and placement use critically damped
+            // springs at the same stiffness.
             fadeInSpec = spring(stiffness = CardSpring.STIFFNESS),
             placementSpec = spring(
                 dampingRatio = CardSpring.DAMPING,

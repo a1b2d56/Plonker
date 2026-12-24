@@ -2,6 +2,7 @@ package com.music.bitchord.ui.components
 
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibilityScope
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,7 +81,6 @@ fun languageDisplayNameRes(languageTag: String): Int {
 /** How much of the screen the list may take before it scrolls inside the card. */
 private val LANGUAGE_LIST_MAX_HEIGHT = 340.dp
 
-/** Taps on the title that open the hidden tester-code field. */
 /**
  * Same frosted iOS alert as [LyricsSourcesDialog], but single-select rather
  * than checkable — there's no order or multiple-participation question here,
@@ -96,7 +96,6 @@ fun AppLanguageDialog(
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     val shape = RoundedCornerShape(ALERT_CORNER)
     // Full script tag (zh-Hant / zh-Hans preserved); legacy bare "zh" reads as Simplified.
@@ -105,12 +104,17 @@ fun AppLanguageDialog(
             ?: Locale.getDefault().toLanguageTag(),
     )
 
-    val effectiveScope = animatedScope ?: LocalIosModalScope.current
-    val animModifier = if (effectiveScope != null) {
+    val resolvedHazeState = LocalEffectiveDialogHazeState.current ?: hazeState
+    val inMornyeOverlay = LocalMornyeDialogOwned.current
+    val mornyeCardModifier = LocalMornyeDialogCardModifier.current
+    val effectiveScope = if (inMornyeOverlay) null else animatedScope ?: LocalIosModalScope.current
+    val animModifier = if (inMornyeOverlay) {
+        mornyeCardModifier
+    } else if (effectiveScope != null) {
         with(effectiveScope) {
             Modifier.animateEnterExit(
-                enter = IosMotion.modalCardEnter(reduceAnimation),
-                exit = IosMotion.modalCardExit(reduceAnimation),
+                enter = IosMotion.modalCardEnter(rememberReduceMotion()),
+                exit = IosMotion.modalCardExit(rememberReduceMotion()),
             )
         }
     } else Modifier
@@ -118,7 +122,7 @@ fun AppLanguageDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SCRIM_COLOR)
+            .then(if (inMornyeOverlay) Modifier else Modifier.background(SCRIM_COLOR))
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -136,7 +140,7 @@ fun AppLanguageDialog(
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(
-                            state = hazeState,
+                            state = resolvedHazeState,
                             style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                         )
                     },
@@ -149,32 +153,15 @@ fun AppLanguageDialog(
                     onClick = {},
                 ),
         ) {
-            Column(
+            Text(
+                text = stringResource(R.string.app_language),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 19.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.app_language),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.W600,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.app_language_description),
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-            }
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
 
             // Capped and scrolled rather than laid out at full height, same as
             // [TranslationLanguageDialog] — sixteen rows is short enough not

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
@@ -101,7 +102,6 @@ internal fun LyricsSettingsGroup(
                     SettingsRow(
                         icon = SfIcons.VisibilityOff,
                         title = hideLyricsPreviewTitle,
-                        subtitle = stringResource(R.string.hide_lyrics_preview_subtitle),
                         trailing = {
                             IosSwitch(
                                 checked = hideLyricsPreview,
@@ -119,7 +119,6 @@ internal fun LyricsSettingsGroup(
                         SettingsRow(
                             icon = SfIcons.Lock,
                             title = lockScreenLyricsTitle,
-                            subtitle = stringResource(R.string.coloros_lock_screen_lyrics_subtitle),
                             trailing = {
                                 IosSwitch(
                                     checked = colorOsLockScreenLyrics,
@@ -133,7 +132,6 @@ internal fun LyricsSettingsGroup(
                     SettingsRow(
                         icon = SfIcons.BlurOn,
                         title = lyricsBlurTitle,
-                        subtitle = stringResource(R.string.blur_unfocused_lyrics_subtitle),
                         trailing = {
                             IosSwitch(
                                 checked = lyricsBlur,
@@ -146,26 +144,26 @@ internal fun LyricsSettingsGroup(
                     SettingsRow(
                         icon = SfIcons.Language,
                         title = lyricsSourcesTitle,
-                        subtitle = lyricsSources
-                            .sortedBy { it.ordinal }
-                            .joinToString(", ") { it.label }
-                            .ifEmpty { stringResource(R.string.no_lyrics_sources_enabled) },
-                        trailing = { Chevron() },
+                        value = if (lyricsSources.isEmpty()) {
+                            stringResource(R.string.off)
+                        } else {
+                            val count = lyricsSources.size
+                            pluralStringResource(R.plurals.lyrics_sources_enabled_count, count, count)
+                        },
                         onClick = onLyricsSources,
                     )
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.Translate,
                         title = translationLanguageTitle,
-                        subtitle = if (translationLanguage.isBlank()) {
-                            stringResource(R.string.translation_language_subtitle)
+                        value = if (translationLanguage.isBlank()) {
+                            stringResource(R.string.translation_language_app_default)
                         } else {
                             translationLanguageName(
                                 translationLanguage,
                                 AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault(),
                             )
                         },
-                        trailing = { Chevron() },
                         onClick = onTranslationLanguage,
                     )
                     RowDivider()

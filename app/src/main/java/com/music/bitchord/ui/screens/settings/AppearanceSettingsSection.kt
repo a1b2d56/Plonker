@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -52,11 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.AppIcon
 import com.music.bitchord.R
-import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.settings.ThemeMode
-import com.music.bitchord.ui.theme.appFontFamily
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.icons.SfIcons
@@ -71,10 +63,9 @@ internal fun AppearanceSettingsGroup(
     onEditSignatureApi: () -> Unit,
 ) {
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
-    val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
-    var showFontPicker by remember { mutableStateOf(false) }
     val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val motionPace by AppSettings.motionPace.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlurSetting.collectAsStateWithLifecycle()
     val blurReducedBySystem by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -104,68 +95,7 @@ internal fun AppearanceSettingsGroup(
                     options = ThemeMode.entries.map { it.localizedLabel() },
                     selectedIndex = ThemeMode.entries.indexOf(theme),
                     onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
-                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
-                )
-            }
-            val fontTitle = stringResource(R.string.app_font)
-            row(fontTitle, "font", "typeface", "typography", "sf pro", "inter") {
-                SettingsRow(
-                    icon = SfIcons.Font,
-                    title = fontTitle,
-                    subtitle = appFont.displayName,
-                    onClick = { showFontPicker = true },
-                )
-            }
-            if (showFontPicker) {
-                AlertDialog(
-                    onDismissRequest = { showFontPicker = false },
-                    title = { Text(fontTitle) },
-                    text = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            AppFont.entries.forEach { option ->
-                                val selected = option == appFont
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            AppSettings.setAppFont(option)
-                                            showFontPicker = false
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = option.displayName,
-                                        fontFamily = appFontFamily(option),
-                                        fontWeight = if (selected) FontWeight.W700 else FontWeight.W400,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showFontPicker = false }) {
-                            Text(stringResource(android.R.string.cancel))
-                        }
-                    },
+                    modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
             val context = LocalContext.current
@@ -190,7 +120,7 @@ internal fun AppearanceSettingsGroup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                            .padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         AppIcon.entries.forEach { option ->
@@ -281,6 +211,25 @@ internal fun AppearanceSettingsGroup(
                     onClick = { AppSettings.setReduceAnimation(!reduceAnimation) },
                 )
             }
+            val animationSpeedTitle = stringResource(R.string.animation_speed)
+            row(animationSpeedTitle, "motion", "pace", "speed", "transitions", "0.5", "1.5", "2") {
+                SettingsRow(
+                    icon = SfIcons.Animation,
+                    title = animationSpeedTitle,
+                    enabled = !reduceAnimation,
+                )
+                SegmentedControl(
+                    options = listOf("0.5×", "1×", "1.5×", "2×"),
+                    selectedIndex = AppSettings.MOTION_PACE_PRESETS.indexOfFirst {
+                        kotlin.math.abs(it - motionPace) < 0.01f
+                    }.coerceAtLeast(1),
+                    onSelect = { index ->
+                        AppSettings.setMotionPace(AppSettings.MOTION_PACE_PRESETS[index])
+                    },
+                    enabled = !reduceAnimation,
+                    modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
             val reduceDynamicBlurTitle = stringResource(R.string.reduce_dynamic_blur)
             row(reduceDynamicBlurTitle, "blur", "performance") {
                 SettingsRow(
@@ -359,7 +308,6 @@ internal fun AppearanceSettingsGroup(
                         SliderRow(
                             icon = SfIcons.Tune,
                             title = liquidGlassIntensityTitle,
-                            subtitle = stringResource(R.string.liquid_glass_intensity_subtitle),
                             value = "${(liquidGlassIntensity * 100).roundToInt()}%",
                             sliderValue = liquidGlassIntensity,
                             onSliderValue = { AppSettings.setLiquidGlassIntensity(it) },
@@ -394,7 +342,6 @@ internal fun AppearanceSettingsGroup(
                     SettingsRow(
                         icon = SfIcons.Fullscreen,
                         title = fullScreenCoverArtTitle,
-                        subtitle = stringResource(R.string.full_screen_cover_art_subtitle),
                         trailing = {
                             IosSwitch(
                                 checked = fullBleedArtwork,
@@ -413,7 +360,6 @@ internal fun AppearanceSettingsGroup(
                 SettingsRow(
                     icon = SfIcons.Fullscreen,
                     title = fullScreenDetailCoverTitle,
-                    subtitle = stringResource(R.string.full_screen_detail_cover_subtitle),
                     trailing = {
                         IosSwitch(
                             checked = fullBleedDetailArtwork,
@@ -445,7 +391,6 @@ internal fun AppearanceSettingsGroup(
                 SettingsRow(
                     icon = SfIcons.Waves,
                     title = waveformSeekBarTitle,
-                    subtitle = stringResource(R.string.waveform_seek_bar_subtitle),
                     trailing = {
                         IosSwitch(
                             checked = waveformSeekBar,
@@ -461,7 +406,6 @@ internal fun AppearanceSettingsGroup(
                 SettingsRow(
                     icon = SfIcons.Heart,
                     title = likeAnimationTitle,
-                    subtitle = stringResource(R.string.like_animation_subtitle),
                     trailing = {
                         IosSwitch(
                             checked = likeAnimation,
@@ -482,7 +426,7 @@ internal fun AppearanceSettingsGroup(
                     options = PlayerTheme.entries.map { it.localizedLabel() },
                     selectedIndex = PlayerTheme.entries.indexOf(playerTheme),
                     onSelect = { AppSettings.setPlayerTheme(PlayerTheme.entries[it]) },
-                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
             val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
@@ -527,7 +471,7 @@ internal fun AppearanceSettingsGroup(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(onClick = onSpotifyCanvasAuth)
-                                .padding(start = ROW_INSET, end = ROW_INSET, top = 4.dp, bottom = 10.dp),
+                                .padding(start = LocalSettingsTextInset.current, end = ROW_INSET, top = 4.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -548,7 +492,6 @@ internal fun AppearanceSettingsGroup(
                 SettingsRow(
                     icon = SfIcons.Video,
                     title = disableArtistVideoTitle,
-                    subtitle = stringResource(R.string.disable_artist_video_subtitle),
                     trailing = {
                         IosSwitch(
                             checked = disableArtistVideo,
@@ -586,7 +529,7 @@ internal fun AppearanceSettingsGroup(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(onClick = onEditSignatureApi)
-                                .padding(start = ROW_INSET, end = ROW_INSET, top = 4.dp, bottom = 10.dp),
+                                .padding(start = LocalSettingsTextInset.current, end = ROW_INSET, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

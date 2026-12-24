@@ -2,7 +2,6 @@ package com.music.bitchord.ui.components
 
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +28,9 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.sources.WebCheckRunner
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 
 /**
  * A source's site check, shown over everything once it wants a tap: a small
@@ -45,9 +47,11 @@ fun WebCheckCardHost() {
     val running by WebCheckRunner.running.collectAsStateWithLifecycle()
     val check = running ?: return
     val colors = iosMenuColors()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val shown by animateFloatAsState(
         targetValue = if (check.needsTap) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+        animationSpec = MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion),
         label = "webCheckShown",
     )
     Box(Modifier.fillMaxSize()) {

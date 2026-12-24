@@ -5,21 +5,20 @@
 
    The encrypted stores are excluded because their keysets are wrapped by an
    Android Keystore key that never leaves the device: restored anywhere, they
-   can't be decrypted (see EncryptedPrefs). Their plain fallbacks are excluded
-   because they hold the same credentials in cleartext.
+   can't be decrypted (see EncryptedPrefs). Also exclude the legacy files
+   until their migration has completed.
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="bitchord_auth.xml" />
     <exclude domain="sharedpref" path="bitchord_auth_plain.xml" />
     <exclude domain="sharedpref" path="bitchord_sources.xml" />
     <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
-    <!-- The addon token and the key alias it is bound to (see AddonAuth).
-         *_secure is the encrypted store; the unsuffixed name is the plain file
-         it replaces, and its fallback when the Keystore is unusable. -->
+    <!-- The addon token and its key alias, including the legacy store. -->
     <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
     <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
     <!-- Spotify access tokens and this install's Spotify device id (see SpotifyToken). -->
     <exclude domain="sharedpref" path="bitchord_spotify_tokens.xml" />
+    <exclude domain="sharedpref" path="bitchord_spotify_tokens_secure.xml" />
     <!-- Playback queues are local session state; do not resurrect them after reinstall. -->
     <exclude domain="sharedpref" path="bitchord_last_played.xml" />
     <exclude domain="sharedpref" path="bitchord_bounded_context.xml" />

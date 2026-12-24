@@ -217,7 +217,7 @@ fun SourcesScreen(
         SettingsPageTitle(stringResource(R.string.source))
 
         SettingsGroup(
-            header = stringResource(R.string.sources_order_header),
+            topSpacing = 0.dp,
             footer = buildString {
                 append(stringResource(R.string.sources_order_footer))
                 if (cappedByQuality) {
@@ -326,113 +326,93 @@ fun SourcesScreen(
             }
         }
 
-        // A personal library rather than a catalogue in the order above: it
-        // holds the listener's own files instead of answering for YouTube's,
-        // so it takes no part in the ranking and gets its own group. The
-        // editor is raised to the activity like every other alert.
-        RemoteLibrarySection(
-            icon = SfIcons.Cloud,
-            title = stringResource(R.string.webdav),
-            description = stringResource(R.string.webdav_description),
-            subtitle = if (webdavUrl.isBlank()) {
-                stringResource(R.string.webdav_not_configured)
-            } else if (webdavUsername.isNotBlank()) {
-                "$webdavUrl · $webdavUsername"
-            } else {
-                webdavUrl
-            },
-            listSubtitle = stringResource(R.string.webdav_subtitle),
-            disconnectTitle = stringResource(R.string.webdav_disconnect),
-            configured = webdavUrl.isNotBlank(),
-            testFailedRes = R.string.webdav_test_failed,
-            onEdit = onEditWebDav,
-            onTest = {
-                WebDavRepository.testConnection(webdavUrl, webdavUsername, webdavPassword)
-            },
-            onDisconnect = { AppSettings.clearWebDav() },
-        )
-
-        // A personal library on a file share, filed next to the WebDAV one
-        // for the same reason: it holds the listener's own files instead of
-        // answering for YouTube's, so it takes no part in the ranking above.
-        RemoteLibrarySection(
-            icon = SfIcons.Storage,
-            title = stringResource(R.string.smb),
-            description = stringResource(R.string.smb_description),
-            subtitle = if (smbHost.isBlank() || smbShare.isBlank()) {
-                stringResource(R.string.smb_not_configured)
-            } else if (smbUsername.isNotBlank()) {
-                "$smbHost · $smbShare · $smbUsername"
-            } else {
-                "$smbHost · $smbShare"
-            },
-            listSubtitle = stringResource(R.string.smb_subtitle),
-            disconnectTitle = stringResource(R.string.smb_disconnect),
-            configured = smbHost.isNotBlank() && smbShare.isNotBlank(),
-            testFailedRes = R.string.smb_test_failed,
-            onEdit = onEditSmb,
-            onTest = {
-                SmbRepository.testConnection(
-                    smbHost,
-                    smbShare,
-                    AppSettings.smbBasePath.value,
-                    smbUsername,
-                    smbPassword,
-                )
-            },
-            onDisconnect = { AppSettings.clearSmb() },
-        )
-
-        // Music servers, filed with the libraries above for the same reason.
-        // Unlike a folder of files they have read the tags, so their tracks
-        // arrive named, numbered and with covers.
-        RemoteLibrarySection(
-            icon = SfIcons.LibraryMusic,
-            title = stringResource(R.string.jellyfin),
-            description = stringResource(R.string.jellyfin_description),
-            subtitle = if (jellyfinUrl.isBlank()) {
-                stringResource(R.string.webdav_not_configured)
-            } else {
-                "$jellyfinUrl · $jellyfinUsername"
-            },
-            listSubtitle = stringResource(R.string.jellyfin_subtitle),
-            disconnectTitle = stringResource(R.string.webdav_disconnect),
-            configured = jellyfinUrl.isNotBlank(),
-            testFailedRes = R.string.webdav_test_failed,
-            onEdit = onEditJellyfin,
-            onTest = {
-                JellyfinRepository.testConnection(
-                    jellyfinUrl,
-                    jellyfinUsername,
-                    AppSettings.jellyfinPassword.value,
-                )
-            },
-            onDisconnect = { JellyfinRepository.disconnect() },
-        )
-
-        RemoteLibrarySection(
-            icon = SfIcons.Album,
-            title = stringResource(R.string.subsonic),
-            description = stringResource(R.string.subsonic_description),
-            subtitle = if (subsonicUrl.isBlank()) {
-                stringResource(R.string.webdav_not_configured)
-            } else {
-                "$subsonicUrl · $subsonicUsername"
-            },
-            listSubtitle = stringResource(R.string.subsonic_subtitle),
-            disconnectTitle = stringResource(R.string.webdav_disconnect),
-            configured = subsonicUrl.isNotBlank(),
-            testFailedRes = R.string.webdav_test_failed,
-            onEdit = onEditSubsonic,
-            onTest = {
-                SubsonicRepository.testConnection(
-                    subsonicUrl,
-                    subsonicUsername,
-                    AppSettings.subsonicPassword.value,
-                )
-            },
-            onDisconnect = { AppSettings.clearSubsonic() },
-        )
+        SettingsGroup(header = stringResource(R.string.remote_libraries)) {
+            RemoteLibraryRows(
+                icon = SfIcons.Cloud,
+                title = stringResource(R.string.webdav),
+                subtitle = if (webdavUrl.isBlank()) {
+                    null
+                } else if (webdavUsername.isNotBlank()) {
+                    "$webdavUrl · $webdavUsername"
+                } else {
+                    webdavUrl
+                },
+                disconnectTitle = stringResource(R.string.webdav_disconnect),
+                testFailedRes = R.string.webdav_test_failed,
+                onEdit = onEditWebDav,
+                onTest = {
+                    WebDavRepository.testConnection(webdavUrl, webdavUsername, webdavPassword)
+                },
+                onDisconnect = { AppSettings.clearWebDav() },
+            )
+            RowDivider()
+            RemoteLibraryRows(
+                icon = SfIcons.Storage,
+                title = stringResource(R.string.smb),
+                subtitle = if (smbHost.isBlank() || smbShare.isBlank()) {
+                    null
+                } else if (smbUsername.isNotBlank()) {
+                    "$smbHost · $smbShare · $smbUsername"
+                } else {
+                    "$smbHost · $smbShare"
+                },
+                disconnectTitle = stringResource(R.string.smb_disconnect),
+                testFailedRes = R.string.smb_test_failed,
+                onEdit = onEditSmb,
+                onTest = {
+                    SmbRepository.testConnection(
+                        smbHost,
+                        smbShare,
+                        AppSettings.smbBasePath.value,
+                        smbUsername,
+                        smbPassword,
+                    )
+                },
+                onDisconnect = { AppSettings.clearSmb() },
+            )
+            RowDivider()
+            RemoteLibraryRows(
+                icon = SfIcons.LibraryMusic,
+                title = stringResource(R.string.jellyfin),
+                subtitle = if (jellyfinUrl.isBlank()) {
+                    null
+                } else {
+                    "$jellyfinUrl · $jellyfinUsername"
+                },
+                disconnectTitle = stringResource(R.string.webdav_disconnect),
+                testFailedRes = R.string.webdav_test_failed,
+                onEdit = onEditJellyfin,
+                onTest = {
+                    JellyfinRepository.testConnection(
+                        jellyfinUrl,
+                        jellyfinUsername,
+                        AppSettings.jellyfinPassword.value,
+                    )
+                },
+                onDisconnect = { JellyfinRepository.disconnect() },
+            )
+            RowDivider()
+            RemoteLibraryRows(
+                icon = SfIcons.Album,
+                title = stringResource(R.string.subsonic),
+                subtitle = if (subsonicUrl.isBlank()) {
+                    null
+                } else {
+                    "$subsonicUrl · $subsonicUsername"
+                },
+                disconnectTitle = stringResource(R.string.webdav_disconnect),
+                testFailedRes = R.string.webdav_test_failed,
+                onEdit = onEditSubsonic,
+                onTest = {
+                    SubsonicRepository.testConnection(
+                        subsonicUrl,
+                        subsonicUsername,
+                        AppSettings.subsonicPassword.value,
+                    )
+                },
+                onDisconnect = { AppSettings.clearSubsonic() },
+            )
+        }
 
         SettingsGroup(
             header = stringResource(R.string.source_matching),
@@ -460,22 +440,12 @@ fun SourcesScreen(
 }
 
 
-/**
- * A personal library section: the server row, plus test and disconnect rows
- * once something is configured. Shared by WebDAV and SMB, which differ only
- * in what "configured" means and which repository answers the test — the
- * test state lives here rather than in the screen, so each section tracks
- * its own result.
- */
 @Composable
-private fun RemoteLibrarySection(
+private fun RemoteLibraryRows(
     icon: ImageVector,
     title: String,
-    description: String,
-    subtitle: String,
-    listSubtitle: String,
+    subtitle: String?,
     disconnectTitle: String,
-    configured: Boolean,
     testFailedRes: Int,
     onEdit: () -> Unit,
     onTest: suspend () -> Result<Unit>,
@@ -485,50 +455,48 @@ private fun RemoteLibrarySection(
     val scope = rememberCoroutineScope()
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
-    SettingsGroup(header = title, footer = description) {
-        SettingsRow(icon = icon, title = title, subtitle = subtitle, onClick = onEdit)
-        if (configured) {
-            RowDivider()
-            SettingsRow(
-                icon = SfIcons.Dns,
-                title = if (testing) {
-                    stringResource(R.string.testing)
-                } else {
-                    testResult ?: stringResource(R.string.test)
-                },
-                subtitle = listSubtitle,
-                onClick = {
-                    if (testing) return@SettingsRow
-                    testing = true
-                    testResult = null
-                    scope.launch {
-                        onTest().fold(
-                            onSuccess = {
-                                testResult = context.getString(R.string.connected)
-                            },
-                            onFailure = {
-                                testResult = context.getString(
-                                    testFailedRes,
-                                    it.message ?: context.getString(R.string.failed),
-                                )
-                            },
-                        )
-                        testing = false
-                    }
-                },
-            )
-            RowDivider()
-            SettingsRow(
-                icon = SfIcons.DeleteSweep,
-                title = disconnectTitle,
-                onClick = {
-                    onDisconnect()
-                    testResult = null
-                },
-            )
-        }
+    SettingsRow(icon = icon, title = title, subtitle = subtitle, onClick = onEdit)
+    if (subtitle != null) {
+        RowDivider()
+        SettingsRow(
+            icon = SfIcons.Dns,
+            title = if (testing) {
+                stringResource(R.string.testing)
+            } else {
+                testResult ?: stringResource(R.string.test)
+            },
+            onClick = {
+                if (testing) return@SettingsRow
+                testing = true
+                testResult = null
+                scope.launch {
+                    onTest().fold(
+                        onSuccess = {
+                            testResult = context.getString(R.string.connected)
+                        },
+                        onFailure = {
+                            testResult = context.getString(
+                                testFailedRes,
+                                it.message ?: context.getString(R.string.failed),
+                            )
+                        },
+                    )
+                    testing = false
+                }
+            },
+        )
+        RowDivider()
+        SettingsRow(
+            icon = SfIcons.DeleteSweep,
+            title = disconnectTitle,
+            onClick = {
+                onDisconnect()
+                testResult = null
+            },
+        )
     }
 }
+
 /**
  * The addon rows, draggable by their handles to set which is asked first.
  *
@@ -732,6 +700,14 @@ private fun TidalAutoUpdateRow() {
             .padding(horizontal = ROW_INSET, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Spacer(Modifier.width(24.dp))
+        Icon(
+            imageVector = SfIcons.Cached,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+        Spacer(Modifier.width(ICON_GAP))
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.tidal_auto_update),
@@ -759,7 +735,7 @@ private fun AddSourceRow(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .heightIn(min = 60.dp)
+            .heightIn(min = 52.dp)
             .padding(horizontal = ROW_INSET, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -773,19 +749,11 @@ private fun AddSourceRow(onClick: () -> Unit) {
             modifier = Modifier.size(ICON_SIZE),
         )
         Spacer(Modifier.width(ICON_GAP))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.add_addon),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.add_addon_detail),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
+        Text(
+            text = stringResource(R.string.add_addon),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 

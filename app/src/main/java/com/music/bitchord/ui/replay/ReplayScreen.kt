@@ -62,6 +62,8 @@ import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.ReplaySummary
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.cardZoomReplayKey
+import com.music.bitchord.ui.components.cardZoomSource
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
@@ -362,6 +364,7 @@ internal fun ReplayCardRow(
     onCardClick: (ReplayStoryPage) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = PAGE_GUTTER + 4.dp),
+    isZoomOrigin: Boolean = false,
 ) {
     val rowState = rememberLazyListState()
     LazyRow(
@@ -380,7 +383,15 @@ internal fun ReplayCardRow(
                 holder = holder,
                 memberSince = memberSince,
                 onClick = { onCardClick(card.page) },
-                modifier = Modifier.width(300.dp),
+                modifier = Modifier
+                    .width(300.dp)
+                    .then(
+                        if (isZoomOrigin) {
+                            Modifier.cardZoomSource(key = cardZoomReplayKey(card.page.name), cornerRadius = 20.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
     }

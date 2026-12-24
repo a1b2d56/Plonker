@@ -101,6 +101,7 @@ fun SingSheet(onDismiss: () -> Unit, accent: Color = MaterialTheme.colorScheme.p
         // playback service is collecting, so the cut follows the drag.
         IosSlider(
             value = level,
+            valueLabel = "${singVocalPercent(level)}%",
             onValueChange = { AppSettings.setSingLevel(it) },
             activeColor = accent,
             inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),

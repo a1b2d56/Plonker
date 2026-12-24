@@ -8,10 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +64,8 @@ import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.MixesScreen
+import com.music.bitchord.data.model.MoodGenre
+import com.music.bitchord.ui.components.cardZoomMoodGenreKey
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
 import com.music.bitchord.ui.screens.moodLabel
 import com.music.bitchord.ui.screens.ReplayYearBadge
@@ -287,6 +291,11 @@ internal fun withFlowShelf(state: UiState<List<HomeShelf>>, flow: HomeShelf?): U
     return UiState.Success(shelves.take(at) + flow + shelves.drop(at))
 }
 
+private sealed interface ExploreNavNode {
+    data object Root : ExploreNavNode
+    data class Genre(val item: MoodGenre) : ExploreNavNode
+}
+
 @Composable
 fun ExploreTab(
     viewModel: MainViewModel,
@@ -298,6 +307,7 @@ fun ExploreTab(
     moodGenreListState: LazyListState,
     explorePull: PullToRefreshState,
     listPadding: PaddingValues,
+    canPopInsideTab: Boolean = true,
 ) {
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
@@ -320,49 +330,81 @@ fun ExploreTab(
         }
     }
     with(alerts) { with(overlays) { with(actions) {
-        selectedMoodGenre?.let { category ->
-            MoodGenrePlaylistsScreen(
-                title = category.title,
-                state = moodGenreShelves,
-                listState = moodGenreListState,
-                onItemClick = { item ->
-                    item.videoId?.let { videoId ->
-                        playRadio(
-                            Song(
-                                videoId = videoId,
-                                title = item.title,
-                                artist = InnertubeParser.artistFromSubtitle(item.subtitle),
-                                thumbnailUrl = item.thumbnailUrl,
-                                isVideo = item.isVideo,
-                            ),
-                            QueueSource(
-                                category.title,
-                                PlaybackSourceType.EXPLORE,
-                                category.browseId,
-                            ),
-                        )
-                    } ?: item.browseId?.let { browseId ->
-                        viewModel.openDetail(
-                            browseId = browseId,
-                            title = item.title,
-                            subtitle = item.subtitle,
-                            thumbnailUrl = item.thumbnailUrl,
-                        )
-                    }
-                },
-                onRetry = { viewModel.openMoodGenre(category) },
-                contentPadding = listPadding,
-            )
-        } ?: ExploreScreen(
-            state = exploreState,
-            listState = exploreListState,
-            onCategoryClick = viewModel::openMoodGenre,
-            onRetry = viewModel::loadExplore,
-            refreshing = MainViewModel.Feed.EXPLORE in refreshing,
-            onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
-            pullState = explorePull,
-            contentPadding = listPadding,
-        )
+        val currentExploreNode: ExploreNavNode = selectedMoodGenre?.let { ExploreNavNode.Genre(it) } ?: ExploreNavNode.Root
+        val explorePages = rememberSaveableStateHolder()
+        CupertinoSlideNavHost(
+            current = currentExploreNode,
+            keyOf = { node ->
+                when (node) {
+                    ExploreNavNode.Root -> "explore:root"
+                    is ExploreNavNode.Genre -> cardZoomMoodGenreKey(node.item.browseId, node.item.params)
+                }
+            },
+            depthOf = { if (it is ExploreNavNode.Root) 0 else 1 },
+            isTabOf = { false },
+            previousFor = { if (it is ExploreNavNode.Genre) ExploreNavNode.Root else null },
+            cardZoomKeysFor = { node ->
+                if (node is ExploreNavNode.Genre) {
+                    listOf(cardZoomMoodGenreKey(node.item.browseId, node.item.params))
+                } else {
+                    emptyList()
+                }
+            },
+            canPop = selectedMoodGenre != null,
+            onCommitPop = { viewModel.closeMoodGenre() },
+            pageBackgroundColor = MaterialTheme.colorScheme.background,
+            disableGestures = !canPopInsideTab,
+        ) { node, _ ->
+            when (node) {
+                is ExploreNavNode.Genre -> {
+                    val category = node.item
+                    MoodGenrePlaylistsScreen(
+                        title = category.title,
+                        state = moodGenreShelves,
+                        listState = moodGenreListState,
+                        onItemClick = { item ->
+                            item.videoId?.let { videoId ->
+                                playRadio(
+                                    Song(
+                                        videoId = videoId,
+                                        title = item.title,
+                                        artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                                        thumbnailUrl = item.thumbnailUrl,
+                                        isVideo = item.isVideo,
+                                    ),
+                                    QueueSource(
+                                        category.title,
+                                        PlaybackSourceType.EXPLORE,
+                                        category.browseId,
+                                    ),
+                                )
+                            } ?: item.browseId?.let { browseId ->
+                                viewModel.openDetail(
+                                    browseId = browseId,
+                                    title = item.title,
+                                    subtitle = item.subtitle,
+                                    thumbnailUrl = item.thumbnailUrl,
+                                )
+                            }
+                        },
+                        onRetry = { viewModel.openMoodGenre(category) },
+                        contentPadding = listPadding,
+                    )
+                }
+                ExploreNavNode.Root -> explorePages.SaveableStateProvider("explore:root") {
+                    ExploreScreen(
+                        state = exploreState,
+                        listState = exploreListState,
+                        onCategoryClick = viewModel::openMoodGenre,
+                        onRetry = viewModel::loadExplore,
+                        refreshing = MainViewModel.Feed.EXPLORE in refreshing,
+                        onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
+                        pullState = explorePull,
+                        contentPadding = listPadding,
+                    )
+                }
+            }
+        }
     } } }
 }
 

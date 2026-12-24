@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -16,8 +17,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,12 +30,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import com.music.bitchord.ui.motion.rememberTravel
 import com.music.bitchord.ui.motion.squashFromVelocity
 
@@ -70,23 +78,36 @@ fun IosSwitch(
     @Suppress("UNUSED_PARAMETER") colors: SwitchColors? = null,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val thumbTravel = rememberTravel(if (checked) 1f else 0f)
+    var dragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+    val thumbTravel = rememberTravel(
+        target = if (checked) 1f else 0f,
+        spec = MornyeMotion.snappySpring(pace = pace, reduceMotion = reduceMotion),
+    )
     val pressedScale = animateFloatAsState(
-        targetValue = if (pressed) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+        targetValue = if (pressed || dragging) 1.20f else 1f,
+        animationSpec = MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion),
         label = "iosSwitchStretch",
     )
+    val effectiveChecked = if (dragging) dragFraction >= 0.5f else checked
     val track by animateColorAsState(
         targetValue = when {
-            checked && dark -> Color(0xFF30D158)
-            checked -> Color(0xFF34C759)
+            effectiveChecked && dark -> Color(0xFF30D158)
+            effectiveChecked -> Color(0xFF34C759)
             else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
         },
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
         label = "iosSwitchTrack",
     )
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val travelPx = with(LocalDensity.current) { (TrackWidth - ThumbWidth - ThumbPadding * 2).toPx() }
+    val currentChecked by rememberUpdatedState(checked)
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val currentLtr by rememberUpdatedState(ltr)
 
     val haptics = rememberHaptics()
     // Skips the first run, so a switch scrolling into view stays quiet.
@@ -101,14 +122,47 @@ fun IosSwitch(
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .then(
                 if (onCheckedChange != null) {
-                    Modifier.minimumInteractiveComponentSize().toggleable(
-                        value = checked,
-                        enabled = enabled,
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Switch,
-                        onValueChange = onCheckedChange,
-                    )
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .pointerInput(enabled, travelPx) {
+                            if (!enabled || travelPx <= 0f) return@pointerInput
+                            var passedHalf = false
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    dragFraction = if (currentChecked) 1f else 0f
+                                    passedHalf = dragFraction >= 0.5f
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                },
+                                onDragEnd = {
+                                    val targetChecked = dragFraction >= 0.5f
+                                    dragging = false
+                                    if (targetChecked != currentChecked) {
+                                        currentOnCheckedChange?.invoke(targetChecked)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val signedDelta = if (currentLtr) dragAmount else -dragAmount
+                                    dragFraction = (dragFraction + signedDelta / travelPx).coerceIn(0f, 1f)
+                                    val nowHalf = dragFraction >= 0.5f
+                                    if (nowHalf != passedHalf) {
+                                        passedHalf = nowHalf
+                                        haptics.play(Haptic.Tick)
+                                    }
+                                },
+                            )
+                        }
+                        .toggleable(
+                            value = checked,
+                            enabled = enabled,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Switch,
+                            onValueChange = onCheckedChange,
+                        )
                 } else {
                     Modifier
                 },
@@ -122,12 +176,14 @@ fun IosSwitch(
             Modifier
                 .graphicsLayer {
                     val travel = (TrackWidth - ThumbWidth - ThumbPadding * 2).toPx()
-                    val x = ThumbPadding.toPx() + travel * thumbTravel.value
+                    val fraction = if (dragging) dragFraction else thumbTravel.value
+                    val x = ThumbPadding.toPx() + travel * fraction
                     translationX = if (ltr) x else -x
                     // Grows from the edge it is leaving, so the stretch reads
                     // as reaching toward the other side.
-                    transformOrigin = TransformOrigin(if (checked == ltr) 1f else 0f, 0.5f)
-                    scaleX = squashFromVelocity(thumbTravel.velocity, max = 0.42f) * pressedScale.value
+                    transformOrigin = TransformOrigin(if (effectiveChecked == ltr) 1f else 0f, 0.5f)
+                    val velocityStretch = if (dragging) 1f else squashFromVelocity(thumbTravel.velocity, max = 0.42f)
+                    scaleX = velocityStretch * pressedScale.value
                 }
                 .size(ThumbWidth, ThumbHeight)
                 .shadow(2.dp, CircleShape)

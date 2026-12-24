@@ -33,6 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import com.music.bitchord.ui.icons.SfIcons
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -181,12 +184,14 @@ fun FrostedTopBar(
     accessory: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit = {},
 ) {
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useFloatingChrome = artworkPageChrome ||
         (LocalLiquidGlassEnabled.current && isGlassSupported())
     val titleAlpha by animateFloatAsState(
         targetValue = if (scrolled() || trailingTitle != null) 1f else 0f,
-        animationSpec = tween(220),
+        animationSpec = MornyeMotion.effectsSpring(pace = pace, reduceMotion = reduceMotion),
         label = "topBarTitleAlpha",
     )
     // Every bounded bar uses the same hairline, whether its pane is blurred or
@@ -198,7 +203,7 @@ fun FrostedTopBar(
                 else -> 0.6f
             },
         ),
-        animationSpec = tween(220),
+        animationSpec = MornyeMotion.effectsSpring(pace = pace, reduceMotion = reduceMotion),
         label = "topBarDivider",
     )
 
@@ -365,6 +370,7 @@ private fun ArtworkPageBackButton(
     IconButton(
         onClick = onClick,
         modifier = modifier
+            .mornyeGlassPress(MORNYE_GLASS_SCALE)
             .size(TOP_CONTROL_SIZE)
             .then(artworkPageSurface(shape = shape, hazeState = hazeState)),
     ) {
@@ -383,6 +389,8 @@ private fun ArtworkPageActions(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     ActionsRow(
         modifier = modifier
             .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
@@ -390,10 +398,7 @@ private fun ArtworkPageActions(
             // left. The surface itself therefore grows instead of jumping to
             // its new width in a single frame.
             .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
+                animationSpec = MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion),
             )
             // One profile target with no inset is a true circle, the back
             // button's size. Once another action exists, Apple's inset opens at
@@ -537,6 +542,7 @@ fun TopBarAccountButton(
     IconButton(
         onClick = onClick,
         modifier = modifier
+            .mornyeGlassPress(MORNYE_GLASS_SCALE)
             .graphicsLayer { translationY = translation.value }
             .pointerInput(onSwipeProfile) {
                 if (onSwipeProfile == null) return@pointerInput

@@ -1,40 +1,45 @@
 package com.music.bitchord.ui.screens
 
-import com.music.bitchord.ui.icons.SfIcons
-import com.music.bitchord.auth.clearSpotifyWebSession
-import com.music.bitchord.auth.clearTidalWebSession
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.HorizontalDivider
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.spotify_logo
-import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.SwitchAccount
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import com.music.bitchord.ui.components.IosSwitch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.auth.clearSpotifyWebSession
+import com.music.bitchord.auth.clearTidalWebSession
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.spotify_logo
+import com.music.bitchord.ui.components.ConfirmationAlert
+import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.MornyeDialogOverlay
+import com.music.bitchord.ui.icons.SfIcons
+import com.music.bitchord.ui.theme.AccentRed
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun AccountAndScrobblingScreen(
@@ -47,6 +52,7 @@ fun AccountAndScrobblingScreen(
     onOpenListenBrainzLogin: () -> Unit,
     onOpenLastfmLogin: () -> Unit,
     onOpenDiscord: () -> Unit,
+    onDisconnectDiscord: () -> Unit,
     onOpenSpotify: () -> Unit,
     onOpenTidal: () -> Unit,
     contentPadding: PaddingValues,
@@ -69,6 +75,11 @@ fun AccountAndScrobblingScreen(
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val tidalConnected by AppSettings.tidalToken.collectAsStateWithLifecycle()
+    val hasSpotify = spotifyConnected.isNotBlank()
+    val hasTidal = tidalConnected.isNotBlank()
+    var pending by remember(signedIn, account?.email, hasSpotify, hasTidal, lastfmUsername) {
+        mutableStateOf<DisconnectTarget?>(null)
+    }
 
     Column(
         modifier = modifier
@@ -78,12 +89,7 @@ fun AccountAndScrobblingScreen(
     ) {
         SettingsPageTitle(stringResource(R.string.account_integrations))
 
-        // One card: who is signed in, which profile is listening, and the way
-        // out, with the explanation of profiles underneath.
-        SettingsGroup(
-            footer = if (signedIn) stringResource(R.string.account_profiles_help) else null,
-            topSpacing = 0.dp,
-        ) {
+        SettingsGroup(topSpacing = 0.dp) {
             AccountCard(
                 signedIn = signedIn,
                 account = account,
@@ -98,90 +104,69 @@ fun AccountAndScrobblingScreen(
                     title = stringResource(R.string.listen_as),
                     subtitle = channelName ?: stringResource(R.string.default_youtube_profile),
                     onClick = onSwitchChannel,
+                    trailing = {
+                        AccountRowActions(DisconnectTarget.YouTube.prompt()) { pending = DisconnectTarget.YouTube }
+                    },
                 )
-                FullWidthDivider()
-                DestructiveRow(label = stringResource(R.string.sign_out), onClick = onSignOut)
             }
         }
 
-        SettingsGroup(
-            header = stringResource(R.string.spotify),
-            footer = stringResource(R.string.spotify_connect_subtitle),
-        ) {
+        SettingsGroup(header = stringResource(R.string.music_services)) {
             SettingsRow(
                 iconPainter = painterResource(Res.drawable.spotify_logo),
                 title = stringResource(R.string.spotify),
-                subtitle = stringResource(
-                    if (spotifyConnected.isNotBlank()) R.string.connected else R.string.tap_to_connect,
-                ),
+                subtitle = if (hasSpotify) stringResource(R.string.connected) else null,
                 onClick = onOpenSpotify,
+                trailing = {
+                    AccountRowActions(if (hasSpotify) DisconnectTarget.Spotify.prompt() else null) {
+                        pending = DisconnectTarget.Spotify
+                    }
+                },
             )
-            if (spotifyConnected.isNotBlank()) {
-                FullWidthDivider()
-                DestructiveRow(
-                    label = stringResource(R.string.spotify_disconnect),
-                    onClick = {
-                        clearSpotifyWebSession()
-                        AppSettings.setSpotifySpdcToken("")
-                    },
-                )
-            }
-        }
-
-        SettingsGroup(
-            header = stringResource(R.string.tidal),
-            footer = stringResource(R.string.tidal_connect_subtitle),
-        ) {
+            RowDivider()
             SettingsRow(
                 iconPainter = androidx.compose.ui.res.painterResource(R.drawable.ic_tidal),
                 title = stringResource(R.string.tidal),
-                subtitle = stringResource(
-                    if (tidalConnected.isNotBlank()) R.string.connected else R.string.tap_to_connect,
-                ),
+                subtitle = if (hasTidal) stringResource(R.string.connected) else null,
                 onClick = onOpenTidal,
+                trailing = {
+                    AccountRowActions(if (hasTidal) DisconnectTarget.Tidal.prompt() else null) {
+                        pending = DisconnectTarget.Tidal
+                    }
+                },
             )
-            if (tidalConnected.isNotBlank()) {
-                FullWidthDivider()
-                DestructiveRow(
-                    label = stringResource(R.string.tidal_disconnect),
-                    onClick = {
-                        clearTidalWebSession()
-                        AppSettings.clearTidalSession()
-                    },
-                )
-            }
         }
 
-        SettingsGroup(
-            header = stringResource(R.string.rich_presence),
-            footer = stringResource(R.string.rich_presence_footer),
-        ) {
+        SettingsGroup(header = stringResource(R.string.rich_presence)) {
             SettingsRow(
                 icon = ImageVector.vectorResource(R.drawable.ic_discord),
                 title = "Discord",
                 subtitle = when {
-                    discordToken.isEmpty() -> stringResource(R.string.tap_to_connect)
+                    discordToken.isEmpty() -> null
                     !discordRpcEnabled -> stringResource(R.string.connected_presence_off)
                     discordUsername.isNotEmpty() -> stringResource(R.string.sharing_as, discordUsername)
                     else -> stringResource(R.string.sharing_listens)
                 },
                 onClick = onOpenDiscord,
+                trailing = {
+                    AccountRowActions(
+                        prompt = if (discordToken.isNotEmpty()) {
+                            stringResource(R.string.confirm_disconnect_service, "Discord")
+                        } else null,
+                        onDisconnect = onDisconnectDiscord,
+                    )
+                },
             )
         }
 
         if (AppSettings.scrobblingAvailable) {
-            SettingsGroup(
-                header = stringResource(R.string.scrobbling),
-                footer = stringResource(R.string.scrobbling_footer),
-            ) {
+            SettingsGroup(header = stringResource(R.string.scrobbling)) {
                 SettingsRow(
                     icon = SfIcons.Cloud,
                     title = "ListenBrainz",
                     subtitle = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) {
                         stringResource(R.string.connected)
-                    } else {
-                        stringResource(R.string.enter_token_to_enable)
-                    },
+                    } else null,
                     trailing = {
                         IosSwitch(
                             checked = listenBrainzEnabled,
@@ -201,7 +186,6 @@ fun AccountAndScrobblingScreen(
                     SettingsRow(
                         icon = SfIcons.GraphicEq,
                         title = stringResource(R.string.scrobble_primary_artist_only),
-                        subtitle = stringResource(R.string.scrobble_primary_artist_only_subtitle),
                         trailing = {
                             IosSwitch(
                                 checked = listenBrainzPrimaryArtistOnly,
@@ -217,9 +201,7 @@ fun AccountAndScrobblingScreen(
                     title = "Last.fm",
                     subtitle = if (lastfmSessionKey.isNotBlank()) {
                         stringResource(R.string.signed_in_as, lastfmUsername)
-                    } else {
-                        stringResource(R.string.tap_to_sign_in)
-                    },
+                    } else null,
                     trailing = {
                         IosSwitch(
                             checked = lastfmEnabled,
@@ -234,11 +216,7 @@ fun AccountAndScrobblingScreen(
                     },
                     onClick = {
                         if (lastfmSessionKey.isNotBlank()) {
-                            AppSettings.setLastfmSessionKey("")
-                            AppSettings.setLastfmUsername("")
-                            AppSettings.setLastfmEnabled(false)
-                            AppSettings.setLastfmScrobbleEnabled(false)
-                            AppSettings.setLastfmNowPlaying(false)
+                            pending = DisconnectTarget.LastFm
                         } else {
                             onOpenLastfmLogin()
                         }
@@ -249,7 +227,6 @@ fun AccountAndScrobblingScreen(
                     SettingsRow(
                         icon = SfIcons.GraphicEq,
                         title = stringResource(R.string.scrobble_tracks),
-                        subtitle = stringResource(R.string.scrobble_tracks_subtitle),
                         trailing = {
                             IosSwitch(
                                 checked = lastfmScrobbleEnabled,
@@ -262,7 +239,6 @@ fun AccountAndScrobblingScreen(
                     SettingsRow(
                         icon = SfIcons.GraphicEq,
                         title = stringResource(R.string.scrobble_primary_artist_only),
-                        subtitle = stringResource(R.string.scrobble_primary_artist_only_subtitle),
                         trailing = {
                             IosSwitch(
                                 checked = lastfmPrimaryArtistOnly,
@@ -314,7 +290,6 @@ fun AccountAndScrobblingScreen(
                     SliderRow(
                         icon = SfIcons.Tune,
                         title = stringResource(R.string.max_delay),
-                        subtitle = stringResource(R.string.max_delay_subtitle),
                         value = "${scrobbleDelaySeconds}s",
                         sliderValue = scrobbleDelaySeconds.toFloat(),
                         onSliderValue = { AppSettings.setScrobbleDelaySeconds(it.roundToInt()) },
@@ -334,14 +309,12 @@ fun AccountAndScrobblingScreen(
                 SettingsRow(
                     icon = SfIcons.Cloud,
                     title = "ListenBrainz",
-                    subtitle = stringResource(R.string.back_in_future_version),
                     enabled = false,
                 )
                 RowDivider()
                 SettingsRow(
                     icon = SfIcons.History,
                     title = "Last.fm",
-                    subtitle = stringResource(R.string.back_in_future_version),
                     enabled = false,
                 )
             }
@@ -349,9 +322,74 @@ fun AccountAndScrobblingScreen(
 
         Spacer(Modifier.height(24.dp))
     }
+
+    MornyeDialogOverlay(item = pending, onDismiss = { pending = null }) { target ->
+        ConfirmationAlert(
+            title = target.prompt(),
+            description = if (target == DisconnectTarget.YouTube) account?.name else null,
+            confirmLabel = stringResource(
+                if (target == DisconnectTarget.YouTube) R.string.sign_out else R.string.disconnect,
+            ),
+            destructive = true,
+            onDismiss = { pending = null },
+            onConfirm = {
+                // The alert stays composed through its exit animation.
+                if (pending == target) {
+                    pending = null
+                    when (target) {
+                        DisconnectTarget.YouTube -> onSignOut()
+                        DisconnectTarget.Spotify -> {
+                            clearSpotifyWebSession()
+                            AppSettings.setSpotifySpdcToken("")
+                        }
+                        DisconnectTarget.Tidal -> {
+                            clearTidalWebSession()
+                            AppSettings.clearTidalSession()
+                        }
+                        DisconnectTarget.LastFm -> {
+                            AppSettings.setLastfmSessionKey("")
+                            AppSettings.setLastfmUsername("")
+                            AppSettings.setLastfmEnabled(false)
+                            AppSettings.setLastfmScrobbleEnabled(false)
+                            AppSettings.setLastfmNowPlaying(false)
+                        }
+                    }
+                }
+            },
+        )
+    }
 }
 
-/** A hairline across the whole card, for setting a destructive row apart from the rows above it. */
+private enum class DisconnectTarget { YouTube, Spotify, Tidal, LastFm }
+
+@Composable
+private fun DisconnectTarget.prompt(): String = when (this) {
+    DisconnectTarget.YouTube -> stringResource(R.string.confirm_sign_out_youtube)
+    DisconnectTarget.Spotify -> stringResource(R.string.confirm_disconnect_service, stringResource(R.string.spotify))
+    DisconnectTarget.Tidal -> stringResource(R.string.confirm_disconnect_service, stringResource(R.string.tidal))
+    DisconnectTarget.LastFm -> stringResource(R.string.confirm_disconnect_service, "Last.fm")
+}
+
+@Composable
+private fun AccountRowActions(
+    prompt: String?,
+    onDisconnect: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (prompt != null) {
+            IconButton(onClick = onDisconnect) {
+                Icon(
+                    imageVector = SfIcons.Logout,
+                    contentDescription = prompt,
+                    tint = AccentRed,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Chevron()
+    }
+}
+
 @Composable
 private fun FullWidthDivider() {
     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)

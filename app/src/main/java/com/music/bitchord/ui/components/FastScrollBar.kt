@@ -1,14 +1,22 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +44,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -68,14 +79,94 @@ fun FastScrollBar(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    val scrollable by remember(state) {
-        derivedStateOf {
+    FastScrollBarImpl(
+        stateKey = state,
+        scrollableProvider = {
             val info = state.layoutInfo
             info.totalItemsCount > info.visibleItemsInfo.size
-        }
+        },
+        metricsProvider = {
+            val info = state.layoutInfo
+            FastScrollMetrics(
+                firstIndex = info.visibleItemsInfo.firstOrNull()?.index ?: 0,
+                totalItems = info.totalItemsCount,
+                visibleCount = info.visibleItemsInfo.size,
+            )
+        },
+        onScrollToIndex = { index -> state.requestScrollToItem(index) },
+        contentDescription = contentDescription,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun FastScrollBar(
+    state: LazyGridState,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    FastScrollBarImpl(
+        stateKey = state,
+        scrollableProvider = {
+            val info = state.layoutInfo
+            info.totalItemsCount > info.visibleItemsInfo.size
+        },
+        metricsProvider = {
+            val info = state.layoutInfo
+            FastScrollMetrics(
+                firstIndex = info.visibleItemsInfo.firstOrNull()?.index ?: 0,
+                totalItems = info.totalItemsCount,
+                visibleCount = info.visibleItemsInfo.size,
+            )
+        },
+        onScrollToIndex = { index -> state.requestScrollToItem(index) },
+        contentDescription = contentDescription,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun LibraryFastScrollerBox(
+    gridState: LazyGridState,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    scrollbarModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        content()
+        FastScrollBar(
+            state = gridState,
+            contentDescription = contentDescription,
+            modifier = scrollbarModifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight(),
+        )
+    }
+}
+
+private data class FastScrollMetrics(
+    val firstIndex: Int,
+    val totalItems: Int,
+    val visibleCount: Int,
+)
+
+@Composable
+private fun FastScrollBarImpl(
+    stateKey: Any,
+    scrollableProvider: () -> Boolean,
+    metricsProvider: () -> FastScrollMetrics,
+    onScrollToIndex: (Int) -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val scrollable by remember(stateKey) {
+        derivedStateOf(scrollableProvider)
     }
     if (!scrollable) return
 
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val density = LocalDensity.current
     val minThumbPx = with(density) { MinThumbHeight.toPx() }
     val bubbleGapPx = with(density) { 14.dp.toPx() }
@@ -87,13 +178,13 @@ fun FastScrollBar(
     var thumbTop by remember { mutableFloatStateOf(0f) }
     var positionLabel by remember { mutableStateOf<String?>(null) }
 
-    val scrollProgress by remember(state) {
+    val scrollProgress by remember(stateKey) {
         derivedStateOf {
-            val info = state.layoutInfo
+            val metrics = metricsProvider()
             fastScrollProgress(
-                info.visibleItemsInfo.firstOrNull()?.index ?: 0,
-                info.totalItemsCount,
-                info.visibleItemsInfo.size,
+                metrics.firstIndex,
+                metrics.totalItems,
+                metrics.visibleCount,
             )
         }
     }
@@ -102,9 +193,9 @@ fun FastScrollBar(
         max(minThumbPx, trackHeight * visible / total.toFloat()).coerceAtMost(trackHeight.toFloat())
 
     fun scrollToFraction(rawFraction: Float, showLabel: Boolean) {
-        val info = state.layoutInfo
-        val total = info.totalItemsCount
-        val visible = info.visibleItemsInfo.size
+        val metrics = metricsProvider()
+        val total = metrics.totalItems
+        val visible = metrics.visibleCount
         if (trackHeight <= 0 || total <= 0) return
         val fraction = rawFraction.coerceIn(0f, 1f)
         val height = thumbHeight(total, visible)
@@ -112,13 +203,13 @@ fun FastScrollBar(
         val index = fastScrollTargetIndex(fraction, total)
         thumbTop = fraction * travel
         if (showLabel) positionLabel = "${index + 1} / $total"
-        state.requestScrollToItem(index)
+        onScrollToIndex(index)
     }
 
     fun scrollTo(y: Float) {
-        val info = state.layoutInfo
-        val total = info.totalItemsCount
-        val visible = info.visibleItemsInfo.size
+        val metrics = metricsProvider()
+        val total = metrics.totalItems
+        val visible = metrics.visibleCount
         if (trackHeight <= 0 || total <= 0) return
         val height = thumbHeight(total, visible)
         val travel = trackHeight - height
@@ -141,7 +232,7 @@ fun FastScrollBar(
                     }
                 }
                 .onSizeChanged { trackHeight = it.height }
-                .pointerInput(state) {
+                .pointerInput(stateKey) {
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             dragging = true
@@ -162,9 +253,9 @@ fun FastScrollBar(
                 },
         ) {
             Canvas(Modifier.fillMaxSize()) {
-                val info = state.layoutInfo
-                val total = info.totalItemsCount
-                val visible = info.visibleItemsInfo.size
+                val metrics = metricsProvider()
+                val total = metrics.totalItems
+                val visible = metrics.visibleCount
                 if (total <= 0 || visible <= 0 || visible >= total) return@Canvas
                 val height = thumbHeight(total, visible)
                 val travel = (size.height - height).coerceAtLeast(0f)
@@ -186,27 +277,40 @@ fun FastScrollBar(
             }
         }
 
-        positionLabel?.let { label ->
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = TouchTargetWidth / 2 + 8.dp)
-                    .offset {
-                        IntOffset(
-                            x = 0,
-                            y = (thumbTop - bubbleGapPx).roundToInt()
-                                .coerceIn(0, (trackHeight - with(density) { 28.dp.toPx() }).roundToInt().coerceAtLeast(0)),
-                        )
-                    },
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+        AnimatedVisibility(
+            visible = positionLabel != null,
+            enter = scaleIn(
+                animationSpec = MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion),
+                initialScale = 0.85f,
+            ) + fadeIn(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
+            exit = scaleOut(
+                animationSpec = MornyeMotion.fastLeavingSpec(pace = pace, reduceMotion = reduceMotion),
+                targetScale = 0.85f,
+            ) + fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = TouchTargetWidth / 2 + 10.dp)
+                .offset {
+                    IntOffset(
+                        x = 0,
+                        y = (thumbTop - bubbleGapPx).roundToInt()
+                            .coerceIn(0, (trackHeight - with(density) { 28.dp.toPx() }).roundToInt().coerceAtLeast(0)),
+                    )
+                },
+        ) {
+            positionLabel?.let { label ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    shadowElevation = 6.dp,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
     }

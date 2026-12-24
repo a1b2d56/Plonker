@@ -103,7 +103,6 @@ internal fun SoftwareUpdateSettingsGroup(search: SettingsSearch, onOpenChangelog
             SettingsRow(
                 icon = SfIcons.Notes,
                 title = changelogTitle,
-                subtitle = stringResource(R.string.changelog_subtitle),
                 onClick = onOpenChangelog,
             )
         }

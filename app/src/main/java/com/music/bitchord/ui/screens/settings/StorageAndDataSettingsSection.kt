@@ -8,12 +8,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.screens.DriveBackupSettingsRow
@@ -63,7 +74,7 @@ internal fun StorageSettingsGroup(
                         stringResource(R.string.song_cache_large_subtitle, cacheLimitLabel)
                     else -> stringResource(R.string.song_cache_limit_subtitle)
                 },
-                subtitleMinLines = 3,
+                subtitleMinLines = 2,
                 value = cacheLimitLabel,
                 sliderValue = cacheLimitMb.toFloat(),
                 onSliderValue = {
@@ -79,7 +90,6 @@ internal fun StorageSettingsGroup(
             SettingsRow(
                 icon = SfIcons.DeleteSweep,
                 title = clearSongCacheTitle,
-                subtitle = stringResource(R.string.clear_song_cache_subtitle),
                 onClick = onClearSongCache,
             )
         }
@@ -89,7 +99,6 @@ internal fun StorageSettingsGroup(
             SettingsRow(
                 icon = SfIcons.DeleteSweep,
                 title = clearImageCacheTitle,
-                subtitle = stringResource(R.string.clear_image_cache_subtitle),
                 onClick = {
                     val loader = SingletonImageLoader.get(context)
                     loader.memoryCache?.clear()
@@ -207,7 +216,6 @@ internal fun PrivacySettingsGroup(search: SettingsSearch) {
             SettingsRow(
                 icon = SfIcons.Search,
                 title = pauseSearchTitle,
-                subtitle = stringResource(R.string.pause_search_history_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = pauseSearch,
@@ -240,26 +248,45 @@ internal fun ClearSongCacheDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.clear_song_cache_title)) },
-        text = { Text(stringResource(R.string.clear_song_cache_warning)) },
-        confirmButton = {
-            TextButton(onClick = {
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.clear_song_cache_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.clear_song_cache_warning),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.clear),
+            destructive = true,
+            onClick = {
                 onDismiss()
                 AudioCache.clear {
                     Toast.makeText(context, context.getString(R.string.song_cache_cleared), Toast.LENGTH_SHORT).show()
                 }
-            }) {
-                Text(stringResource(R.string.clear))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+            },
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -267,24 +294,41 @@ internal fun ImportBackupDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.import_backup_title)) },
-        text = {
-            Text(stringResource(R.string.import_backup_warning))
-        },
-        confirmButton = {
-            TextButton(onClick = {
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.import_backup_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.import_backup_warning),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.choose_file),
+            emphasised = true,
+            onClick = {
                 onDismiss()
                 onConfirm()
-            }) {
-                Text(stringResource(R.string.choose_file))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+            },
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }

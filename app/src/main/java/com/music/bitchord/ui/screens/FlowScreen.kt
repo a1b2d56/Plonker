@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,8 +42,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import com.music.bitchord.ui.components.IosSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -179,7 +183,10 @@ fun FlowPage(
         currentSong = current,
         isPlaying = player.isPlaying,
     )
-    if (saving) {
+    MornyeDialogOverlay(
+        visible = saving,
+        onDismiss = { saving = false },
+    ) {
         val defaultName = stringResource(R.string.flow_save_default_name)
         val moodName = moodLabel(mood)
         FlowSaveDialog(
@@ -604,7 +611,7 @@ private fun FlowTunerCard(
             )
             Spacer(Modifier.height(12.dp))
             SliderEnds(stringResource(R.string.flow_personal), stringResource(R.string.flow_adventurous))
-            Slider(value = tuner.discovery, onValueChange = onDiscovery, modifier = Modifier.fillMaxWidth())
+            IosSlider(value = tuner.discovery, onValueChange = onDiscovery, modifier = Modifier.fillMaxWidth())
             Text(
                 stringResource(R.string.flow_discovery_subtitle),
                 style = MaterialTheme.typography.bodySmall,
@@ -612,7 +619,7 @@ private fun FlowTunerCard(
             )
             Spacer(Modifier.height(12.dp))
             SliderEnds(stringResource(R.string.flow_alltime), stringResource(R.string.flow_recent))
-            Slider(value = tuner.memory, onValueChange = onMemory, modifier = Modifier.fillMaxWidth())
+            IosSlider(value = tuner.memory, onValueChange = onMemory, modifier = Modifier.fillMaxWidth())
             Text(
                 stringResource(R.string.flow_memory_subtitle),
                 style = MaterialTheme.typography.bodySmall,
@@ -742,25 +749,40 @@ fun FlowSaveDialog(
     onConfirm: (String) -> Unit,
 ) {
     var name by rememberSaveable(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.flow_save)) },
-        text = {
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.flow_save),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
                 label = { Text(stringResource(R.string.playlist_name)) },
+                modifier = Modifier.fillMaxWidth(),
             )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name.trim()) },
-                enabled = name.isNotBlank(),
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.save),
+            emphasised = true,
+            enabled = name.isNotBlank(),
+            onClick = { onConfirm(name.trim()) },
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }

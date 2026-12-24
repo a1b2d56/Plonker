@@ -3,8 +3,11 @@ package com.music.bitchord
 import android.content.SharedPreferences
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.auth.GoogleAccountSession
+import com.music.bitchord.auth.SessionPreferences
 import com.music.bitchord.auth.YouTubeProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +16,7 @@ class AuthStoreCacheTest {
     private class CountingPrefs : SharedPreferences {
         private val values = mutableMapOf<String, Any?>()
         var sessionsReadCount = 0
+        var writes = 0
 
         override fun getAll(): MutableMap<String, *> = values.toMutableMap()
 
@@ -47,6 +51,7 @@ class AuthStoreCacheTest {
                 return true
             }
             override fun apply() {
+                writes++
                 if (clearAll) values.clear()
                 pending.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
                 pending.clear()
@@ -87,7 +92,15 @@ class AuthStoreCacheTest {
             profiles = listOf(YouTubeProfile("p2", "Brand")),
             activeProfileId = "p2",
         )
+        reloaded.selectChannel("old-page", "old-channel", "Previous")
+        val writes = prefs.writes
         reloaded.upsertSession(sessionB)
+        assertEquals(writes + 1, prefs.writes)
+        assertEquals(sessionB.cookie, reloaded.cookie)
+        assertEquals(sessionB.activeProfileId, reloaded.activeProfileId)
+        assertNull(reloaded.channelDataSyncId)
+        assertNull(reloaded.channelPageId)
+        assertNull(reloaded.channelName)
         assertEquals(2, reloaded.sessions.size)
         assertEquals("acct-b", reloaded.activeSession?.accountId)
         assertEquals(baselineReads + 1, prefs.sessionsReadCount)
@@ -103,5 +116,27 @@ class AuthStoreCacheTest {
 
         assertEquals(1, store.sessions.size)
         assertTrue(store.isSignedIn)
+    }
+
+    @Test
+    fun `session only writes never persist new values or acknowledge a durable migration`() {
+        val legacy = CountingPrefs()
+        val store = AuthStore(SessionPreferences(legacy))
+        store.setSecret("service", "temporary")
+        assertEquals("temporary", store.secret("service"))
+        assertFalse(store.migrateSecret("another", "existing"))
+        assertTrue(legacy.all.isEmpty())
+        assertNull(AuthStore(SessionPreferences(legacy)).secret("service"))
+    }
+
+    @Test
+    fun `session only edits retire replaced and removed values without touching other services`() {
+        val legacy = CountingPrefs()
+        legacy.edit().putString("first", "old").putString("second", "old").putString("third", "keep").apply()
+        val memory = SessionPreferences(legacy)
+        memory.edit().putString("first", "new").remove("second").apply()
+        assertEquals("new", memory.getString("first", null))
+        assertFalse(memory.contains("second"))
+        assertEquals(mapOf("third" to "keep"), legacy.all)
     }
 }

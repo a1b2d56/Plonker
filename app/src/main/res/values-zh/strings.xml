@@ -88,6 +88,10 @@
     <string name="testing">测试中…</string>
     <string name="connected">已连接</string>
     <string name="account_integrations">账号与集成</string>
+    <string name="music_services">音乐服务</string>
+    <string name="confirm_sign_out_youtube">要退出 YouTube Music 吗？</string>
+    <string name="confirm_disconnect_service">要断开与 %1$s 的连接吗？</string>
+    <string name="remote_libraries">远程音乐库</string>
     <string name="account_scrobbling">账号与Scrobbling</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -138,7 +142,6 @@
     <string name="update_download_failed_checksum">下载的文件与 GitHub 列出的文件不一致，已将其删除。</string>
     <string name="update_download_failed_package">此下载不是本应用的更新。</string>
     <string name="changelog">更新日志</string>
-    <string name="changelog_subtitle">每个版本的变更内容</string>
     <string name="changelog_failed">无法加载更新日志，请稍后重试。</string>
     <string name="changelog_installed">已安装</string>
     <string name="changelog_pre_release">预发布</string>
@@ -153,7 +156,6 @@
     <string name="pause_listening_history">暂停收听记录</string>
     <string name="pause_listening_history_subtitle">播放的歌曲不会加入 Replay 或你的 YouTube Music 历史记录，也不会进行 Scrobbling</string>
     <string name="pause_search_history">暂停搜索记录</string>
-    <string name="pause_search_history_subtitle">搜索内容不会保存到最近搜索</string>
     <string name="block_screenshots">禁止截屏</string>
     <string name="block_screenshots_subtitle">在截屏、录屏和最近任务预览中隐藏 Plonker</string>
     <string name="hide_explicit">隐藏露骨内容</string>
@@ -161,7 +163,6 @@
     <string name="hide_ai_music">隐藏 AI 生成的音乐</string>
     <string name="hide_ai_music_subtitle">在首页、探索、搜索、电台和自动播放中，略去 AiSList（社区维护的 AI 音乐频道列表）所列频道的歌曲、专辑、艺人和播放列表</string>
     <string name="hide_likely_ai_music">包括可能是 AI 的频道</string>
-    <string name="hide_likely_ai_music_subtitle">同时隐藏列表标为可能但尚未确认的频道</string>
     <string name="ai_channel_lists">更新 AI 频道列表</string>
     <string name="ai_channel_lists_status">已确认 %1$s 个，可能 %2$s 个，%3$s检查</string>
     <string name="ai_channel_lists_updating">正在更新…</string>
@@ -171,7 +172,6 @@
     <string name="resume_on_bluetooth">蓝牙连接时继续播放</string>
     <string name="resume_on_bluetooth_subtitle">耳机、音箱或车载设备通过蓝牙连接时继续播放</string>
     <string name="keep_screen_on_in_player">播放器中保持屏幕常亮</string>
-    <string name="keep_screen_on_in_player_subtitle">主播放器打开时屏幕不会自动关闭</string>
     <string name="bedside_screen_saver">Bedside 屏保</string>
     <string name="bedside_screen_saver_subtitle">手机充电时显示 Bedside 模式。在下一页选择 Plonker</string>
     <string name="network_proxy">代理</string>
@@ -256,7 +256,6 @@
     <string name="cancel_all">取消全部</string>
     <string name="language">语言</string>
     <string name="app_language">应用语言</string>
-    <string name="app_language_description">选择 Plonker 使用的语言。</string>
     <string name="english">英语</string>
     <string name="spanish">西班牙语</string>
     <string name="french">法语</string>
@@ -292,7 +291,6 @@
     <string name="in_use">使用中</string>
     <string name="blocking">正在阻止</string>
     <string name="crossfade">交叉淡入淡出</string>
-    <string name="crossfade_subtitle">将一首曲目渐变过渡到下一首</string>
     <string name="automix">Automix [测试版]</string>
     <string name="skip_silence">跳过静音</string>
     <string name="skip_silence_subtitle">裁剪超过一秒的静音间隙</string>
@@ -306,6 +304,7 @@
     <string name="theme">主题</string>
     <string name="reduce_animation">减少动画</string>
     <string name="reduce_animation_subtitle">停止播放器的流动渐变、闪光、光晕和动态封面</string>
+    <string name="animation_speed">动画速度</string>
     <string name="reduce_dynamic_blur">减少动态模糊</string>
     <string name="reduce_dynamic_blur_subtitle">在整个应用中用纯色填充替代磨砂玻璃效果</string>
     <string name="reduce_dynamic_blur_battery_saver">省电模式开启时自动启用</string>
@@ -316,23 +315,16 @@
     <string name="synced_lyrics">同步歌词</string>
     <string name="synced_lyrics_subtitle">随着演唱在播放器上高亮显示歌词</string>
     <string name="hide_lyrics_preview">隐藏歌词预览</string>
-    <string name="hide_lyrics_preview_subtitle">隐藏播放器上的歌词行</string>
     <string name="coloros_lock_screen_lyrics">锁屏歌词</string>
-    <string name="coloros_lock_screen_lyrics_subtitle">在锁屏上以正在演唱的歌词行替换歌曲名</string>
     <string name="lyrics_sources">歌词来源</string>
     <string name="song_cache_limit">歌曲缓存上限</string>
     <string name="clear_song_cache">清除歌曲缓存</string>
-    <string name="clear_song_cache_subtitle">释放已下载音频占用的空间</string>
     <string name="clear_image_cache">清除图片缓存</string>
-    <string name="clear_image_cache_subtitle">释放专辑封面占用的空间</string>
     <string name="play_next_on_swipe">滑动时下一首播放</string>
     <string name="dont_repeat_songs">本次会话中不重复播放歌曲</string>
     <string name="stop_music_on_close">从最近任务中关闭时停止音乐</string>
-    <string name="stop_music_on_close_subtitle">从最近任务中划走应用时停止播放</string>
     <string name="hide_volume_bar">隐藏音量条</string>
-    <string name="hide_volume_bar_subtitle">从主播放器中移除音量滑块</string>
     <string name="hide_status_bar_in_player">在播放器中隐藏状态栏</string>
-    <string name="hide_status_bar_in_player_subtitle">主播放器打开时隐藏时钟、电量和通知图标</string>
     <string name="hide_song_status">隐藏歌曲状态</string>
     <string name="hide_song_status_subtitle">隐藏主播放器中的“播放自”或“播放者”文字</string>
     <string name="off">关闭</string>
@@ -344,20 +336,15 @@
     <string name="system">跟随系统</string>
     <string name="light">浅色</string>
     <string name="dark">深色</string>
-    <string name="full_screen_cover_art_subtitle">让封面延伸至播放器边缘，而不是显示为方形</string>
     <string name="full_screen_detail_cover">全屏专辑/歌单封面</string>
-    <string name="full_screen_detail_cover_subtitle">让专辑和歌单封面延伸至页面边缘，而不是显示为方形</string>
     <string name="show_total_duration">显示总时长</string>
     <string name="show_total_duration_subtitle">显示歌曲的完整时长，而不是剩余时间</string>
     <string name="waveform_seek_bar">波形进度条</string>
-    <string name="waveform_seek_bar_subtitle">播放时，进度条已播放的部分会泛起波浪</string>
     <string name="like_animation">喜欢动画</string>
-    <string name="like_animation_subtitle">喜欢歌曲时爱心会飞向封面，取消喜欢时爱心会碎裂</string>
     <string name="animated_cover_art_subtitle">播放部分发行版自带的循环视频，而不是静态封面</string>
     <string name="disable_artist_video">关闭艺人循环视频</string>
-    <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
     <string name="dont_repeat_songs_subtitle">自动播放不会在本次会话中重复推荐已播放或已推荐过的歌曲</string>
-    <string name="download_quality_subtitle">无论何种网络连接，每首曲目均为%1$s</string>
+    <string name="download_quality_subtitle">每首 %1$s</string>
     <string name="ask_download_quality">每首歌都询问</string>
     <string name="ask_download_quality_subtitle">下载单首歌曲时选择音质。专辑和播放列表使用上方的设置。</string>
     <string name="filter_non_music_audio">过滤非音乐音频</string>
@@ -387,7 +374,6 @@
     <string name="always_on">始终开启</string>
     <string name="api_token">API 令牌</string>
     <string name="audio_quality_connection">使用 %1$s 时</string>
-    <string name="back_in_future_version">将在未来版本中回归</string>
     <string name="buttons">按钮</string>
     <string name="clear_name">清除名称</string>
     <string name="connect_account_first">请先连接账号</string>
@@ -407,7 +393,6 @@
     <string name="discord_presence_footer">当曲目、播放进度或播放状态发生变化时，卡片会随之更新；播放停止时会清除。</string>
     <string name="discord_show_audio_quality">显示音质</string>
     <string name="discord_show_audio_quality_subtitle">在状态卡片上显示 Hi-Res、无损和 Dolby 规格</string>
-    <string name="discord_sign_in_footer">登录会打开 Discord 的登录页面，你不会在 Plonker 中输入任何内容。</string>
     <string name="discord_token">Discord 令牌</string>
     <string name="discord_token_description">粘贴你的 Discord 账号令牌。它会在此设备上加密保存，且只会发送给 Discord。</string>
     <string name="discord_token_rejected">Discord 拒绝了该令牌。</string>
@@ -415,13 +400,11 @@
     <string name="dislike">不喜欢</string>
     <string name="done">完成</string>
     <string name="download">下载</string>
-    <string name="download_quality_dialog_subtitle">适用于保存在此设备上的文件</string>
     <string name="downloaded">已下载</string>
     <string name="drag_to_reorder">拖动以重新排序</string>
     <string name="enabled">已启用</string>
     <string name="enter_token_instead">改为输入令牌</string>
     <string name="enter_token_instead_subtitle">如果登录页面无法加载，请使用此方式</string>
-    <string name="enter_token_to_enable">输入令牌以启用</string>
     <string name="first_button">第一个按钮</string>
     <string name="got_it">知道了</string>
     <string name="pause">暂停</string>
@@ -516,7 +499,6 @@
     <string name="listening_history">收听记录</string>
     <string name="lyrics_sources_order">系统会按此顺序尝试各个来源。拖动即可调整顺序。除非优先使用逐字歌词，否则会采用第一个找到歌词的来源。</string>
     <string name="max_delay">最大延迟</string>
-    <string name="max_delay_subtitle">Scrobble 的最大延迟（秒）</string>
     <string name="min_song_duration">最短歌曲时长</string>
     <string name="min_song_duration_subtitle">短于此时长的歌曲不会被 Scrobble</string>
     <string name="monthly_listeners">%1$s 位月度听众</string>
@@ -527,7 +509,6 @@
     <string name="one_hour">1 小时</string>
     <string name="open_album">打开专辑</string>
     <string name="open_artist">打开艺人</string>
-    <string name="pause_after_a_while">一段时间后暂停播放</string>
     <string name="pause_after_song">这首歌结束后暂停</string>
     <string name="pause_countdown">还有 %1$s 播放将暂停</string>
     <string name="play_to_preview">播放一些内容即可填充预览。</string>
@@ -548,7 +529,6 @@
     <string name="playlist_reordered">已保存播放列表顺序</string>
     <string name="save_order">保存</string>
     <string name="reset_to_default">恢复默认设置</string>
-    <string name="rich_presence_footer">在你的 Discord 个人资料中显示正在播放的内容。</string>
     <string name="save_name">保存名称</string>
     <string name="saved_to_downloads">已保存到 Downloads</string>
     <string name="saved_to_youtube_music_account">已保存到你的 YouTube Music 账号</string>
@@ -556,8 +536,6 @@
     <string name="scrobble_delay_subtitle">歌曲播放到什么进度时进行 Scrobble</string>
     <string name="scrobble_timing">Scrobble 时机</string>
     <string name="scrobble_tracks">Scrobble 曲目</string>
-    <string name="scrobble_tracks_subtitle">将播放记录同步到你的 Last.fm 时间线</string>
-    <string name="scrobbling_footer">将你的收听记录 Scrobble 到 Last.fm 和 ListenBrainz。</string>
     <string name="scrobbling_paused_footer">Last.fm 和 ListenBrainz 在此版本中已暂停，稍后会恢复。已有的连接仍会保留。</string>
     <string name="search_this_folder">搜索此文件夹</string>
     <string name="search_this_list">搜索此列表</string>
@@ -572,8 +550,7 @@
     <string name="sleep_timer_custom">自定义</string>
     <string name="start_sleep_timer">开始计时</string>
     <string name="sources_no_lossless">已启用的来源均无法提供无损音频。添加自定义模块即可播放可用的无损文件，而无需转码。</string>
-    <string name="sources_order_footer">如果某个来源没有该曲目或无法访问，Plonker 会尝试下一个来源。排在 YouTube 之前的来源如果返回更好的版本，可以替换其录音。</string>
-    <string name="sources_order_header">来源，按此顺序尝试</string>
+    <string name="sources_order_footer">排在 YouTube 之前的来源会自动提供匹配曲目的更高音质版本。</string>
     <string name="sources_quality_capped">此连接的设置低于高品质，因此串流会被转码以符合该限制，下载不受影响。</string>
     <string name="jiosaavn_mismatch_warning">可能匹配到歌曲的错误版本。启用风险自负。</string>
     <string name="enable_jiosaavn">启用 JioSaavn？</string>
@@ -591,7 +568,6 @@
     <string name="spotify_canvas_auto_hide">自动隐藏播放控件</string>
     <string name="spotify_canvas_auto_hide_subtitle">播放 Spotify Canvas 时，5 秒后收起半屏播放器</string>
     <string name="prioritize_spotify_canvas">优先使用 Spotify Canvas</string>
-    <string name="prioritize_spotify_canvas_subtitle">先尝试 Spotify，再尝试 Apple Music 和其他动态封面来源</string>
     <string name="status">状态</string>
     <string name="status_dialog_message">状态显示开启时，你的账号所展示的内容。</string>
     <string name="status_dnd">请勿打扰</string>
@@ -601,8 +577,6 @@
     <string name="status_online">在线</string>
     <string name="status_online_detail">绿色圆点</string>
     <string name="subscribers">%1$s 位订阅者</string>
-    <string name="tap_to_connect">点按以连接</string>
-    <string name="tap_to_sign_in">点按以登录</string>
     <string name="tap_to_sign_in_discord">点按以使用 Discord 登录</string>
     <string name="token">令牌</string>
     <string name="turn_off_timer">关闭定时器</string>
@@ -764,7 +738,9 @@
     <string name="automix_disabled_subtitle">自动把控过渡的时机与混合效果，无需手动调节。在性能较弱的设备上效果可能有所不同。</string>
     <string name="advanced_automix">高级自动混音</string>
     <string name="advanced_automix_subtitle">像 DJ 一样混音：保持节拍同步，每次切换都踩在拍子上，并在不搭的歌曲之间直接切换。无需额外处理。</string>
-    <string name="no_lyrics_sources_enabled">无。将不会获取歌词。</string>
+    <plurals name="lyrics_sources_enabled_count">
+        <item quantity="other">已启用 %1$d 个</item>
+    </plurals>
     <string name="song_cache_large_subtitle">最多在磁盘上保留 %1$s 的已下载音频，这可能会占用较多可用空间。</string>
     <string name="song_cache_limit_subtitle">将已下载的音频保留在磁盘上，以便即时跳转和重播</string>
     <string name="replay_genres_enabled_subtitle">向 MusicBrainz 请求艺人的流派信息，仅会发送艺人名称。</string>
@@ -792,7 +768,6 @@
 
     <!-- Listen together -->
     <string name="listen_together">一起听</string>
-    <string name="listen_together_subtitle">分享一个代码，同步播放同一首音乐</string>
     <string name="listen_together_in_party">派对中 · %1$s</string>
     <string name="listen_together_sign_in_footer">一起听需要账号，这样派对里的每个人都能看到还有谁在。</string>
     <string name="listen_together_server">派对服务器</string>
@@ -834,7 +809,6 @@
     <string name="listen_together_join_action">加入</string>
     <string name="listen_together_code_hint">六位字母或数字</string>
     <string name="listen_together_code">派对代码</string>
-    <string name="listen_together_code_footer">读出来或发出去。字母 O 和 I 不会用到，所以“欧”永远是零。</string>
     <string name="copy_code">复制代码</string>
     <string name="listen_together_share_text">在 Plonker 上和我一起听 — 派对代码 %1$s</string>
     <string name="listen_together_now_playing">正在播放</string>
@@ -914,33 +888,30 @@
 
     <string name="add_addon">添加插件</string>
 
-    <string name="add_addon_detail">将 Plonker 指向你自建或获取链接的插件服务器</string>
 
     <string name="addon_url_description">粘贴插件网址 — 根目录或 manifest.json 均可。Plonker 会读取其搜索和流式播放内容，并通过标准 HTTP 请求曲目。</string>
 
 
     <string name="automix_mode_balanced">均衡</string>
 
-    <string name="automix_mode_balanced_subtitle">2 个线程 · 推荐的平衡方案</string>
 
     <string name="automix_mode_efficient">省电</string>
 
-    <string name="automix_mode_efficient_subtitle">1 个线程 · 发热和耗电最低 · 分析耗时较长</string>
+    <plurals name="automix_thread_count">
+        <item quantity="other">%1$d 个线程</item>
+    </plurals>
 
     <string name="automix_mode_performance">高性能</string>
 
-    <string name="automix_mode_performance_subtitle">4 个线程 · 分析最快 · 发热和耗电较高</string>
 
 
     <string name="automix_performance">Automix 性能</string>
 
-    <string name="automix_performance_subtitle">设置后台分析可使用的 CPU 上限</string>
 
     <string name="automix_performance_warning">性能越高分析越快，但可能会更耗电并使设备发热。</string>
 
     <string name="blur_unfocused_lyrics">虚化非焦点歌词</string>
 
-    <string name="blur_unfocused_lyrics_subtitle">突出显示当前歌词行</string>
 
     <string name="brand_account">品牌账号</string>
 
@@ -1017,7 +988,6 @@
 
     <string name="prefer_usb_dac">首选 USB DAC</string>
     <string name="loudness_normalization">响度标准化</string>
-    <string name="loudness_normalization_subtitle">将每首曲目调整到相同响度</string>
     <string name="loudness_off_on_speaker">在手机扬声器上停用</string>
     <string name="loudness_target">目标响度</string>
     <string name="loudness_target_subtitle">较低适合耳机；较高适合车载或手机扬声器</string>
@@ -1040,7 +1010,6 @@
 
     <string name="scrobble_primary_artist_only">仅记录主要艺人</string>
 
-    <string name="scrobble_primary_artist_only_subtitle">当曲目包含多位艺人时，仅使用第一位</string>
 
     <string name="select_all">全选</string>
 
@@ -1195,13 +1164,10 @@
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Replace music videos with tracks</string>
-    <string name="prefer_music_only_subtitle">Play the song instead of its video. Installed addons are tried first, then YouTube Music\'s audio version, and the next song in the queue is prepared ahead of time</string>
     <string name="smart_version_alignment">智能音频对齐</string>
     <string name="smart_version_alignment_subtitle">分析音频波形，精确匹配对应的播放时刻</string>
 
@@ -1246,7 +1212,6 @@
 
     <string name="system_equalizer">System equalizer</string>
 
-    <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
     <string name="system_equalizer_footer">Runs after Plonker\'s, on the whole audio session. Using both applies both.</string>
 
@@ -1286,11 +1251,9 @@
 
     <string name="translation_language">Translation language</string>
 
-    <string name="translation_language_description">The language the translate button turns lyrics into.</string>
 
     <string name="translation_language_app_default">App language</string>
 
-    <string name="translation_language_subtitle">Follows the app language</string>
 
     <string name="search_languages">Search languages</string>
 
@@ -1300,7 +1263,6 @@
 
     <string name="audio_pipeline">Audio Pipeline</string>
     <string name="cast_dialog_title">Cast</string>
-    <string name="cast_dialog_subtitle">Play on a Chromecast or Google Cast speaker</string>
     <string name="cast_searching">Looking for devices…</string>
     <string name="cast_searching_hint">Your phone and the receiver need to be on the same Wi-Fi network.</string>
     <string name="cast_device_connecting">Connecting…</string>
@@ -1407,7 +1369,7 @@
     <string name="cached_song_remove">移除</string>
     <string name="removed_from_cache">已从歌曲缓存中移除</string>
     <string name="show_cache_folder">显示已缓存歌曲文件夹</string>
-    <string name="show_cache_folder_subtitle">在资料库中添加一个文件夹，列出歌曲缓存中保存的 YouTube 和 JioSaavn 歌曲</string>
+    <string name="show_cache_folder_subtitle">资料库中的 YouTube 和 JioSaavn 歌曲</string>
     <string name="song_cache_unlimited">无限制</string>
     <string name="song_cache_unlimited_subtitle">无上限。缓存的音频会一直增长，直到存储空间用完。</string>
     <string name="clear_song_cache_title">清除歌曲缓存？</string>
@@ -1716,10 +1678,8 @@
     <string name="drive_account_header">Google 账号</string>
     <string name="drive_connect_failed">无法连接：%1$s</string>
     <string name="drive_connect">连接 Google 云端硬盘</string>
-    <string name="drive_connect_subtitle">选择此手机上的一个账号用于备份</string>
     <string name="drive_sign_in_again_subtitle">Google 云端硬盘的访问权限已被移除。请重新登录以继续备份。</string>
     <string name="drive_sign_in_again">登录</string>
-    <string name="drive_restore_header">恢复</string>
     <string name="drive_backup_footer">备份保存在你 Google 云端硬盘中的隐藏应用文件夹里，并占用云端硬盘存储空间。绝不包含密码和登录信息。如需删除，请打开云端硬盘 → 设置 → 管理应用。</string>
     <string name="drive_restore_connect_first">请先连接 Google 账号</string>
     <string name="drive_restore_action">恢复</string>
@@ -1753,7 +1713,6 @@
     <string name="drive_restore_as_done">现以 %1$s 的身份同步 · %2$s</string>
     <string name="drive_restore_as_footer">此手机将成为你选择的设备：该设备的收听记录和设置会替换此手机上的。</string>
     <string name="drive_restore_as_header">恢复为</string>
-    <string name="drive_restore_as_subtitle">选择云端硬盘中的一个设备以继续使用</string>
     <string name="drive_restore_as_title">恢复为其他设备</string>
     <string name="drive_sync_done">刚刚已同步</string>
     <string name="drive_sync_downloading">正在从 %1$s 下载 · 第 %2$d 个，共 %3$d 个</string>
@@ -1764,13 +1723,11 @@
     <string name="drive_sync_uploading">正在上传第 %1$d 个月，共 %2$d 个月</string>
     <string name="drive_this_phone">此手机</string>
     <string name="drive_this_phone_header">此手机</string>
-    <string name="drive_this_phone_subtitle">此手机备份所用的设备</string>
     <string name="drive_restore_confirm_title">要恢复为 %1$s 吗？</string>
     <string name="drive_restore_confirm_body">此手机将成为 %1$s。该设备的收听记录和设置会替换此手机上的，此后此手机将以 %1$s 的身份同步。不包含登录信息。</string>
     <string name="drive_disconnect_confirm_body">同步将停止。云端硬盘中的内容会保留，在重新连接之前，此手机的 Replay 将不再包含你其他设备的收听记录。</string>
     <string name="drive_backup_row_subtitle">在你的所有设备间备份并同步 Replay</string>
     <string name="drive_over_cellular">使用移动数据同步</string>
-    <string name="drive_over_cellular_subtitle">关闭时，自动同步会等待 Wi-Fi</string>
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">查找播放列表</string>
     <string name="no_playlists_match">没有与“%1$s”匹配的播放列表</string>
@@ -1783,10 +1740,6 @@
     <string name="unblock">取消屏蔽</string>
     <string name="hidden_songs">已隐藏的歌曲</string>
     <string name="hidden_songs_clear_subtitle">点按清除 %1$d 首已隐藏歌曲</string>
-    <plurals name="blocked_artists_count">
-        <item quantity="other">已屏蔽 %1$d 位艺人</item>
-    </plurals>
-    <string name="app_font">应用字体</string>
     <string name="widget_style_picker_title">小组件样式</string>
     <string name="widget_style_classic">经典</string>
     <string name="widget_style_turntable">黑胶唱片</string>

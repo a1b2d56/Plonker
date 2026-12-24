@@ -1,6 +1,11 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.pressBounce
+import com.music.bitchord.ui.components.rememberPinchGridState
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
@@ -115,6 +120,7 @@ import com.music.bitchord.ui.components.ShelfRow
 import com.music.bitchord.ui.components.SectionHeaderSkeleton
 import com.music.bitchord.ui.components.ShimmerBox
 import com.music.bitchord.ui.components.contextClick
+import com.music.bitchord.ui.components.cardZoomSource
 import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.thumbnailBorder
 import org.jetbrains.compose.resources.painterResource
@@ -285,10 +291,12 @@ private fun TopPickCard(
     val text = cardText(pick, listenerName)
     val longPress = onLongPress?.let { { it(pick) } }
     val press = remember { MutableInteractionSource() }
+    val zoomKey = pick.browseId.takeIf { pick.kind == TopPickKind.LATEST_RELEASE }
     Box(
         modifier = modifier
             .pressBounce(press)
             .aspectRatio(TOP_PICK_RATIO)
+            .cardZoomSource(key = zoomKey, cornerRadius = 12.dp)
             .clip(TopPickShape)
             .thumbnailBorder(TopPickShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -1591,18 +1599,34 @@ fun MoodGridPage(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        val pinchGrid = rememberPinchGridState(grid.columns)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(grid.columns),
+            columns = GridCells.Fixed(pinchGrid.columns),
             state = gridState,
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+            modifier = Modifier
+                .then(pinchGrid.gridModifier)
+                .padding(horizontal = PAGE_GUTTER),
         ) {
             gridItems(TopPickMood.entries, key = { it.name }) { mood ->
-                MoodTile(mood, onClick, Modifier.fillMaxWidth())
+                MoodTile(
+                    mood,
+                    onClick,
+                    Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            placementSpec = MornyeMotion.glassMorphSpring<IntOffset>(
+                                pace = pace,
+                                reduceMotion = reduceMotion,
+                            ),
+                        ),
+                )
             }
         }
     }

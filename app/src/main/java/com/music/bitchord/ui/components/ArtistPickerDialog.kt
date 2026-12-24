@@ -82,9 +82,11 @@ internal fun ArtistPickerDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val cardAnimModifier = rememberStandaloneMornyeCardModifier()
         Column(
             Modifier
                 .width(ALERT_WIDTH)
+                .then(cardAnimModifier)
                 .clip(RoundedCornerShape(ALERT_CORNER))
                 .background(MaterialTheme.colorScheme.surface),
         ) {

@@ -11,15 +11,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
-import com.music.bitchord.data.settings.AppFont
 
 // Apple Music's signature red. No longer the primary accent, but kept for the
 // spots (Replay's rank badge) that want that specific red regardless of theme.
@@ -83,48 +80,6 @@ val SFProDisplay = FontFamily(
  * nothing for semibold titles at 18 to 24. The large titles had nothing to
  * measure against and follow the same trend.
  */
-val SFProDisplayLegacy = FontFamily(
-    Font(R.font.sf_pro_display_regular, FontWeight.W400),
-    Font(R.font.sf_pro_display_medium, FontWeight.W500),
-    Font(R.font.sf_pro_display_semibold, FontWeight.W600),
-    Font(R.font.sf_pro_display_bold, FontWeight.W700),
-    Font(R.font.sf_pro_display_heavy, FontWeight.W800),
-)
-
-@OptIn(ExperimentalTextApi::class)
-private fun variableFontFamily(resId: Int): FontFamily = FontFamily(
-    listOf(FontWeight.W400, FontWeight.W500, FontWeight.W600, FontWeight.W700, FontWeight.W800).map { weight ->
-        Font(
-            resId = resId,
-            weight = weight,
-            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
-        )
-    },
-)
-
-private val fontFamilyCache = HashMap<AppFont, FontFamily>()
-
-fun appFontFamily(font: AppFont): FontFamily = fontFamilyCache.getOrPut(font) {
-    when (font) {
-        AppFont.SF_PRO_DISPLAY -> SFProDisplay
-        AppFont.SF_PRO_LEGACY -> SFProDisplayLegacy
-        AppFont.SYSTEM -> FontFamily.Default
-        AppFont.INTER -> variableFontFamily(R.font.inter)
-        AppFont.PLUS_JAKARTA_SANS -> variableFontFamily(R.font.plus_jakarta_sans)
-        AppFont.DM_SANS -> variableFontFamily(R.font.dm_sans)
-        AppFont.MANROPE -> variableFontFamily(R.font.manrope)
-        AppFont.OUTFIT -> variableFontFamily(R.font.outfit)
-        AppFont.SPACE_GROTESK -> variableFontFamily(R.font.space_grotesk)
-        AppFont.RED_HAT_DISPLAY -> variableFontFamily(R.font.red_hat_display)
-        AppFont.RUBIK -> variableFontFamily(R.font.rubik)
-        AppFont.WORK_SANS -> variableFontFamily(R.font.work_sans)
-        AppFont.IBM_PLEX_SANS -> variableFontFamily(R.font.ibm_plex_sans)
-        AppFont.MONTSERRAT -> variableFontFamily(R.font.montserrat)
-        AppFont.NUNITO -> variableFontFamily(R.font.nunito)
-        AppFont.QUICKSAND -> variableFontFamily(R.font.quicksand)
-    }
-}
-
 private val BaseTypography = Typography(
     displayLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.5).sp),
     headlineLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 30.sp, letterSpacing = (-0.4).sp),
@@ -138,9 +93,6 @@ private val BaseTypography = Typography(
 )
 
 private val BitChordTypography = BaseTypography.withFamily(SFProDisplay)
-
-private fun appTypography(font: AppFont): Typography =
-    if (font == AppFont.SF_PRO_DISPLAY) BitChordTypography else BaseTypography.withFamily(appFontFamily(font))
 
 
 /** Applies [family] to every style in the scale, so nothing is left on Roboto. */
@@ -165,12 +117,11 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
 @Composable
 fun BitChordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    font: AppFont = AppFont.SF_PRO_DISPLAY,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = appTypography(font),
+        typography = BitChordTypography,
         content = content,
     )
 }

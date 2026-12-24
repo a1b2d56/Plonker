@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -127,12 +128,14 @@ fun ThinSlider(
      * one it is announced only as a slider, and how far along it is.
      */
     semanticsLabel: String? = null,
+    /** Number of marked intervals. A zero leaves continuous playback bars clear. */
+    tickDivisions: Int = 0,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
-        // The card spring: settled with a hint of overshoot, where the old
-        // medium-bouncy spring wobbled the bar's thickness under the finger.
+        // Keep the change in thickness on the same smooth curve
+        // as the surrounding controls.
         animationSpec = spring(dampingRatio = CardSpring.DAMPING, stiffness = CardSpring.STIFFNESS),
         label = "sliderHeight",
     )
@@ -369,6 +372,15 @@ fun ThinSlider(
                     cornerRadius = radius,
                 )
             }
+            if (tickDivisions > 0) {
+                drawSliderTicks(
+                    divisions = tickDivisions,
+                    fraction = fraction,
+                    active = Color.Black.copy(alpha = 0.46f),
+                    inactive = activeColor.copy(alpha = 0.48f),
+                    endInset = idleHeight.toPx() / 2f,
+                )
+            }
         }
         // Composed only while switching or mixing. The infinite animation therefore costs no
         // frames during ordinary playback, and AnimatedVisibility lets it leave gracefully.
@@ -393,6 +405,28 @@ fun ThinSlider(
 }
 
 private const val SHEEN_BAND_FRACTION = 0.34f
+
+/** Draw tick marks in the same coordinates as the value, including the two ends. */
+fun DrawScope.drawSliderTicks(
+    divisions: Int,
+    fraction: Float,
+    active: Color,
+    inactive: Color,
+    reversed: Boolean = false,
+    endInset: Float = 0f,
+) {
+    if (divisions <= 0 || size.width / divisions < 6.dp.toPx() || size.width <= 2f * endInset) return
+    val radius = 1.4.dp.toPx()
+    for (i in 0..divisions) {
+        val stop = i.toFloat() / divisions
+        val x = size.width * if (reversed) 1f - stop else stop
+        drawCircle(
+            color = if (stop <= fraction) active else inactive,
+            radius = radius,
+            center = Offset(x.coerceIn(endInset, size.width - endInset), center.y),
+        )
+    }
+}
 
 /** Where a slider's value sits, for the haptic ticks the sliders play while dragged. */
 object SliderDetents {

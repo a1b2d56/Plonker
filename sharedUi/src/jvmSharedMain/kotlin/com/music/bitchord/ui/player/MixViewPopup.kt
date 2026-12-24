@@ -88,7 +88,9 @@ import coil3.SingletonImageLoader
 import com.music.bitchord.data.settings.MixDeck
 import com.music.bitchord.data.settings.MixTransitionView
 import com.music.bitchord.sharedui.resources.*
+import com.music.bitchord.ui.components.LatchedPopupContainer
 import com.music.bitchord.ui.components.optimizedHazeEffect
+import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -158,67 +160,49 @@ internal fun MixViewPopup(
     live: Boolean,
     hazeState: HazeState,
     onDismiss: () -> Unit,
+    onDismissComplete: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val progress = PlayerSettings.smartMixProgress.collectAsStateWithLifecycle()
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(visible) { shown = visible }
-    val scrimAlpha by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "mixViewScrim")
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                if (visible) {
-                    Modifier
-                        .containSheetGestures()
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = onDismiss,
-                        )
-                } else {
-                    Modifier
-                },
-            )
-            .background(ScrimColor.copy(alpha = ScrimColor.alpha * scrimAlpha)),
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedVisibility(
-            visible = shown,
-            enter = fadeIn(tween(180)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.92f),
-            exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.95f),
+    LatchedPopupContainer(
+        item = if (visible) (view ?: PlaceholderView) else null,
+        onDismissRequest = onDismiss,
+        scrimColor = ScrimColor,
+        enterToken = MornyeMotion.FAST,
+        onDismissComplete = onDismissComplete,
+        modifier = modifier.then(if (visible) Modifier.containSheetGestures() else Modifier),
+    ) { shownView, interactive, _ ->
+        Column(
+            modifier = Modifier
+                .widthIn(max = PopupMaxWidth)
+                .fillMaxWidth()
+                .padding(horizontal = 26.dp)
+                .clip(PopupShape)
+                .then(
+                    if (reduceDynamicBlur) {
+                        Modifier.background(PopupColor)
+                    } else {
+                        Modifier
+                            .optimizedHazeEffect(
+                                state = hazeState,
+                                style = HazeMaterials.regular(PopupColor),
+                            )
+                            .background(PopupColor.copy(alpha = 0.94f))
+                    },
+                )
+                // Taps on the card are the card's, not the scrim's.
+                .clickable(
+                    enabled = interactive,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {},
+                )
+                .padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = PopupMaxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 26.dp)
-                    .clip(PopupShape)
-                    .then(
-                        if (reduceDynamicBlur) {
-                            Modifier.background(PopupColor)
-                        } else {
-                            Modifier
-                                .optimizedHazeEffect(
-                                    state = hazeState,
-                                    style = HazeMaterials.regular(PopupColor),
-                                )
-                                .background(PopupColor.copy(alpha = 0.94f))
-                        },
-                    )
-                    // Taps on the card are the card's, not the scrim's.
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {},
-                    )
-                    .padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                MixViewContent(view ?: PlaceholderView, progress, live)
-            }
+            MixViewContent(shownView, progress, live)
         }
     }
 }
@@ -796,17 +780,11 @@ internal fun MixViewOverlay(hazeState: HazeState) {
     val currentPreview = preview
     LaunchedEffect(open) { PlayerSettings.setMixViewOpen(open) }
     DisposableEffect(Unit) { onDispose { PlayerSettings.setMixViewOpen(false) } }
-    LaunchedEffect(currentBlend, currentPreview, open) {
+    LaunchedEffect(currentBlend, currentPreview) {
         when {
             currentBlend != null -> {
                 held = currentBlend
                 heldBlend = true
-            }
-            !open -> {
-                // Kept through the close animation, then let go.
-                delay(240)
-                held = null
-                heldBlend = false
             }
             heldBlend -> Unit
             currentPreview != null -> held = currentPreview
@@ -831,5 +809,9 @@ internal fun MixViewOverlay(hazeState: HazeState) {
         live = currentBlend != null,
         hazeState = hazeState,
         onDismiss = { MixViewRequest.open = false },
+        onDismissComplete = {
+            held = null
+            heldBlend = false
+        },
     )
 }

@@ -258,20 +258,21 @@ internal inline fun SearchableSettingsGroup(
     header: String? = null,
     footer: String? = null,
     topSpacing: Dp = 26.dp,
+    iconInset: Boolean = true,
     content: @Composable SettingsGroupScope.() -> Unit,
 ) {
     val scope = SettingsGroupScope(search, header)
     scope.content()
     if (scope.entries.isEmpty()) return
     // The group a page is named after drops its own small header, and the gap
-    // above it, because the page's large title already says the same thing.
-    // Any other group on the page keeps both. Dropping them for every group
-    // glued the Privacy card straight onto the Your data card above it.
+    // above it, because the page's heading already says the same thing.
+    // Any other group on the page keeps both.
     val inPageHeader = header != null && header == search.pageTitle
     SettingsGroup(
         header = header.takeUnless { inPageHeader },
         footer = footer,
         topSpacing = if (inPageHeader) 0.dp else topSpacing,
+        iconInset = iconInset,
     ) {
         scope.entries.forEachIndexed { index, entry ->
             when {
@@ -285,8 +286,27 @@ internal inline fun SearchableSettingsGroup(
     }
 }
 
+/** Whether content is hosted inside [com.music.bitchord.ui.navigation.SettingsSheetHost], which already draws the bar heading. */
+internal val LocalInSettingsSheet = staticCompositionLocalOf { false }
+
+/** Expected text start column within the enclosing [SettingsGroup] (`TEXT_INSET` for iconed cards, `ROW_INSET` for plain-text cards). */
+internal val LocalSettingsTextInset = staticCompositionLocalOf { TEXT_INSET }
+
+/** Default value of [SettingsGroup]'s `iconInset` parameter for screens whose cards are all iconless (like JamesDSP). */
+internal val LocalDefaultSettingsIconInset = staticCompositionLocalOf { true }
+
+internal fun resolveSettingsRowLeadingGapDp(
+    hasLeadingIcon: Boolean,
+    textInsetDp: Float = TEXT_INSET.value,
+    rowInsetDp: Float = ROW_INSET.value,
+): Float = when {
+    hasLeadingIcon -> ICON_GAP.value
+    textInsetDp > rowInsetDp -> textInsetDp - rowInsetDp
+    else -> 0f
+}
+
 /**
- * The large heading a Settings page leads with, under the bar's own small one.
+ * The large heading a Settings page leads with.
  */
 @Composable
 internal fun SettingsPageTitle(text: String) {
@@ -307,8 +327,10 @@ internal fun SettingsGroup(
     header: String? = null,
     footer: String? = null,
     topSpacing: Dp = 26.dp,
+    iconInset: Boolean = LocalDefaultSettingsIconInset.current,
     content: @Composable () -> Unit,
 ) {
+    val textInset = if (iconInset) TEXT_INSET else ROW_INSET
     if (header != null) {
         Text(
             text = header.uppercase(Locale.ROOT),
@@ -332,7 +354,9 @@ internal fun SettingsGroup(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .animateContentSize(IosMotion.contentSizeSpec()),
     ) {
-        content()
+        CompositionLocalProvider(LocalSettingsTextInset provides textInset) {
+            content()
+        }
     }
     if (footer != null) {
         Text(
@@ -351,7 +375,7 @@ internal fun SettingsGroup(
 @Composable
 internal fun RowDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = TEXT_INSET),
+        modifier = Modifier.padding(start = LocalSettingsTextInset.current),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outline,
     )
@@ -371,6 +395,7 @@ internal fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val textInset = LocalSettingsTextInset.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -397,14 +422,22 @@ internal fun SettingsRow(
                 modifier = Modifier.size(ICON_SIZE),
             )
         }
-        Spacer(Modifier.width(ICON_GAP))
+        val leadingGapDp = resolveSettingsRowLeadingGapDp(
+            hasLeadingIcon = iconContent != null || iconPainter != null || icon != null,
+            textInsetDp = textInset.value,
+            rowInsetDp = ROW_INSET.value,
+        )
+        if (leadingGapDp > 0f) {
+            Spacer(Modifier.width(leadingGapDp.dp))
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
+                    // Long language names can leave too little room for a single-line title.
+                    maxLines = if (value != null && subtitle == null && subtitleContent == null) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -434,6 +467,7 @@ internal fun SettingsRow(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(4.dp))
             }
@@ -471,7 +505,7 @@ internal fun SettingsSubRow(
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .alpha(if (enabled) 1f else 0.45f)
             .padding(
-                start = ROW_INSET,
+                start = LocalSettingsTextInset.current,
                 end = ROW_INSET,
                 top = if (LocalSubRowStandalone.current) 10.dp else 0.dp,
                 bottom = 10.dp,
@@ -585,11 +619,10 @@ internal fun SliderRow(
         Spacer(Modifier.height(4.dp))
         IosSlider(
             value = sliderValue,
+            valueLabel = value,
             onValueChange = onSliderValue,
             valueRange = valueRange,
             steps = steps,
-            activeColor = MaterialTheme.colorScheme.primary,
-            inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
             modifier = Modifier.padding(start = ICON_SIZE + ICON_GAP),
         )
     }
@@ -645,7 +678,7 @@ internal fun <T> ChoiceGroup(
     onSelect: (T) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    SettingsGroup(header = header, footer = footer, topSpacing = 0.dp) {
+    SettingsGroup(header = header, footer = footer, topSpacing = 0.dp, iconInset = false) {
         options.forEachIndexed { index, option ->
             if (index > 0) {
                 HorizontalDivider(

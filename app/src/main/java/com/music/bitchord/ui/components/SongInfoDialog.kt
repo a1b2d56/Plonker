@@ -55,9 +55,11 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
     val onSurface = MaterialTheme.colorScheme.onSurface
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val cardAnimModifier = rememberStandaloneMornyeCardModifier()
         Column(
             Modifier
                 .width(ALERT_WIDTH)
+                .then(cardAnimModifier)
                 .clip(RoundedCornerShape(ALERT_CORNER))
                 .background(MaterialTheme.colorScheme.surface),
         ) {

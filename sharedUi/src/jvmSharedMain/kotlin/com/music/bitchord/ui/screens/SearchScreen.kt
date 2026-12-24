@@ -39,6 +39,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
@@ -268,6 +270,10 @@ fun SearchScreen(
         }
 
         val isSearchLoading = results is UiState.Loading && !suggesting && !searchingLibrary && !searchingAddons
+        val loadedAlpha = rememberMornyeLoadedAlphaState(
+            loading = isSearchLoading,
+            ready = !isSearchLoading && results is UiState.Success,
+        )
         val skeletonState = remember { LazyListState() }
         MotionCrossfade(
             targetState = isSearchLoading,
@@ -275,7 +281,9 @@ fun SearchScreen(
         ) { loading ->
             LazyColumn(
                 state = if (loading) skeletonState else listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (loading) Modifier else Modifier.mornyeLoadedReveal(loadedAlpha)),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 if (loading) {

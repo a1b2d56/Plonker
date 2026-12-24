@@ -95,6 +95,10 @@
     <string name="testing">Testando…</string>
     <string name="connected">Conectado</string>
     <string name="account_integrations">Conta e integrações</string>
+    <string name="music_services">Serviços de música</string>
+    <string name="confirm_sign_out_youtube">Sair do YouTube Music?</string>
+    <string name="confirm_disconnect_service">Desconectar %1$s?</string>
+    <string name="remote_libraries">Bibliotecas remotas</string>
     <string name="account_scrobbling">Conta e scrobbling</string>
     <string name="rich_presence">Presença avançada</string>
     <string name="scrobbling">Scrobbling</string>
@@ -145,7 +149,6 @@
     <string name="update_download_failed_checksum">O download não corresponde ao arquivo que o GitHub lista, então foi excluído.</string>
     <string name="update_download_failed_package">Este download não é uma atualização deste app.</string>
     <string name="changelog">Registro de alterações</string>
-    <string name="changelog_subtitle">O que mudou em cada versão</string>
     <string name="changelog_failed">Não foi possível carregar o registro de alterações. Tente novamente mais tarde.</string>
     <string name="changelog_installed">Instalada</string>
     <string name="changelog_pre_release">Pré-lançamento</string>
@@ -160,7 +163,6 @@
     <string name="pause_listening_history">Pausar histórico de reprodução</string>
     <string name="pause_listening_history_subtitle">O que você ouve não entra no Replay nem no seu histórico do YouTube Music, e não é enviado por scrobbling</string>
     <string name="pause_search_history">Pausar histórico de pesquisa</string>
-    <string name="pause_search_history_subtitle">As pesquisas não são salvas nas suas pesquisas recentes</string>
     <string name="block_screenshots">Bloquear capturas de tela</string>
     <string name="block_screenshots_subtitle">Oculta o Plonker em capturas de tela, gravações de tela e na prévia de apps recentes</string>
     <string name="hide_explicit">Ocultar conteúdo explícito</string>
@@ -168,7 +170,6 @@
     <string name="hide_ai_music">Ocultar música gerada por IA</string>
     <string name="hide_ai_music_subtitle">Deixa de fora músicas, álbuns, artistas e playlists de canais da AiSList, uma lista comunitária de canais de música feita com IA, no Início e em Explorar, na pesquisa, e no rádio e na reprodução automática</string>
     <string name="hide_likely_ai_music">Incluir canais provavelmente de IA</string>
-    <string name="hide_likely_ai_music_subtitle">Oculta também os canais que a lista marca como prováveis, mas não confirmados</string>
     <string name="ai_channel_lists">Atualizar listas de canais de IA</string>
     <string name="ai_channel_lists_status">%1$s canais confirmados e %2$s prováveis, verificado %3$s</string>
     <string name="ai_channel_lists_updating">Atualizando…</string>
@@ -178,7 +179,6 @@
     <string name="resume_on_bluetooth">Retomar com Bluetooth</string>
     <string name="resume_on_bluetooth_subtitle">Continua tocando quando fones, uma caixa de som ou o carro se conectam por Bluetooth</string>
     <string name="keep_screen_on_in_player">Manter a tela ligada no player</string>
-    <string name="keep_screen_on_in_player_subtitle">Impede que a tela se apague enquanto o player principal estiver aberto</string>
     <string name="bedside_screen_saver">Bedside como protetor de tela</string>
     <string name="bedside_screen_saver_subtitle">Mostra o modo Bedside enquanto o celular carrega. Escolha Plonker na próxima página</string>
     <string name="network_proxy">Proxy</string>
@@ -263,7 +263,6 @@
     <string name="cancel_all">Cancelar tudo</string>
     <string name="language">Idioma</string>
     <string name="app_language">Idioma do aplicativo</string>
-    <string name="app_language_description">Escolha o idioma usado pelo Plonker.</string>
     <string name="english">Inglês</string>
     <string name="spanish">Espanhol</string>
     <string name="french">Francês</string>
@@ -299,7 +298,6 @@
     <string name="in_use">Em uso</string>
     <string name="blocking">Bloqueando</string>
     <string name="crossfade">Fade cruzado</string>
-    <string name="crossfade_subtitle">Mescla uma faixa com a próxima</string>
     <string name="automix">Automix [BETA]</string>
     <string name="skip_silence">Pular silêncio</string>
     <string name="skip_silence_subtitle">Corta pausas maiores que um segundo</string>
@@ -313,6 +311,7 @@
     <string name="theme">Tema</string>
     <string name="reduce_animation">Reduzir animação</string>
     <string name="reduce_animation_subtitle">Para o gradiente do player, os brilhos, as luzes e as capas animadas</string>
+    <string name="animation_speed">Velocidade da animação</string>
     <string name="reduce_dynamic_blur">Reduzir desfoque dinâmico</string>
     <string name="reduce_dynamic_blur_subtitle">Troca o vidro fosco por preenchimentos sólidos em todo o app</string>
     <string name="reduce_dynamic_blur_battery_saver">Ativado enquanto a Economia de bateria estiver ativa</string>
@@ -323,23 +322,16 @@
     <string name="synced_lyrics">Letras sincronizadas</string>
     <string name="synced_lyrics_subtitle">Destaca as palavras no player conforme são cantadas</string>
     <string name="hide_lyrics_preview">Ocultar prévia da letra</string>
-    <string name="hide_lyrics_preview_subtitle">Oculta a linha da letra no player</string>
     <string name="coloros_lock_screen_lyrics">Letra na tela de bloqueio</string>
-    <string name="coloros_lock_screen_lyrics_subtitle">Mostra na tela de bloqueio a linha cantada no lugar do nome da música</string>
     <string name="lyrics_sources">Fontes de letras</string>
     <string name="song_cache_limit">Limite de cache de músicas</string>
     <string name="clear_song_cache">Limpar cache de músicas</string>
-    <string name="clear_song_cache_subtitle">Libera espaço usado pelo áudio baixado</string>
     <string name="clear_image_cache">Limpar cache de imagens</string>
-    <string name="clear_image_cache_subtitle">Libera espaço usado pelas capas de álbum</string>
     <string name="play_next_on_swipe">Tocar a seguir ao deslizar</string>
     <string name="dont_repeat_songs">Não repetir músicas na sessão atual</string>
     <string name="stop_music_on_close">Parar música ao fechar pelos recentes</string>
-    <string name="stop_music_on_close_subtitle">Interrompe a reprodução ao remover o app dos recentes</string>
     <string name="hide_volume_bar">Ocultar barra de volume</string>
-    <string name="hide_volume_bar_subtitle">Remove o controle de volume do player principal</string>
     <string name="hide_status_bar_in_player">Ocultar barra de status no player</string>
-    <string name="hide_status_bar_in_player_subtitle">Oculta o relógio, a bateria e os ícones de notificação enquanto o player principal está aberto</string>
     <string name="hide_song_status">Ocultar status da música</string>
     <string name="hide_song_status_subtitle">Oculta o texto “Tocando de” ou “Tocado por” no player principal</string>
     <string name="off">Desativado</string>
@@ -351,20 +343,15 @@
     <string name="system">Sistema</string>
     <string name="light">Claro</string>
     <string name="dark">Escuro</string>
-    <string name="full_screen_cover_art_subtitle">Estende a capa até as bordas do player em vez de um quadrado</string>
     <string name="full_screen_detail_cover">Capa de álbum/playlist em tela cheia</string>
-    <string name="full_screen_detail_cover_subtitle">Estende as capas de álbuns e playlists até as bordas da página em vez de emoldurá-las</string>
     <string name="show_total_duration">Mostrar duração total</string>
     <string name="show_total_duration_subtitle">Mostra a duração completa da música em vez do tempo restante</string>
     <string name="waveform_seek_bar">Barra de progresso em ondas</string>
-    <string name="waveform_seek_bar_subtitle">Ondas sobem da parte tocada da barra enquanto a música toca</string>
     <string name="like_animation">Animação de curtida</string>
-    <string name="like_animation_subtitle">Um coração voa até a capa quando você curte uma música e se parte quando você descurte</string>
     <string name="animated_cover_art_subtitle">Reproduz o vídeo em loop que alguns lançamentos trazem em vez de uma capa estática</string>
     <string name="disable_artist_video">Desativar vídeo em loop do artista</string>
-    <string name="disable_artist_video_subtitle">Mostra uma foto estática em vez do vídeo em loop nas páginas de artistas e nas principais escolhas do Início</string>
     <string name="dont_repeat_songs_subtitle">A reprodução automática não sugerirá uma música já tocada ou sugerida nesta sessão</string>
-    <string name="download_quality_subtitle">%1$s por faixa, independentemente da conexão</string>
+    <string name="download_quality_subtitle">%1$s por faixa</string>
     <string name="ask_download_quality">Perguntar a cada música</string>
     <string name="ask_download_quality_subtitle">Escolha a qualidade ao baixar uma única música. Álbuns e playlists usam a configuração acima.</string>
     <string name="filter_non_music_audio">Filtrar áudio não musical</string>
@@ -394,7 +381,6 @@
     <string name="always_on">Sempre ativo</string>
     <string name="api_token">Token da API</string>
     <string name="audio_quality_connection">Enquanto no %1$s</string>
-    <string name="back_in_future_version">De volta em uma versão futura</string>
     <string name="buttons">Botões</string>
     <string name="clear_name">Limpar nome</string>
     <string name="connect_account_first">Conecte uma conta primeiro</string>
@@ -414,7 +400,6 @@
     <string name="discord_presence_footer">O cartão é atualizado quando a faixa, a posição ou o estado de reprodução mudam. Ele é limpo quando a reprodução para.</string>
     <string name="discord_show_audio_quality">Mostrar qualidade de áudio</string>
     <string name="discord_show_audio_quality_subtitle">Especificações Hi-Res, lossless e Dolby no cartão de status</string>
-    <string name="discord_sign_in_footer">O login abre a página de login do Discord. Nada é digitado no Plonker.</string>
     <string name="discord_token">Token do Discord</string>
     <string name="discord_token_description">Cole o token da sua conta do Discord. Ele permanece criptografado neste dispositivo e é enviado apenas para o Discord.</string>
     <string name="discord_token_rejected">O Discord rejeitou esse token.</string>
@@ -422,13 +407,11 @@
     <string name="dislike">Não curtir</string>
     <string name="done">Concluído</string>
     <string name="download">Baixar</string>
-    <string name="download_quality_dialog_subtitle">Para arquivos mantidos neste dispositivo</string>
     <string name="downloaded">Baixado</string>
     <string name="drag_to_reorder">Arraste para reordenar</string>
     <string name="enabled">Ativado</string>
     <string name="enter_token_instead">Insira um token</string>
     <string name="enter_token_instead_subtitle">Use isso se a página de login não carregar</string>
-    <string name="enter_token_to_enable">Insira um token para ativar</string>
     <string name="first_button">Primeiro botão</string>
     <string name="got_it">Entendi</string>
     <string name="pause">Pausar</string>
@@ -496,7 +479,6 @@
     <string name="listening_history">Histórico de reprodução</string>
     <string name="lyrics_sources_order">As fontes são testadas nesta ordem. Arraste para reordená-las. A primeira fonte com letras ganha, a menos que letras por sílaba sejam priorizadas.</string>
     <string name="max_delay">Atraso máximo</string>
-    <string name="max_delay_subtitle">Atraso máximo de scrobble em segundos</string>
     <string name="min_song_duration">Duração mínima da música</string>
     <string name="min_song_duration_subtitle">Músicas mais curtas não farão scrobble</string>
     <string name="monthly_listeners">%1$s ouvintes mensais</string>
@@ -507,7 +489,6 @@
     <string name="one_hour">1 hora</string>
     <string name="open_album">Abrir álbum</string>
     <string name="open_artist">Abrir artista</string>
-    <string name="pause_after_a_while">Pausar reprodução depois de um tempo</string>
     <string name="pause_after_song">Pausando quando esta música terminar</string>
     <string name="pause_countdown">%1$s até a reprodução pausar</string>
     <string name="play_to_preview">Toque algo para preencher a visualização.</string>
@@ -528,7 +509,6 @@
     <string name="playlist_reordered">Ordem da playlist salva</string>
     <string name="save_order">Salvar</string>
     <string name="reset_to_default">Redefinir para o padrão</string>
-    <string name="rich_presence_footer">Mostre o que você está jogando em seu perfil do Discord.</string>
     <string name="save_name">Salvar nome</string>
     <string name="saved_to_downloads">Salvo em Downloads</string>
     <string name="saved_to_youtube_music_account">Salvo na sua conta do YouTube Music</string>
@@ -536,8 +516,6 @@
     <string name="scrobble_delay_subtitle">Até que ponto em uma música fazer scrobble</string>
     <string name="scrobble_timing">Tempo de scrobble</string>
     <string name="scrobble_tracks">Fazer scrobble das faixas</string>
-    <string name="scrobble_tracks_subtitle">Registrar reproduções em sua linha do tempo do Last.fm</string>
-    <string name="scrobbling_footer">Faça scrobble das suas reproduções para o Last.fm e ListenBrainz.</string>
     <string name="scrobbling_paused_footer">Last.fm e ListenBrainz estão pausados para esta versão e retornarão mais tarde. As conexões existentes permanecem salvas.</string>
     <string name="search_this_folder">Pesquisar nesta pasta</string>
     <string name="search_this_list">Pesquisar nesta lista</string>
@@ -552,8 +530,7 @@
     <string name="sleep_timer_custom">Personalizado</string>
     <string name="start_sleep_timer">Iniciar temporizador</string>
     <string name="sources_no_lossless">Nenhuma fonte habilitada pode fornecer áudio lossless. Adicione um módulo personalizado para tocar arquivos lossless sem transcodificação.</string>
-    <string name="sources_order_footer">Se uma fonte não tiver a faixa, o Plonker tenta a próxima. Fontes acima do YouTube podem substituí-lo quando encontram uma versão melhor.</string>
-    <string name="sources_order_header">Fontes, tentadas nesta ordem</string>
+    <string name="sources_order_footer">As fontes acima do YouTube substituem automaticamente as faixas correspondentes por versões de maior qualidade.</string>
     <string name="sources_quality_capped">Esta conexão está definida abaixo de Alta qualidade, então os fluxos são transcodificados. Downloads não são afetados.</string>
     <string name="jiosaavn_mismatch_warning">Pode encontrar a versão errada de uma música. Ative por sua conta e risco.</string>
     <string name="enable_jiosaavn">Ativar JioSaavn?</string>
@@ -574,7 +551,6 @@
     <string name="spotify_canvas_auto_hide">Ocultar controles automaticamente</string>
     <string name="spotify_canvas_auto_hide_subtitle">Recolhe o meio player após 5 segundos enquanto o Spotify Canvas está tocando</string>
     <string name="prioritize_spotify_canvas">Priorizar Spotify Canvas</string>
-    <string name="prioritize_spotify_canvas_subtitle">Tentar o Spotify antes do Apple Music e de outros provedores de capas animadas</string>
     <string name="status">Status</string>
     <string name="status_dialog_message">O que sua conta mostra enquanto a presença está ativa.</string>
     <string name="status_dnd">Não perturbe</string>
@@ -584,8 +560,6 @@
     <string name="status_online">Online</string>
     <string name="status_online_detail">Ponto verde</string>
     <string name="subscribers">%1$s inscritos</string>
-    <string name="tap_to_connect">Toque para conectar</string>
-    <string name="tap_to_sign_in">Toque para fazer login</string>
     <string name="tap_to_sign_in_discord">Toque para fazer login com o Discord</string>
     <string name="token">Token</string>
     <string name="turn_off_timer">Desligar temporizador</string>
@@ -736,7 +710,10 @@
     <string name="automix_disabled_subtitle">Mistura transições automaticamente, sem slider. O desempenho pode variar.</string>
     <string name="advanced_automix">Automix avançado</string>
     <string name="advanced_automix_subtitle">Mixa como um DJ: mantém as batidas alinhadas, faz cada mudança no tempo e corta entre músicas que não combinam. Sem processamento extra.</string>
-    <string name="no_lyrics_sources_enabled">Nenhuma. As letras não serão baixadas.</string>
+    <plurals name="lyrics_sources_enabled_count">
+        <item quantity="one">%1$d ativa</item>
+        <item quantity="other">%1$d ativas</item>
+    </plurals>
     <string name="song_cache_large_subtitle">Mantém até %1$s de áudio em disco. Isso pode usar bastante espaço.</string>
     <string name="song_cache_limit_subtitle">Mantém áudio em disco para navegação instantânea e replays</string>
     <string name="replay_genres_enabled_subtitle">Pede os gêneros de um artista ao MusicBrainz. Apenas o nome do artista é enviado.</string>
@@ -817,7 +794,6 @@
 
     <!-- Listen together -->
     <string name="listen_together">Ouvir junto</string>
-    <string name="listen_together_subtitle">Compartilhe um código e ouçam a mesma música, em sincronia</string>
     <string name="listen_together_in_party">Em uma festa · %1$s</string>
     <string name="listen_together_sign_in_footer">Ouvir junto precisa de uma conta, para que todos na festa vejam quem mais está ouvindo.</string>
     <string name="listen_together_server">Servidor da festa</string>
@@ -859,7 +835,6 @@
     <string name="listen_together_join_action">Entrar</string>
     <string name="listen_together_code_hint">Seis letras ou números</string>
     <string name="listen_together_code">Código da festa</string>
-    <string name="listen_together_code_footer">Leia em voz alta ou envie. O e I não são usados, então um “ó” é sempre zero.</string>
     <string name="copy_code">Copiar código</string>
     <string name="listen_together_share_text">Ouça comigo no Plonker — código da festa %1$s</string>
     <string name="listen_together_now_playing">Tocando agora</string>
@@ -940,33 +915,31 @@
 
     <string name="add_addon">Adicionar extensão</string>
 
-    <string name="add_addon_detail">Aponte o Plonker para um servidor de extensão que você hospeda ou recebeu um link</string>
 
     <string name="addon_url_description">Cole a URL da extensão — raiz ou manifest.json. O Plonker lerá os conteúdos disponíveis.</string>
 
 
     <string name="automix_mode_balanced">Equilibrado</string>
 
-    <string name="automix_mode_balanced_subtitle">2 threads · equilíbrio recomendado de velocidade, calor e bateria</string>
 
     <string name="automix_mode_efficient">Econômico</string>
 
-    <string name="automix_mode_efficient_subtitle">1 thread · menor uso de bateria e calor · análise mais lenta</string>
+    <plurals name="automix_thread_count">
+        <item quantity="one">%1$d thread</item>
+        <item quantity="other">%1$d threads</item>
+    </plurals>
 
     <string name="automix_mode_performance">Desempenho</string>
 
-    <string name="automix_mode_performance_subtitle">4 threads · análise mais rápida · maior uso de bateria e calor</string>
 
 
     <string name="automix_performance">Desempenho do Automix</string>
 
-    <string name="automix_performance_subtitle">Define quanto uso de CPU a análise em segundo plano pode usar</string>
 
     <string name="automix_performance_warning">Maior desempenho analisa mais rápido, mas gasta mais bateria e aquece o dispositivo.</string>
 
     <string name="blur_unfocused_lyrics">Desfocar letras sem foco</string>
 
-    <string name="blur_unfocused_lyrics_subtitle">Mantém o destaque na linha atual</string>
 
     <string name="brand_account">Conta de marca</string>
 
@@ -1043,7 +1016,6 @@
 
     <string name="prefer_usb_dac">Preferir DAC USB</string>
     <string name="loudness_normalization">Normalização de volume</string>
-    <string name="loudness_normalization_subtitle">Deixa todas as faixas com a mesma intensidade sonora</string>
     <string name="loudness_off_on_speaker">Desativar no altifalante do telefone</string>
     <string name="loudness_target">Intensidade alvo</string>
     <string name="loudness_target_subtitle">Mais baixo combina com fones; mais alto, com o carro ou o alto-falante do celular</string>
@@ -1066,7 +1038,6 @@
 
     <string name="scrobble_primary_artist_only">Scrobble apenas do artista principal</string>
 
-    <string name="scrobble_primary_artist_only_subtitle">Usar o primeiro artista quando houver múltiplos creditados</string>
 
     <string name="select_all">Selecionar tudo</string>
 
@@ -1221,13 +1192,10 @@
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Replace music videos with tracks</string>
-    <string name="prefer_music_only_subtitle">Play the song instead of its video. Installed addons are tried first, then YouTube Music\'s audio version, and the next song in the queue is prepared ahead of time</string>
     <string name="smart_version_alignment">Alinhamento de áudio inteligente</string>
     <string name="smart_version_alignment_subtitle">Analisa as formas de onda para encontrar o momento exato de reprodução correspondente</string>
 
@@ -1272,7 +1240,6 @@
 
     <string name="system_equalizer">System equalizer</string>
 
-    <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
     <string name="system_equalizer_footer">Runs after Plonker\'s, on the whole audio session. Using both applies both.</string>
 
@@ -1312,11 +1279,9 @@
 
     <string name="translation_language">Translation language</string>
 
-    <string name="translation_language_description">The language the translate button turns lyrics into.</string>
 
     <string name="translation_language_app_default">App language</string>
 
-    <string name="translation_language_subtitle">Follows the app language</string>
 
     <string name="search_languages">Search languages</string>
 
@@ -1326,7 +1291,6 @@
 
     <string name="audio_pipeline">Audio Pipeline</string>
     <string name="cast_dialog_title">Cast</string>
-    <string name="cast_dialog_subtitle">Play on a Chromecast or Google Cast speaker</string>
     <string name="cast_searching">Looking for devices…</string>
     <string name="cast_searching_hint">Your phone and the receiver need to be on the same Wi-Fi network.</string>
     <string name="cast_device_connecting">Connecting…</string>
@@ -1435,7 +1399,7 @@
     <string name="cached_song_remove">Remover</string>
     <string name="removed_from_cache">Removida do cache de músicas</string>
     <string name="show_cache_folder">Mostrar pasta de músicas em cache</string>
-    <string name="show_cache_folder_subtitle">Adiciona à Biblioteca uma pasta com as músicas do YouTube e JioSaavn guardadas no cache</string>
+    <string name="show_cache_folder_subtitle">Faixas do YouTube e do JioSaavn na biblioteca</string>
     <string name="song_cache_unlimited">Ilimitado</string>
     <string name="song_cache_unlimited_subtitle">Sem limite. O áudio em cache pode crescer até encher o armazenamento.</string>
     <string name="clear_song_cache_title">Limpar cache de músicas?</string>
@@ -1755,10 +1719,8 @@
     <string name="drive_account_header">Conta do Google</string>
     <string name="drive_connect_failed">Não foi possível conectar: %1$s</string>
     <string name="drive_connect">Conectar Google Drive</string>
-    <string name="drive_connect_subtitle">Escolha uma conta deste telefone para o backup</string>
     <string name="drive_sign_in_again_subtitle">O acesso ao Google Drive foi removido. Entre novamente para continuar fazendo backup.</string>
     <string name="drive_sign_in_again">Entrar</string>
-    <string name="drive_restore_header">Restaurar</string>
     <string name="drive_backup_footer">Os backups ficam em uma pasta oculta do app no seu Google Drive e contam para o seu armazenamento. Senhas e logins nunca são incluídos. Para excluí-lo, abra Drive → Configurações → Gerenciar apps.</string>
     <string name="drive_restore_connect_first">Conecte uma conta do Google primeiro</string>
     <string name="drive_restore_action">Restaurar</string>
@@ -1792,7 +1754,6 @@
     <string name="drive_restore_as_done">Sincronizando como %1$s · %2$s</string>
     <string name="drive_restore_as_footer">Este telefone se torna o dispositivo escolhido: o histórico de reprodução e as configurações dele substituem os deste telefone.</string>
     <string name="drive_restore_as_header">Restaurar como</string>
-    <string name="drive_restore_as_subtitle">Escolha um dispositivo no seu Drive para continuar como ele</string>
     <string name="drive_restore_as_title">Restaurar como outro dispositivo</string>
     <string name="drive_sync_done">Sincronizado agora</string>
     <string name="drive_sync_downloading">Baixando de %1$s · %2$d de %3$d</string>
@@ -1803,13 +1764,11 @@
     <string name="drive_sync_uploading">Enviando mês %1$d de %2$d</string>
     <string name="drive_this_phone">Este telefone</string>
     <string name="drive_this_phone_header">Este telefone</string>
-    <string name="drive_this_phone_subtitle">O dispositivo como o qual este telefone faz backup</string>
     <string name="drive_restore_confirm_title">Restaurar como %1$s?</string>
     <string name="drive_restore_confirm_body">Este telefone se torna %1$s. O histórico de reprodução e as configurações dele substituem os deste telefone, que a partir de agora sincroniza como %1$s. Logins não estão incluídos.</string>
     <string name="drive_disconnect_confirm_body">A sincronização para. Tudo o que está no seu Drive é mantido, e a reprodução dos seus outros dispositivos sai do Replay neste telefone até você conectar de novo.</string>
     <string name="drive_backup_row_subtitle">Backup e sincronização do Replay entre seus dispositivos</string>
     <string name="drive_over_cellular">Sincronizar usando dados móveis</string>
-    <string name="drive_over_cellular_subtitle">Quando desativado, as sincronizações automáticas aguardam o Wi-Fi</string>
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">Buscar playlist</string>
     <string name="no_playlists_match">Nenhuma playlist corresponde a “%1$s”</string>
@@ -1822,11 +1781,6 @@
     <string name="unblock">Desbloquear</string>
     <string name="hidden_songs">Músicas ocultas</string>
     <string name="hidden_songs_clear_subtitle">Toque para limpar %1$d músicas ocultas</string>
-    <plurals name="blocked_artists_count">
-        <item quantity="one">%1$d artista bloqueado</item>
-        <item quantity="other">%1$d artistas bloqueados</item>
-    </plurals>
-    <string name="app_font">Fonte do app</string>
     <string name="widget_style_picker_title">Estilo do widget</string>
     <string name="widget_style_classic">Clássico</string>
     <string name="widget_style_turntable">Toca-discos</string>

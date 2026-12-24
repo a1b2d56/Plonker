@@ -1,6 +1,10 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.cardZoomMoodGenreKey
+import com.music.bitchord.ui.components.cardZoomSource
 import com.music.bitchord.ui.components.pressBounce
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.music.bitchord.sharedui.resources.*
@@ -58,6 +62,7 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.ShimmerBox
 import com.music.bitchord.ui.components.feedSkeleton
 import com.music.bitchord.ui.motion.motionReveal
+import com.music.bitchord.ui.motion.rememberRevealedSections
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,7 +79,8 @@ fun ExploreScreen(
     /** The big "Explore" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
 ) {
-    val revealedRows = remember { mutableSetOf<Any>() }
+    val revealedRows = rememberRevealedSections()
+    val loadedAlpha = rememberMornyeLoadedAlphaState(state)
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -86,7 +92,9 @@ fun ExploreScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = contentPadding,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .mornyeLoadedReveal(loadedAlpha),
             ) {
                 if (showTitle) {
                     item {
@@ -165,6 +173,7 @@ private fun MoodGenreCard(
         modifier = modifier
             .pressBounce(press)
             .aspectRatio(MOOD_CARD_ASPECT)
+            .cardZoomSource(key = cardZoomMoodGenreKey(item.browseId, item.params), cornerRadius = 18.dp)
             .clip(MOOD_CARD_SHAPE)
             .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick),
     )
@@ -327,10 +336,13 @@ fun MoodGenrePlaylistsScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val loadedAlpha = rememberMornyeLoadedAlphaState(state)
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .mornyeLoadedReveal(loadedAlpha),
     ) {
         item {
             Text(

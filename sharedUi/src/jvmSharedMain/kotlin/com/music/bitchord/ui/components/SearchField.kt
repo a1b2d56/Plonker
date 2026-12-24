@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,10 +79,12 @@ fun SearchField(
                 if (LocalSearchFieldOnSurface.current) {
                     Modifier.fillMaxHeight()
                 } else {
-                    // Fixed height prevents the row from growing when text is entered
+                    // Match the Search tab's floating pill radius and height so standalone fields
+                    // (Settings, Library filter) share the exact capsule silhouette.
+                    val pillShape = remember { SquirclePillShape() }
                     Modifier
-                        .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .height(44.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, pillShape)
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

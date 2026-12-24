@@ -131,6 +131,7 @@ fun AutoEqPage(
         SettingsGroup(
             footer = stringResource(R.string.autoeq_footer),
             topSpacing = 4.dp,
+            iconInset = false,
         ) {
             HeadphoneSearchField(
                 query = query,
@@ -149,7 +150,7 @@ fun AutoEqPage(
                 )
             }
 
-            models == null -> SettingsGroup {
+            models == null -> SettingsGroup(iconInset = false) {
                 SettingsRow(
                     title = stringResource(R.string.autoeq_loading),
                     trailing = { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) },
@@ -158,11 +159,11 @@ fun AutoEqPage(
 
             query.isBlank() -> Unit
 
-            results.isEmpty() -> SettingsGroup {
+            results.isEmpty() -> SettingsGroup(iconInset = false) {
                 SettingsRow(title = stringResource(R.string.autoeq_no_results))
             }
 
-            else -> SettingsGroup {
+            else -> SettingsGroup(iconInset = false) {
                 results.forEachIndexed { index, model ->
                     if (index > 0) RowDivider()
                     SettingsRow(

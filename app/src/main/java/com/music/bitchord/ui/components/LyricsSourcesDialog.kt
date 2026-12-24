@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.R
+import com.music.bitchord.ui.motion.rememberReduceMotion
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
@@ -89,20 +90,24 @@ fun LyricsSourcesDialog(
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val savedOrder by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val prioritizeSyllableSync by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
     val paxSenixApiKey by AppSettings.paxSenixApiKey.collectAsStateWithLifecycle()
     var showPaxSenixKeyDialog by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(ALERT_CORNER)
+    val resolvedHazeState = LocalEffectiveDialogHazeState.current ?: hazeState
+    val inMornyeOverlay = LocalMornyeDialogOwned.current
+    val mornyeCardModifier = LocalMornyeDialogCardModifier.current
 
-    val effectiveScope = animatedScope ?: LocalIosModalScope.current
-    val animModifier = if (effectiveScope != null) {
+    val effectiveScope = if (inMornyeOverlay) null else animatedScope ?: LocalIosModalScope.current
+    val animModifier = if (inMornyeOverlay) {
+        mornyeCardModifier
+    } else if (effectiveScope != null) {
         with(effectiveScope) {
             Modifier.animateEnterExit(
-                enter = IosMotion.modalCardEnter(reduceAnimation),
-                exit = IosMotion.modalCardExit(reduceAnimation),
+                enter = IosMotion.modalCardEnter(rememberReduceMotion()),
+                exit = IosMotion.modalCardExit(rememberReduceMotion()),
             )
         }
     } else Modifier
@@ -110,7 +115,7 @@ fun LyricsSourcesDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SCRIM_COLOR)
+            .then(if (inMornyeOverlay) Modifier else Modifier.background(SCRIM_COLOR))
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -128,7 +133,7 @@ fun LyricsSourcesDialog(
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(
-                            state = hazeState,
+                            state = resolvedHazeState,
                             style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                         )
                     },
@@ -215,13 +220,13 @@ fun LyricsSourcesDialog(
         }
     }
 
-    IosModalContainer(
+    MornyeDialogOverlay(
         visible = showPaxSenixKeyDialog,
         onDismiss = { showPaxSenixKeyDialog = false },
     ) {
         var input by remember(paxSenixApiKey) { mutableStateOf(paxSenixApiKey) }
         PaxSenixApiKeyAlert(
-            hazeState = hazeState,
+            hazeState = resolvedHazeState,
             keyInput = input,
             onKeyInputChange = { input = it },
             onSave = {
@@ -229,7 +234,6 @@ fun LyricsSourcesDialog(
                 showPaxSenixKeyDialog = false
             },
             onDismiss = { showPaxSenixKeyDialog = false },
-            animatedScope = this,
         )
     }
 }
@@ -244,6 +248,7 @@ private fun PaxSenixApiKeyAlert(
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
+    ProtectCredentialScreen()
     AlertScaffold(hazeState = hazeState, onDismiss = onDismiss, animatedScope = animatedScope) {
         Column(
             modifier = Modifier

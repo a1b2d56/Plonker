@@ -3,6 +3,7 @@ package com.music.bitchord.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,18 +72,26 @@ fun AccountProfileSelector(
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
     var managing by remember { mutableStateOf(false) }
+    var pendingRemovalId by remember(managing, accounts) { mutableStateOf<String?>(null) }
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val shape = MaterialTheme.shapes.extraLarge
+    val resolvedHazeState = LocalEffectiveDialogHazeState.current ?: hazeState
+    val inMornyeOverlay = LocalMornyeDialogOwned.current
+    val mornyeCardModifier = LocalMornyeDialogCardModifier.current
 
-    val cardAnimationModifier = if (animatedScope != null) {
-        with(animatedScope) {
-            Modifier.animateEnterExit(
-                enter = IosMotion.modalCardEnter(reduceAnimation),
-                exit = IosMotion.modalCardExit(reduceAnimation),
-            )
-        }
-    } else Modifier
+    val cardAnimationModifier = if (inMornyeOverlay) {
+        mornyeCardModifier
+    } else {
+        val effectiveScope = animatedScope ?: LocalIosModalScope.current
+        if (effectiveScope != null) {
+            with(effectiveScope) {
+                Modifier.animateEnterExit(
+                    enter = IosMotion.modalCardEnter(rememberReduceMotion()),
+                    exit = IosMotion.modalCardExit(rememberReduceMotion()),
+                )
+            }
+        } else Modifier
+    }
 
     val surface = MaterialTheme.colorScheme.surface
     val dark = surface.luminance() < 0.5f
@@ -100,8 +111,16 @@ fun AccountProfileSelector(
         )
     }
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .48f))
-            .clickable(onClick = onDismiss),
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (inMornyeOverlay) Modifier else Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = .48f)),
+            )
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onDismiss,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
@@ -118,7 +137,7 @@ fun AccountProfileSelector(
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(
-                            state = hazeState,
+                            state = resolvedHazeState,
                             style = style,
                         )
                     },
@@ -149,13 +168,33 @@ fun AccountProfileSelector(
                 items(account.profiles.size) { index ->
                     val profile = account.profiles[index]
                     ProfileRow(profile, account.accountId == activeAccountId && profile.profileId == activeProfileId,
-                        managing, { onSelect(account, profile); onDismiss() }, { onRemoveAccount(account) })
+                        managing, { onSelect(account, profile); onDismiss() }, { pendingRemovalId = account.accountId })
                 }
                 }
                 item { SelectorAction(SfIcons.Add, stringResource(R.string.add_account), onClick = onAddAccount) }
                 item { SelectorAction(SfIcons.Close, stringResource(R.string.manage_accounts)) { managing = !managing } }
                 item { SelectorAction(SfIcons.Settings, stringResource(R.string.settings), onClick = onOpenSettings) }
             }
+        }
+    }
+    // The selector already lives in the dialog host. Keep its confirmation
+    // directly above it so Cancel and Back return to the same list position.
+    CompositionLocalProvider(LocalMornyeDialogPortal provides null) {
+        MornyeDialogOverlay(item = pendingRemovalId, onDismiss = { pendingRemovalId = null }) { id ->
+            val account = accounts.firstOrNull { it.accountId == id } ?: return@MornyeDialogOverlay
+            ConfirmationAlert(
+                title = stringResource(R.string.confirm_sign_out_youtube),
+                description = account.email.ifBlank { account.name },
+                confirmLabel = stringResource(R.string.sign_out),
+                destructive = true,
+                onConfirm = {
+                    if (pendingRemovalId == id) {
+                        pendingRemovalId = null
+                        onRemoveAccount(account)
+                    }
+                },
+                onDismiss = { pendingRemovalId = null },
+            )
         }
     }
 }

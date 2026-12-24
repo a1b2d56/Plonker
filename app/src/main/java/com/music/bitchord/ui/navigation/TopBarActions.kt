@@ -1,14 +1,12 @@
 package com.music.bitchord.ui.navigation
 
 import android.content.Intent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -17,15 +15,20 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,15 +42,14 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.SongSort
-import com.music.bitchord.localizedLabel
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.TopBarAccountButton
 import com.music.bitchord.ui.components.TopBarDownloadButton
+import com.music.bitchord.ui.components.MORNYE_GLASS_SCALE
 import com.music.bitchord.ui.components.menuAnchor
+import com.music.bitchord.ui.components.mornyeGlassPress
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.screens.sortedForDetail
 
@@ -74,13 +76,10 @@ fun TopBarActions(
     partyServerStatus: ServerConnectionState,
     updateNotice: AppUpdateChecker.UpdateInfo?,
     onShowUpdate: () -> Unit,
-    librarySort: LibrarySort,
-    librarySortMenuOpen: Boolean,
-    onLibrarySortMenuOpenChange: (Boolean) -> Unit,
     detailSearching: Boolean,
     onToggleDetailSearching: () -> Unit,
-    /** The release page's song-sort menu, or a device folder's sort-and-view menu. */
-    onOpenSortMenu: () -> Unit,
+    /** The visible list's id (null for a Library grid) and its button in window coordinates. */
+    onOpenSortMenu: (String?, Rect) -> Unit,
     songSort: SongSort,
     openBrowseMenu: (BrowseTarget) -> Unit,
     downloadIdFor: (String?) -> String?,
@@ -153,7 +152,10 @@ fun TopBarActions(
     // be mistaken for a per-page action — Home, at rest.
     if (route == null && detail == null && selectedTab == TAB_HOME) {
         updateNotice?.let { update ->
-            IconButton(onClick = onShowUpdate) {
+            IconButton(
+                onClick = onShowUpdate,
+                modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
+            ) {
                 Icon(
                     // An arrow rising out of a bar, not the
                     // little phone-with-an-arrow: at 24dp the
@@ -179,6 +181,7 @@ fun TopBarActions(
                     navigator.push(AppRoute.History)
                     viewModel.loadHistory()
                 },
+                modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
             ) {
                 Icon(
                     Icons.Rounded.History,
@@ -187,38 +190,8 @@ fun TopBarActions(
                 )
             }
         }
-        // Left of the account photo, and only on a Library
-        // "Show all" grid — the same control the Downloads
-        // folder offers (see `LocalSearchField`), adapted to
-        // the one thing a playlist or album card carries: a
-        // title.
         if (route is AppRoute.LibraryShowAll) {
-            Box {
-                IconButton(onClick = { onLibrarySortMenuOpenChange(true) }) {
-                    Icon(
-                        Icons.Rounded.Sort,
-                        contentDescription = stringResource(R.string.sort_library),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                DropdownMenu(
-                    expanded = librarySortMenuOpen,
-                    onDismissRequest = { onLibrarySortMenuOpenChange(false) },
-                ) {
-                    LibrarySort.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.localizedLabel()) },
-                            trailingIcon = if (option == librarySort) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null) }
-                            } else null,
-                            onClick = {
-                                AppSettings.setLibrarySort(option)
-                                onLibrarySortMenuOpenChange(false)
-                            },
-                        )
-                    }
-                }
-            }
+            SortButton(stringResource(R.string.sort_library)) { onOpenSortMenu(null, it) }
         }
         // Sort, only on an album or playlist page or a device
         // folder — an artist page has no single track list to
@@ -232,7 +205,10 @@ fun TopBarActions(
         if ((isReleaseDetail || isLocalDetail) && detail != null) {
             val releaseSongs = (detail.songs as? UiState.Success)?.data.orEmpty()
             if (releaseSongs.isNotEmpty()) {
-                IconButton(onClick = onToggleDetailSearching) {
+                IconButton(
+                    onClick = onToggleDetailSearching,
+                    modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
+                ) {
                     Icon(
                         if (detailSearching) Icons.Rounded.Close else BitChordIcons.Search,
                         contentDescription = stringResource(
@@ -242,21 +218,9 @@ fun TopBarActions(
                     )
                 }
             }
-            // The menu itself is [FrostedSortMenu], composed
-            // with the app's other frosted overlays further
-            // down — in the main hierarchy, where the haze
-            // can see the content it blurs.
-            IconButton(
-                onClick = onOpenSortMenu,
-            ) {
-                Icon(
-                    Icons.Rounded.Sort,
-                    contentDescription = stringResource(
-                        if (isLocalDetail) R.string.sort_music else R.string.sort_songs,
-                    ),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            SortButton(
+                stringResource(if (isLocalDetail) R.string.sort_music else R.string.sort_songs),
+            ) { onOpenSortMenu(detail.browseId, it) }
             if (isReleaseDetail && releaseSongs.isNotEmpty()) {
                 // The page's own tracks, in the order the page
                 // shows them, so the sheet has them already and
@@ -267,7 +231,9 @@ fun TopBarActions(
                 // off, which is what the download record groups
                 // them under.
                 IconButton(
-                    modifier = Modifier.menuAnchor(),
+                    modifier = Modifier
+                        .mornyeGlassPress(MORNYE_GLASS_SCALE)
+                        .menuAnchor(),
                     onClick = {
                         openBrowseMenu(BrowseTarget(
                             browseId = detail.browseId,
@@ -312,6 +278,7 @@ fun TopBarActions(
                     }
                     context.startActivity(Intent.createChooser(sendIntent, detail.title))
                 },
+                modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
             ) {
                 Icon(
                     Icons.Rounded.IosShare,
@@ -341,6 +308,20 @@ fun TopBarActions(
             },
             onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
         )
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun SortButton(description: String, onOpen: (Rect) -> Unit) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    IconButton(
+        onClick = { onOpen(bounds) },
+        modifier = Modifier
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .mornyeGlassPress(MORNYE_GLASS_SCALE),
+    ) {
+        Icon(Icons.Rounded.Sort, contentDescription = description, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 

@@ -872,7 +872,7 @@ private fun SleepTimerPicker(
             subtitle = when {
                 countdown != null -> stringResource(R.string.pause_countdown, countdown)
                 afterTrack -> stringResource(R.string.pause_after_song)
-                else -> stringResource(R.string.pause_after_a_while)
+                else -> null
             },
             onBack = onBack,
         )
@@ -919,13 +919,9 @@ private fun SleepTimerPicker(
     }
 }
 
-/**
- * Back arrow, title and a line under it — the top of both sleep timer pages.
- * The title at the size of a menu row's label, as the heading of a menu's own
- * sub-page, not a page's.
- */
+/** Menu page title with an optional status line. */
 @Composable
-private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit) {
+private fun SleepTimerHeader(title: String, subtitle: String? = null, onBack: () -> Unit) {
     val colors = iosMenuColors()
     Row(
         modifier = Modifier
@@ -951,12 +947,14 @@ private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit
                 ),
                 color = colors.label,
             )
-            Text(
-                text = subtitle,
-                fontSize = 14.sp,
-                lineHeight = 17.sp,
-                color = colors.secondaryLabel,
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 14.sp,
+                    lineHeight = 17.sp,
+                    color = colors.secondaryLabel,
+                )
+            }
         }
     }
 }
@@ -981,7 +979,6 @@ private fun CustomSleepTimerPage(
     Column(Modifier.fillMaxWidth()) {
         SleepTimerHeader(
             title = stringResource(R.string.sleep_timer_custom),
-            subtitle = stringResource(R.string.pause_after_a_while),
             onBack = onBack,
         )
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
@@ -1321,6 +1318,7 @@ private fun PlaybackSpeedPicker(palette: ArtworkPalette, onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             IosSlider(
                 value = currentSpeed,
+                valueLabel = String.format(Locale.US, "%.2f×", currentSpeed),
                 onValueChange = { raw ->
                     val rounded = (kotlin.math.round(raw * 20f) / 20f).coerceIn(0.5f, 2.0f)
                     // The slider ticks each step itself.

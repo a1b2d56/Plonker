@@ -1,6 +1,13 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.SearchField
+import com.music.bitchord.ui.components.rememberPinchGridState
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -72,6 +79,7 @@ import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
 import com.music.bitchord.ui.motion.Reveal
+import com.music.bitchord.ui.motion.rememberRevealedSections
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -160,8 +168,9 @@ fun LibraryScreen(
     val queries = remember { mutableStateMapOf<String, String>() }
     val query = queries[segment.name].orEmpty()
     val setQuery: (String) -> Unit = { value -> queries[segment.name] = value }
-    val revealedSections = remember { mutableSetOf<Any>() }
+    val revealedSections = rememberRevealedSections()
 
+    val loadedAlpha = rememberMornyeLoadedAlphaState(state)
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -170,7 +179,9 @@ fun LibraryScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .mornyeLoadedReveal(loadedAlpha),
             contentPadding = contentPadding,
         ) {
             if (showTitle) {
@@ -684,15 +695,20 @@ fun LibraryGridPage(
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
     val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        val pinchGrid = rememberPinchGridState(grid.columns)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(grid.columns),
+            columns = GridCells.Fixed(pinchGrid.columns),
             state = gridState,
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+            modifier = Modifier
+                .then(pinchGrid.gridModifier)
+                .padding(horizontal = PAGE_GUTTER),
         ) {
             if (onNewPlaylist != null) {
                 item(key = "leading") {
@@ -701,7 +717,14 @@ fun LibraryGridPage(
                         label = stringResource(Res.string.new_playlist),
                         subtitle = stringResource(Res.string.saved_to_youtube_music),
                         onClick = onNewPlaylist,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                placementSpec = MornyeMotion.glassMorphSpring<IntOffset>(
+                                    pace = pace,
+                                    reduceMotion = reduceMotion,
+                                ),
+                            ),
                     )
                 }
             }
@@ -710,7 +733,14 @@ fun LibraryGridPage(
                     item = item,
                     onClick = { onItemClick(item) },
                     onLongPress = { onItemLongPress(item) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            placementSpec = MornyeMotion.glassMorphSpring<IntOffset>(
+                                pace = pace,
+                                reduceMotion = reduceMotion,
+                            ),
+                        ),
                     isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
                 )
             }

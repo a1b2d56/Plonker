@@ -5,6 +5,10 @@ import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.ui.components.menuAnchor
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMornyeIconPopScale
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -94,6 +98,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
@@ -1054,7 +1059,7 @@ private fun InlineQueueRow(
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val settle: () -> Unit = {
         scope.launch {
-            swipeOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+            swipeOffset.animateTo(0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow))
         }
     }
 
@@ -1433,14 +1438,18 @@ private fun QueueModePill(
     dimmed: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val tap = rememberTapWindow(tapWindowMs)
     val interaction = remember { MutableInteractionSource() }
     val ink = LocalPlayerInk.current
+    val iconPop = rememberMornyeIconPopScale(triggerKey = icon to active, popScale = 1.16f)
     // The player's ink can turn dark over a bright sleeve; the lit glyph takes
     // whichever of black and white stands off it.
     val litGlyph = if (ink.luminance() > 0.5f) Color.Black else Color.White
-    val fill by animateColorAsState(ink.copy(alpha = if (active) 0.88f else 0.12f), label = "queuePillFill")
-    val glyph by animateColorAsState(if (active) litGlyph else ink, label = "queuePillGlyph")
+    val colorSpec = MornyeMotion.effectsFastSpring<Color>(pace = pace, reduceMotion = reduceMotion)
+    val fill by animateColorAsState(ink.copy(alpha = if (active) 0.88f else 0.12f), colorSpec, label = "queuePillFill")
+    val glyph by animateColorAsState(if (active) litGlyph else ink, colorSpec, label = "queuePillGlyph")
     Box(
         modifier = modifier
             .height(48.dp)
@@ -1472,7 +1481,17 @@ private fun QueueModePill(
                 .indication(interaction, ripple(color = if (active) litGlyph else ink)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(iconSize))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = glyph,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        scaleX = iconPop
+                        scaleY = iconPop
+                    },
+            )
         }
     }
 }

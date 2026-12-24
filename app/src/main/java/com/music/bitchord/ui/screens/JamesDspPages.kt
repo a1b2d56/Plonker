@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -29,6 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -333,22 +338,36 @@ internal fun GraphicEqPage(geq: JamesDspSettings.GraphicEq) {
         )
     }
 
-    val index = editing
-    if (index != null && index in nodes.indices) {
+    val validEditingIndex = editing?.takeIf { it in nodes.indices }
+    MornyeDialogOverlay(
+        item = validEditingIndex,
+        onDismiss = { editing = null },
+    ) { index ->
         val original = nodes[index]
         var frequency by remember(index) {
             mutableStateOf(original.first.toFloat().coerceIn(20f, 20000f))
         }
         var gain by remember(index) { mutableStateOf(original.second.toFloat()) }
 
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Node ${index + 1}") },
-            text = {
+        AlertScaffold(onDismiss = { editing = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Node ${index + 1}",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
                 Column(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp),
                 ) {
                     JdspSlider(
                         title = "Frequency",
@@ -371,33 +390,38 @@ internal fun GraphicEqPage(geq: JamesDspSettings.GraphicEq) {
                         onChange = { gain = it },
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = geq.enabled,
-                    onClick = {
-                        val updated = nodes.toMutableList()
-                        updated[index] = frequency.toDouble() to gain.toDouble()
-                        JamesDspPrefs.setGeqNodes(JamesDspGraphicEq.formatNodes(updated))
-                        editing = null
-                    },
-                ) { Text("Apply") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        enabled = geq.enabled,
-                        onClick = {
-                            val updated = nodes.toMutableList()
-                            updated.removeAt(index)
-                            JamesDspPrefs.setGeqNodes(JamesDspGraphicEq.formatNodes(updated))
-                            editing = null
-                        },
-                    ) { Text("Delete") }
-                    TextButton(onClick = { editing = null }) { Text("Cancel") }
-                }
-            },
-        )
+            }
+            AlertRule()
+            AlertAction(
+                label = "Apply",
+                emphasised = true,
+                enabled = geq.enabled,
+                onClick = {
+                    val updated = nodes.toMutableList()
+                    updated[index] = frequency.toDouble() to gain.toDouble()
+                    JamesDspPrefs.setGeqNodes(JamesDspGraphicEq.formatNodes(updated))
+                    editing = null
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Delete",
+                destructive = true,
+                enabled = geq.enabled,
+                onClick = {
+                    val updated = nodes.toMutableList()
+                    updated.removeAt(index)
+                    JamesDspPrefs.setGeqNodes(JamesDspGraphicEq.formatNodes(updated))
+                    editing = null
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Cancel",
+                emphasised = false,
+                onClick = { editing = null },
+            )
+        }
     }
 }
 
@@ -453,10 +477,7 @@ internal fun ParametricEqPage(peq: JamesDspSettings.ParametricEq) {
         )
     }
 
-    SettingsGroup(
-        header = "Bands",
-        footer = "Tap a band to change its frequency, gain, Q or filter type.",
-    ) {
+    SettingsGroup(header = "Bands") {
         if (bands.isEmpty()) {
             Text(
                 text = "No bands yet",
@@ -520,8 +541,11 @@ internal fun ParametricEqPage(peq: JamesDspSettings.ParametricEq) {
         )
     }
 
-    val index = editing
-    if (index != null && index in bands.indices) {
+    val validBandIndex = editing?.takeIf { it in bands.indices }
+    MornyeDialogOverlay(
+        item = validBandIndex,
+        onDismiss = { editing = null },
+    ) { index ->
         val original = bands[index]
         var filterType by remember(index) { mutableStateOf(original.filterType) }
         var frequency by remember(index) {
@@ -530,14 +554,25 @@ internal fun ParametricEqPage(peq: JamesDspSettings.ParametricEq) {
         var gain by remember(index) { mutableStateOf(original.gain.toFloat()) }
         var q by remember(index) { mutableStateOf(original.q.toFloat()) }
 
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Band ${index + 1}") },
-            text = {
+        AlertScaffold(onDismiss = { editing = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Band ${index + 1}",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
                 Column(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp),
                 ) {
                     JdspChoiceRow(
                         title = "Filter type",
@@ -575,38 +610,43 @@ internal fun ParametricEqPage(peq: JamesDspSettings.ParametricEq) {
                         onChange = { q = it.coerceIn(0.1f, 10f) },
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = peq.enabled,
-                    onClick = {
-                        val updated = ParametricEqBandList().apply { addAll(bands) }
-                        updated[index] = ParametricEqBand(
-                            frequency.toDouble(),
-                            gain.toDouble(),
-                            q.toDouble(),
-                            filterType,
-                        )
-                        JamesDspPrefs.setPeqBands(updated.serialize())
-                        editing = null
-                    },
-                ) { Text("Apply") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        enabled = peq.enabled,
-                        onClick = {
-                            val updated = ParametricEqBandList().apply { addAll(bands) }
-                            updated.removeAt(index)
-                            JamesDspPrefs.setPeqBands(updated.serialize())
-                            editing = null
-                        },
-                    ) { Text("Delete") }
-                    TextButton(onClick = { editing = null }) { Text("Cancel") }
-                }
-            },
-        )
+            }
+            AlertRule()
+            AlertAction(
+                label = "Apply",
+                emphasised = true,
+                enabled = peq.enabled,
+                onClick = {
+                    val updated = ParametricEqBandList().apply { addAll(bands) }
+                    updated[index] = ParametricEqBand(
+                        frequency.toDouble(),
+                        gain.toDouble(),
+                        q.toDouble(),
+                        filterType,
+                    )
+                    JamesDspPrefs.setPeqBands(updated.serialize())
+                    editing = null
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Delete",
+                destructive = true,
+                enabled = peq.enabled,
+                onClick = {
+                    val updated = ParametricEqBandList().apply { addAll(bands) }
+                    updated.removeAt(index)
+                    JamesDspPrefs.setPeqBands(updated.serialize())
+                    editing = null
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Cancel",
+                emphasised = false,
+                onClick = { editing = null },
+            )
+        }
     }
 }
 
@@ -738,8 +778,8 @@ internal fun DdcPage(ddc: JamesDspSettings.Ddc, onPick: () -> Unit) {
         )
         RowDivider()
         SettingsRow(
-            title = "Import DDC file",
-            subtitle = "Add a .vdc profile from storage",
+            title = "Import DDC profile",
+            value = ".vdc",
             onClick = onPick,
         )
     }
@@ -768,7 +808,7 @@ internal fun ConvolverPage(convolver: JamesDspSettings.Convolver, onPick: () -> 
         RowDivider()
         SettingsRow(
             title = "Import impulse response",
-            subtitle = "Add a .wav or .irs file from storage",
+            value = ".wav, .irs",
             onClick = onPick,
         )
     }
@@ -822,7 +862,7 @@ internal fun LiveprogPage(liveprog: JamesDspSettings.Liveprog, onPick: () -> Uni
         RowDivider()
         SettingsRow(
             title = "Import EEL2 script",
-            subtitle = "Add a .eel script from storage",
+            value = ".eel",
             onClick = onPick,
         )
     }
@@ -1002,13 +1042,13 @@ internal fun PresetsPage(
         RowDivider()
         SettingsRow(
             title = "Import preset",
-            subtitle = "Open a .tar preset archive",
+            value = ".tar",
             onClick = onImport,
         )
         RowDivider()
         SettingsRow(
             title = "Export current settings",
-            subtitle = "Save current settings as a .tar archive",
+            value = ".tar",
             onClick = onExport,
         )
     }
@@ -1088,53 +1128,93 @@ internal fun PresetsPage(
         }
     }
 
-    val target = renameTarget
-    if (target != null) {
-        AlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text("Rename preset") },
-            text = {
+    MornyeDialogOverlay(
+        item = renameTarget,
+        onDismiss = { renameTarget = null },
+    ) { target ->
+        AlertScaffold(onDismiss = { renameTarget = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Rename preset",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val newName = JamesDspPresets.sanitizeName(renameText)
-                        val renamed = target.renameTo(JamesDspPresets.file(context, newName))
-                        renameTarget = null
-                        onStatus(if (renamed) "Renamed to $newName" else "Rename failed")
-                    },
-                ) { Text("Rename") }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
-            },
-        )
+            }
+            AlertRule()
+            AlertAction(
+                label = "Rename",
+                emphasised = true,
+                onClick = {
+                    val newName = JamesDspPresets.sanitizeName(renameText)
+                    val renamed = target.renameTo(JamesDspPresets.file(context, newName))
+                    renameTarget = null
+                    onStatus(if (renamed) "Renamed to $newName" else "Rename failed")
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Cancel",
+                emphasised = false,
+                onClick = { renameTarget = null },
+            )
+        }
     }
 
-    val doomed = deleteTarget
-    if (doomed != null) {
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete preset?") },
-            text = { Text("${doomed.nameWithoutExtension} will be removed from this device.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val deleted = doomed.delete()
-                        deleteTarget = null
-                        onStatus(if (deleted) "Deleted ${doomed.nameWithoutExtension}" else "Delete failed")
-                    },
-                ) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
-            },
-        )
+    MornyeDialogOverlay(
+        item = deleteTarget,
+        onDismiss = { deleteTarget = null },
+    ) { doomed ->
+        AlertScaffold(onDismiss = { deleteTarget = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Delete preset?",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "${doomed.nameWithoutExtension} will be removed from this device.",
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            AlertRule()
+            AlertAction(
+                label = "Delete",
+                destructive = true,
+                onClick = {
+                    val deleted = doomed.delete()
+                    deleteTarget = null
+                    onStatus(if (deleted) "Deleted ${doomed.nameWithoutExtension}" else "Delete failed")
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Cancel",
+                emphasised = false,
+                onClick = { deleteTarget = null },
+            )
+        }
     }
 }
 
@@ -1212,16 +1292,29 @@ internal fun ProfilesPage() {
         }
     }
 
-    val active = picker
-    if (active != null) {
-        AlertDialog(
-            onDismissRequest = { picker = null },
-            title = { Text(active.label) },
-            text = {
+    MornyeDialogOverlay(
+        item = picker,
+        onDismiss = { picker = null },
+    ) { active ->
+        AlertScaffold(onDismiss = { picker = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = active.label,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
                 Column(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp),
                 ) {
                     PickerRow("None", active.current == null) {
                         active.onPick(null)
@@ -1234,11 +1327,14 @@ internal fun ProfilesPage() {
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { picker = null }) { Text("Close") }
-            },
-        )
+            }
+            AlertRule()
+            AlertAction(
+                label = "Close",
+                emphasised = true,
+                onClick = { picker = null },
+            )
+        }
     }
 }
 

@@ -3,7 +3,7 @@ package com.music.bitchord.ui.motion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,37 +14,21 @@ import kotlin.math.abs
  * Shared spring presets and velocity helpers for interactive controls.
  */
 object Motion {
-    val snappy: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.72f,
-        stiffness = 620f,
-    )
-
-    val gentle: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.86f,
-        stiffness = 320f,
-    )
-
-    val bouncy: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.55f,
-        stiffness = 480f,
-    )
-
-    val knob: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.62f,
-        stiffness = 700f,
-    )
+    val snappy: FiniteAnimationSpec<Float> = MornyeMotion.SNAPPY.spec()
+    val gentle: FiniteAnimationSpec<Float> = MornyeMotion.STANDARD.spec()
+    val knob: FiniteAnimationSpec<Float> = MornyeMotion.GLASS_PRESS.spec()
 
     val drain: FiniteAnimationSpec<Float> = tween(durationMillis = 220)
 
-    val pillLeading: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.78f,
-        stiffness = 780f,
-    )
+    val pillLeading: FiniteAnimationSpec<Float> = MornyeMotion.CARRY.spec()
 
-    val pillTrailing: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.9f,
-        stiffness = 420f,
-    )
+    val pillTrailing: FiniteAnimationSpec<Float> = MornyeMotion.STANDARD.spec()
+
+    fun pillLeadingSpec(pace: Float, reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        MornyeMotion.carrySpring(pace = pace, reduceMotion = reduceMotion)
+
+    fun pillTrailingSpec(pace: Float, reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion)
 }
 
 /**
@@ -61,11 +45,17 @@ fun squashFromVelocity(velocity: Float, max: Float = 0.42f): Float =
 @Composable
 fun rememberTravel(
     target: Float,
-    spec: FiniteAnimationSpec<Float> = Motion.knob,
+    spec: FiniteAnimationSpec<Float> = MornyeMotion.snappySpring(
+        pace = rememberMotionPace(),
+        reduceMotion = rememberReduceMotion(),
+    ),
 ): Travel {
+    val reduceMotion = rememberReduceMotion()
     val animatable = remember { Animatable(target) }
-    LaunchedEffect(target) {
-        if (animatable.value != target) animatable.animateTo(target, spec)
+    LaunchedEffect(target, reduceMotion) {
+        if (animatable.value != target) {
+            animatable.animateTo(target, if (reduceMotion) snap() else spec)
+        }
     }
     return remember(animatable) { Travel(animatable) }
 }

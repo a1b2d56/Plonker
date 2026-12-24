@@ -3,9 +3,10 @@ package com.music.bitchord.ui.player
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.scaleMillis
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -145,6 +146,8 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
     var coverLoaded: () -> Boolean = { true }
     /** Whether there is a next track for a swipe to go to. */
     var hasNext = true
+    /** User animation speed multiplier. */
+    var motionPace: Float = 1f
 
     // ---- What the layers draw with.
     private var dragging by mutableStateOf(false)
@@ -153,9 +156,13 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
     private val settle = Animatable(0f)
     private val fade = Animatable(1f)
     private val hintSettle = Animatable(0f)
+    private val coverBloom = Animatable(1f)
 
     /** Sideways offset of the art, in pixels. */
     fun offset(): Float = if (dragging) dragOffset.floatValue else settle.value
+
+    /** Subtle cover bloom scale (`0.94f -> 1f`) when skipping to a new track. */
+    fun scale(): Float = coverBloom.value
 
     /**
      * The art's opacity. In the banner, never whole while the picture is
@@ -237,9 +244,9 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
         job = scope.launch {
             settle.snapTo(from)
             if (reduced) {
-                settle.animateTo(0f, tween(REDUCED_RETURN_MS))
+                settle.animateTo(0f, tween(scaleMillis(REDUCED_RETURN_MS, motionPace)))
             } else {
-                settle.animateTo(0f, spring(SPRING_BACK_DAMPING, ART_STIFFNESS))
+                settle.animateTo(0f, MornyeMotion.snappySpring(pace = motionPace, reduceMotion = false))
             }
         }
     }
@@ -256,7 +263,7 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
         val exit = scope.launch {
             settle.snapTo(from)
             if (reduced) {
-                settle.animateTo(0f, tween(REDUCED_RETURN_MS))
+                settle.animateTo(0f, tween(scaleMillis(REDUCED_RETURN_MS, motionPace)))
             } else {
                 exitTo(direction)
             }
@@ -264,7 +271,7 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
         exitJob = exit
         waitJob = scope.launch {
             exit.join()
-            delay(COMMIT_WAIT_MS)
+            delay(scaleMillis(COMMIT_WAIT_MS.toInt(), motionPace).toLong())
             // No change came: the same song, back from the side it left by.
             exitDir = 0
             if (!reduced) enter(fromDirection = -direction)
@@ -277,7 +284,7 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
         dragging = false
         scope.launch {
             hintSettle.snapTo(hintFrom)
-            hintSettle.animateTo(0f, tween(HINT_FADE_MS))
+            hintSettle.animateTo(0f, tween(scaleMillis(HINT_FADE_MS, motionPace)))
         }
         return from
     }
@@ -318,10 +325,11 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
                 // at a time, nothing moving sideways.
                 exiting?.join()
                 settle.snapTo(0f)
-                fade.animateTo(0f, tween(REDUCED_FADE_MS, easing = LinearEasing))
+                val halfFade = tween<Float>(scaleMillis(REDUCED_FADE_MS, motionPace), easing = LinearEasing)
+                fade.animateTo(0f, halfFade)
                 shownKey = key
                 awaitCover()
-                fade.animateTo(1f, tween(REDUCED_FADE_MS, easing = LinearEasing))
+                fade.animateTo(1f, halfFade)
                 return@launch
             }
             if (exiting != null) exiting.join() else exitTo(direction)
@@ -332,15 +340,15 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
     }
 
     private suspend fun exitTo(direction: Int) {
+        val exitSpec = MornyeMotion.fastLeavingSpec<Float>(pace = motionPace, reduceMotion = false)
         if (banner) {
             val target = -direction * widthPx * BANNER_EXIT_FRACTION
-            // Children of the caller, so cancelling the change stops both.
             coroutineScope {
-                launch { fade.animateTo(0f, tween(EXIT_MS, easing = FastOutLinearInEasing)) }
-                settle.animateTo(target, tween(EXIT_MS, easing = FastOutLinearInEasing))
+                launch { fade.animateTo(0f, exitSpec) }
+                settle.animateTo(target, exitSpec)
             }
         } else {
-            settle.animateTo(-direction * widthPx, tween(EXIT_MS, easing = FastOutLinearInEasing))
+            settle.animateTo(-direction * widthPx, exitSpec)
         }
     }
 
@@ -349,9 +357,11 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
         val start = fromDirection * widthPx * (if (banner) BANNER_EXIT_FRACTION else ENTER_FRACTION)
         settle.snapTo(start)
         fade.snapTo(0f)
+        coverBloom.snapTo(0.94f)
         coroutineScope {
-            launch { fade.animateTo(1f, tween(ENTER_FADE_MS, easing = LinearEasing)) }
-            settle.animateTo(0f, spring(ENTER_DAMPING, ART_STIFFNESS))
+            launch { fade.animateTo(1f, MornyeMotion.effectsFastSpring(pace = motionPace, reduceMotion = false)) }
+            launch { settle.animateTo(0f, MornyeMotion.snappySpring(pace = motionPace, reduceMotion = false)) }
+            launch { coverBloom.animateTo(1f, MornyeMotion.glassMorphSpring(pace = motionPace, reduceMotion = false)) }
         }
     }
 
@@ -363,6 +373,7 @@ internal class TrackChangeMotion(initialKey: String, private val scope: Coroutin
     private suspend fun snapRest() {
         settle.snapTo(0f)
         fade.snapTo(1f)
+        coverBloom.snapTo(1f)
     }
 
     private fun cancelAll() {
@@ -417,6 +428,3 @@ private const val HINT_FADE_MS = 150
 private const val REDUCED_RETURN_MS = 150
 /** Each half of Reduce animation's dip: out, then the new cover in. */
 private const val REDUCED_FADE_MS = 110
-private const val ENTER_DAMPING = 0.85f
-private const val SPRING_BACK_DAMPING = 0.75f
-private const val ART_STIFFNESS = 400f

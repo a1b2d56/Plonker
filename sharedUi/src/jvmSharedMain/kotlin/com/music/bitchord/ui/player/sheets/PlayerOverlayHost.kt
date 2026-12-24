@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.player.sheets
 
+import com.music.bitchord.ui.components.rememberLatchedDismissVisible
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import com.music.bitchord.ui.player.lyrics.LyricsShareRequest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -110,9 +113,18 @@ internal fun PlayerOverlayHost(
             },
         )
     }
-    if (lyricsOffsetOpen) {
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
+    val lyricsOffsetMounted = rememberLatchedDismissVisible(
+        requestedVisible = lyricsOffsetOpen,
+        pace = pace,
+        reduceMotion = reduceMotion,
+        onFullyDismissed = {},
+    )
+    if (lyricsOffsetMounted) {
         LyricsOffsetSheet(
             hazeState = hazeState,
+            visible = lyricsOffsetOpen,
             onDismiss = onDismissLyricsOffset,
         )
     }

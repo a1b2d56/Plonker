@@ -23,6 +23,8 @@ import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
 import com.music.bitchord.ui.components.SongRow
 import com.music.bitchord.ui.components.songListSkeleton
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
 
 /**
  * What the account has been listening to, most recent first.
@@ -48,9 +50,12 @@ fun HistoryScreen(
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val loadedAlpha = rememberMornyeLoadedAlphaState(state)
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .mornyeLoadedReveal(loadedAlpha),
         contentPadding = contentPadding,
     ) {
         when (state) {

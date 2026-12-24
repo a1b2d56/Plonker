@@ -93,7 +93,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.data.lyrics.translationLanguageName
-import androidx.compose.material3.AlertDialog
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -114,6 +114,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -157,6 +160,7 @@ import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.languageDisplayNameRes
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.SearchField
+import com.music.bitchord.ui.components.LocalBlockingOverlayRegistry
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.performance.resolvePerformanceRefreshRate
 import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
@@ -375,12 +379,21 @@ fun SettingsScreen(
     ) {
         SettingsPageTitle(stringResource(section?.title ?: R.string.settings))
         if (section == null) {
+            val focusManager = LocalFocusManager.current
+            var searchFocused by remember { mutableStateOf(false) }
+            val dialogOpen = LocalBlockingOverlayRegistry.current?.hasBlockingOverlay == true
+            LaunchedEffect(dialogOpen, searchFocused) {
+                if (dialogOpen && searchFocused) focusManager.clearFocus()
+            }
             SearchField(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
                 onSubmit = {},
                 placeholder = stringResource(R.string.settings_search_hint),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+                modifier = Modifier
+                    .onFocusChanged { searchFocused = it.hasFocus }
+                    .focusGroup()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
             )
 
             SearchableSettingsGroup(search) {
@@ -418,7 +431,7 @@ fun SettingsScreen(
                         title = listenTogetherTitle,
                         subtitle = party.code?.let {
                             stringResource(R.string.listen_together_in_party, it)
-                        } ?: stringResource(R.string.listen_together_subtitle),
+                        },
                         badge = party.members.size.takeIf { party.inParty && it > 1 }?.toString(),
                         onClick = onListenTogether,
                     )
@@ -433,12 +446,10 @@ fun SettingsScreen(
             // [SourceResolver.requestForNow][com.music.bitchord.data.sources.SourceResolver.requestForNow].
             SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
                 val sourceTitle = stringResource(R.string.source)
-                val sourceSubtitle = stringResource(R.string.sources_subtitle)
-                row(sourceTitle, sourceSubtitle, "addon", "lossless") {
+                row(sourceTitle, stringResource(R.string.sources_subtitle), "addon", "lossless") {
                     SettingsRow(
                         icon = SfIcons.Extension,
                         title = sourceTitle,
-                        subtitle = sourceSubtitle,
                         onClick = onSources,
                     )
                 }
@@ -670,18 +681,27 @@ fun SettingsScreen(
         }
     }
 
-    if (confirmClearSongCache) {
+    MornyeDialogOverlay(
+        visible = confirmClearSongCache,
+        onDismiss = { confirmClearSongCache = false },
+    ) {
         ClearSongCacheDialog(onDismiss = { confirmClearSongCache = false })
     }
 
-    if (confirmImport) {
+    MornyeDialogOverlay(
+        visible = confirmImport,
+        onDismiss = { confirmImport = false },
+    ) {
         ImportBackupDialog(
             onDismiss = { confirmImport = false },
             onConfirm = { importPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
         )
     }
 
-    if (showPerformanceWarning) {
+    MornyeDialogOverlay(
+        visible = showPerformanceWarning,
+        onDismiss = { showPerformanceWarning = false },
+    ) {
         PerformanceWarningDialog(
             onDismiss = { showPerformanceWarning = false },
             onOpenBatterySettings = {
@@ -697,7 +717,10 @@ fun SettingsScreen(
         )
     }
 
-    if (showPerformanceConfirmation) {
+    MornyeDialogOverlay(
+        visible = showPerformanceConfirmation,
+        onDismiss = { showPerformanceConfirmation = false },
+    ) {
         PerformanceConfirmationDialog(
             onDismiss = { showPerformanceConfirmation = false },
             onConfirm = {
@@ -732,8 +755,9 @@ internal fun SettingsGroup(
     header: String? = null,
     footer: String? = null,
     topSpacing: Dp = 26.dp,
+    iconInset: Boolean = com.music.bitchord.ui.screens.settings.LocalDefaultSettingsIconInset.current,
     content: @Composable () -> Unit,
-) = com.music.bitchord.ui.screens.settings.SettingsGroup(header, footer, topSpacing, content)
+) = com.music.bitchord.ui.screens.settings.SettingsGroup(header, footer, topSpacing, iconInset, content)
 
 @Composable
 internal fun RowDivider() = com.music.bitchord.ui.screens.settings.RowDivider()

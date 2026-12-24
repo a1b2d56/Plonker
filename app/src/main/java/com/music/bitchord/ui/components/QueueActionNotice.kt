@@ -14,6 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -22,8 +25,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.settings.AppSettings
 
 /** A unique queue result, so repeating the same action restarts its lifetime. */
 data class QueueActionNotice(
@@ -37,16 +38,21 @@ fun QueueActionNoticeHost(
     notice: QueueActionNotice?,
     modifier: Modifier = Modifier,
 ) {
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
 
     AnimatedContent(
         targetState = notice,
         transitionSpec = {
-            if (reduceAnimation) {
+            if (reduceMotion) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
-                (fadeIn() + slideInVertically { height -> height / 2 }) togetherWith
-                    (fadeOut() + slideOutVertically { height -> height / 2 })
+                val enterSpec = MornyeMotion.effectsSpring<Float>(pace = pace)
+                val enterOffsetSpec = MornyeMotion.effectsSpring<androidx.compose.ui.unit.IntOffset>(pace = pace)
+                val exitSpec = MornyeMotion.fastSpring<Float>(pace = pace)
+                val exitOffsetSpec = MornyeMotion.fastSpring<androidx.compose.ui.unit.IntOffset>(pace = pace)
+                (fadeIn(enterSpec) + slideInVertically(enterOffsetSpec) { height -> height / 2 }) togetherWith
+                    (fadeOut(exitSpec) + slideOutVertically(exitOffsetSpec) { height -> height / 2 })
             }
         },
         contentKey = { it?.id },

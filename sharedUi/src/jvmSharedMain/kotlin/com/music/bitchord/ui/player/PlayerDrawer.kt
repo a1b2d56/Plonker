@@ -60,6 +60,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.components.MENU_FROST_ALPHA
 import com.music.bitchord.ui.components.MenuFrostDark
 import com.music.bitchord.ui.components.liveMenuFrost
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import com.music.bitchord.ui.utils.containSheetGestures
 import com.music.bitchord.ui.utils.sheetBoundLeftover
 import dev.chrisbanes.haze.HazeState
@@ -118,6 +121,8 @@ fun PlayerDrawer(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val frost = LocalPlayerFrost.current
 
     // How far the drawer has been dragged down, in pixels. Released, it either
@@ -126,7 +131,7 @@ fun PlayerDrawer(
     var height by remember { mutableIntStateOf(0) }
     val offset by animateFloatAsState(
         targetValue = drag,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion),
         label = "playerDrawerOffset",
     )
     // Fades with the drawer rather than staying at full strength under a sheet
@@ -141,7 +146,12 @@ fun PlayerDrawer(
             isDismissing = true
             shown = false
             coroutineScope.launch {
-                delay(220)
+                delay(
+                    com.music.bitchord.ui.components.KaraokePopupMotion.unmountDelayMs(
+                        pace = pace,
+                        reduceMotion = reduceMotion,
+                    ),
+                )
                 onDismiss()
             }
         }
@@ -151,7 +161,11 @@ fun PlayerDrawer(
 
     val baseScrimAlpha by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(220),
+        animationSpec = if (shown) {
+            MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = reduceMotion)
+        },
         label = "playerDrawerScrimAlpha",
     )
     val scrimAlpha = if (height > 0) (baseScrimAlpha * (1f - offset / height)).coerceIn(0f, 1f) else baseScrimAlpha
@@ -223,18 +237,20 @@ fun PlayerDrawer(
     ) {
         AnimatedVisibility(
             visible = shown,
-            enter = slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.82f,
-                    stiffness = 380f,
-                ),
-            ) { it },
-            exit = slideOutVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = 400f,
-                ),
-            ) { it },
+            enter = if (reduceMotion) {
+                androidx.compose.animation.fadeIn(MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = true))
+            } else {
+                slideInVertically(
+                    animationSpec = MornyeMotion.glassMorphSpring<IntOffset>(pace = pace),
+                ) { it }
+            },
+            exit = if (reduceMotion) {
+                androidx.compose.animation.fadeOut(MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = true))
+            } else {
+                slideOutVertically(
+                    animationSpec = MornyeMotion.fastLeavingSpec<IntOffset>(pace = pace),
+                ) { it }
+            },
         ) {
         Column(
             modifier = Modifier

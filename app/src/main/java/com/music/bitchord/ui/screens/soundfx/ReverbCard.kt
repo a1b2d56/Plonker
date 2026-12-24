@@ -214,6 +214,7 @@ fun ReverbCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = mix,
+                    valueLabel = "${(mix * 100).roundToInt()}%",
                     onValueChange = { AppSettings.setReverbMix(it) },
                     valueRange = 0f..1f,
                     enabled = enabled,
@@ -241,6 +242,7 @@ fun ReverbCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = roomSize,
+                    valueLabel = "${(roomSize * 100).roundToInt()}%",
                     onValueChange = { AppSettings.setReverbRoomSize(it) },
                     valueRange = 0f..1f,
                     enabled = enabled,
@@ -268,6 +270,7 @@ fun ReverbCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = damping,
+                    valueLabel = "${(damping * 100).roundToInt()}%",
                     onValueChange = { AppSettings.setReverbDamping(it) },
                     valueRange = 0f..1f,
                     enabled = enabled,
@@ -319,6 +322,7 @@ fun ReverbCard(
                         Spacer(Modifier.height(6.dp))
                         IosSlider(
                             value = width,
+                            valueLabel = "${(width * 100).roundToInt()}%",
                             onValueChange = { AppSettings.setReverbWidth(it) },
                             valueRange = 0f..1f,
                             enabled = enabled,
@@ -346,6 +350,7 @@ fun ReverbCard(
                         Spacer(Modifier.height(6.dp))
                         IosSlider(
                             value = preDelayMs,
+                            valueLabel = "${preDelayMs.roundToInt()} ms",
                             onValueChange = { AppSettings.setReverbPreDelayMs(it) },
                             valueRange = 0f..120f,
                             enabled = enabled,
@@ -374,6 +379,7 @@ fun ReverbCard(
                         val logLowCut = log10(lowCutHz.coerceIn(20f, 1000f))
                         IosSlider(
                             value = logLowCut,
+                            valueLabel = "${lowCutHz.roundToInt()} Hz",
                             onValueChange = { AppSettings.setReverbLowCutHz(10.0.pow(it.toDouble()).toFloat()) },
                             valueRange = log10(20f)..log10(1000f),
                             enabled = enabled,

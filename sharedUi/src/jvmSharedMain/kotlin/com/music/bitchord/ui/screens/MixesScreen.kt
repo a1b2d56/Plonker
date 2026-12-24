@@ -43,6 +43,8 @@ import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.sharedui.resources.mixes_none
@@ -53,6 +55,7 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.ShelfRow
 import com.music.bitchord.ui.components.SignInBanner
+import com.music.bitchord.ui.components.cardZoomSource
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.feedSkeleton
 import com.music.bitchord.ui.components.longPressMenuClickable
@@ -91,6 +94,7 @@ fun MixesScreen(
     onItemLongPress: ((ShelfItem) -> Unit)? = null,
 ) {
     val sections = remember(state) { (state as? UiState.Success)?.data?.let(::groupMixes) }
+    val loadedAlpha = rememberMornyeLoadedAlphaState(state)
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -99,7 +103,9 @@ fun MixesScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .mornyeLoadedReveal(loadedAlpha),
             contentPadding = contentPadding,
         ) {
             if (title != null) {
@@ -225,6 +231,7 @@ private fun StationTile(
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .cardZoomSource(key = item.browseId, cornerRadius = TILE_CORNER)
             .clip(shape)
             .thumbnailBorder(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -326,6 +333,7 @@ private fun FeatureCard(
     val shape = RoundedCornerShape(FEATURE_CORNER)
     Column(
         modifier = modifier
+            .cardZoomSource(key = item.browseId, cornerRadius = FEATURE_CORNER)
             .clip(shape)
             .thumbnailBorder(shape)
             .background(palette.wash)

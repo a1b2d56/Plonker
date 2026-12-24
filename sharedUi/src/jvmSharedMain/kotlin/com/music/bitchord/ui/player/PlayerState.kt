@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.painter.Painter
 import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -114,8 +115,9 @@ internal class PlayerArtwork(
      * track, because that is what it actually describes and because only Coil
      * can set it back to true.
      */
-    var loaded by mutableStateOf(false)
+    var painter by mutableStateOf<Painter?>(null)
         private set
+    val loaded: Boolean get() = painter != null
 
     /**
      * Which go at this cover we are on, and the reason there is more than one.
@@ -179,7 +181,7 @@ internal class PlayerArtwork(
 
     /** Fed from each painter drawing [request]. */
     fun onState(state: AsyncImagePainter.State) {
-        loaded = state is AsyncImagePainter.State.Success
+        painter = (state as? AsyncImagePainter.State.Success)?.painter
         // Only the failure is latched, and only upwards: the retry that clears
         // it is [failed]'s own effect, and clearing it from a Loading state here
         // would cancel that effect's wait every time the painter passed back

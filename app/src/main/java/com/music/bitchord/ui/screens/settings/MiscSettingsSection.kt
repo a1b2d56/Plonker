@@ -25,10 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -202,7 +204,6 @@ internal fun MiscellaneousSettingsGroup(
             SettingsRow(
                 icon = SfIcons.MusicOff,
                 title = stopMusicOnCloseTitle,
-                subtitle = stringResource(R.string.stop_music_on_close_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = stopOnTaskRemoved,
@@ -217,7 +218,6 @@ internal fun MiscellaneousSettingsGroup(
             SettingsRow(
                 icon = SfIcons.VolumeOff,
                 title = hideVolumeBarTitle,
-                subtitle = stringResource(R.string.hide_volume_bar_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = hideVolumeBar,
@@ -247,7 +247,6 @@ internal fun MiscellaneousSettingsGroup(
             SettingsRow(
                 icon = SfIcons.WebAssetOff,
                 title = hideStatusBarTitle,
-                subtitle = stringResource(R.string.hide_status_bar_in_player_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = hideStatusBarInPlayer,
@@ -262,7 +261,6 @@ internal fun MiscellaneousSettingsGroup(
             SettingsRow(
                 icon = SfIcons.Brightness,
                 title = keepScreenOnTitle,
-                subtitle = stringResource(R.string.keep_screen_on_in_player_subtitle),
                 trailing = {
                     IosSwitch(
                         checked = keepScreenOn,
@@ -392,7 +390,7 @@ internal fun LanguageSettingsGroup(
             SettingsRow(
                 icon = SfIcons.Language,
                 title = appLanguageTitle,
-                subtitle = stringResource(languageDisplayNameRes(selectedLanguage)),
+                value = stringResource(languageDisplayNameRes(selectedLanguage)),
                 onClick = onAppLanguage,
             )
         }
@@ -404,21 +402,40 @@ internal fun PerformanceWarningDialog(
     onDismiss: () -> Unit,
     onOpenBatterySettings: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.high_performance_before_enabling)) },
-        text = { Text(stringResource(R.string.high_performance_battery_warning)) },
-        confirmButton = {
-            TextButton(onClick = onOpenBatterySettings) {
-                Text(stringResource(R.string.open_battery_settings))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.high_performance_before_enabling),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.high_performance_battery_warning),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.open_battery_settings),
+            emphasised = true,
+            onClick = onOpenBatterySettings,
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -426,19 +443,38 @@ internal fun PerformanceConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.enable_high_performance_title)) },
-        text = { Text(stringResource(R.string.enable_high_performance_confirmation)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.enable))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.not_yet))
-            }
-        },
-    )
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.enable_high_performance_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.enable_high_performance_confirmation),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.enable),
+            emphasised = true,
+            onClick = onConfirm,
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.not_yet),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }

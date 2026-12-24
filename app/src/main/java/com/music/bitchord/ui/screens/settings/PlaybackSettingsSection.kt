@@ -63,39 +63,63 @@ internal fun DownloadsSettingsGroup(
             )
         }
         val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
-        row(downloadWifiOnlyTitle, "wi-fi", "cellular", divided = false) {
-            SettingsSubRow(
+        row(downloadWifiOnlyTitle, "wi-fi", "cellular") {
+            SettingsRow(
+                icon = SfIcons.Wifi,
                 title = downloadWifiOnlyTitle,
-                checked = wifiOnlyDownloads,
-                onCheckedChange = AppSettings::setWifiOnlyDownloads,
                 badge = stringResource(R.string.blocking).takeIf { wifiOnlyDownloads && metered == true },
+                trailing = {
+                    IosSwitch(
+                        checked = wifiOnlyDownloads,
+                        onCheckedChange = AppSettings::setWifiOnlyDownloads,
+                    )
+                },
+                onClick = { AppSettings.setWifiOnlyDownloads(!wifiOnlyDownloads) },
             )
         }
         val exportDownloadsTitle = stringResource(R.string.export_compatible_downloads)
         row(exportDownloadsTitle, "music folder") {
-            SettingsSubRow(
+            SettingsRow(
+                icon = SfIcons.Folder,
                 title = exportDownloadsTitle,
-                checked = exportDownloads,
-                onCheckedChange = AppSettings::setExportDownloads,
                 subtitle = "Music/Plonker".takeIf { exportDownloads },
+                trailing = {
+                    IosSwitch(
+                        checked = exportDownloads,
+                        onCheckedChange = AppSettings::setExportDownloads,
+                    )
+                },
+                onClick = { AppSettings.setExportDownloads(!exportDownloads) },
             )
         }
         val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
         row(syncPlaylistsTitle, "playlist", "new songs", "background", "automatic") {
-            SettingsSubRow(
+            SettingsRow(
+                icon = SfIcons.Cached,
                 title = syncPlaylistsTitle,
-                checked = syncDownloadedPlaylists,
-                onCheckedChange = AppSettings::setSyncDownloadedPlaylists,
                 subtitle = stringResource(R.string.sync_downloaded_playlists_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = syncDownloadedPlaylists,
+                        onCheckedChange = AppSettings::setSyncDownloadedPlaylists,
+                    )
+                },
+                onClick = { AppSettings.setSyncDownloadedPlaylists(!syncDownloadedPlaylists) },
             )
         }
         val downloadLikedTitle = stringResource(R.string.download_liked_songs)
         row(downloadLikedTitle, "liked", "favorites", "offline", "automatic") {
-            SettingsSubRow(
+            SettingsRow(
+                icon = SfIcons.Heart,
                 title = downloadLikedTitle,
-                checked = downloadLikedSongs,
-                onCheckedChange = AppSettings::setDownloadLikedSongs,
                 subtitle = stringResource(R.string.download_liked_songs_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = downloadLikedSongs,
+                        onCheckedChange = AppSettings::setDownloadLikedSongs,
+                    )
+                },
+                onClick = { AppSettings.setDownloadLikedSongs(!downloadLikedSongs) },
             )
         }
     }
@@ -269,7 +293,6 @@ internal fun PlaybackSettingsGroup(
                 SettingsRow(
                     icon = SfIcons.VolumeUp,
                     title = loudnessTitle,
-                    subtitle = stringResource(R.string.loudness_normalization_subtitle),
                     trailing = {
                         IosSwitch(
                             checked = loudnessNormalization,
@@ -312,7 +335,6 @@ internal fun PlaybackSettingsGroup(
                         SliderRow(
                             icon = SfIcons.Waves,
                             title = crossfadeTitle,
-                            subtitle = stringResource(R.string.crossfade_subtitle),
                             value = if (crossfade == 0) stringResource(R.string.off) else "${crossfade}s",
                             sliderValue = crossfade.toFloat(),
                             onSliderValue = { AppSettings.setCrossfadeSeconds(it.roundToInt()) },
@@ -357,7 +379,6 @@ internal fun PlaybackSettingsGroup(
                         SettingsRow(
                             icon = SfIcons.Tune,
                             title = automixPerformanceTitle,
-                            subtitle = stringResource(R.string.automix_performance_subtitle),
                             value = automixPerformance.localizedLabel(),
                             onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_PERFORMANCE) },
                         )

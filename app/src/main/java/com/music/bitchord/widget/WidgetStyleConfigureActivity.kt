@@ -115,7 +115,7 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
                 }
             }
 
-            BitChordTheme(darkTheme = darkTheme, font = AppSettings.appFont.value) {
+            BitChordTheme(darkTheme = darkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

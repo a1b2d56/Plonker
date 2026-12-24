@@ -117,10 +117,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.LINE_FADE
-import com.music.bitchord.ui.components.GLYPH_SPRING_DAMPING
-import com.music.bitchord.ui.components.GLYPH_SPRING_STIFFNESS
 import com.music.bitchord.ui.components.LocalUiMotion
 import com.music.bitchord.ui.components.glyphPressBounce
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMornyeIconPopScale
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -736,14 +738,15 @@ internal fun rememberQueueAutoplayBadgePresence(queueOpen: Boolean, autoplayEnab
 
 @Composable
 private fun rememberQueueBadgePresence(showBadge: Boolean, label: String): State<Float> {
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val pace = rememberMotionPace()
+    val reduceAnimation = rememberReduceMotion()
     // Follows the queue rather than the deck, and is held above the deck, so it
     // can still be easing in as the deck comes back on Back from the queue.
     val target = if (showBadge) 1f else 0f
     if (reduceAnimation) return rememberUpdatedState(target)
     return animateFloatAsState(
         targetValue = target,
-        animationSpec = tween(QUEUE_BADGE_FADE_MS, easing = FastOutSlowInEasing),
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = false),
         label = label,
     )
 }
@@ -762,6 +765,7 @@ private fun QueueModeBadge(
     bottom: Boolean = false,
 ) {
     val ink = if (chrome) VibrantChromeInk else chromeWhite(0.95f)
+    val badgePop = rememberMornyeIconPopScale(triggerKey = icon, popScale = 1.16f)
     Box(
         modifier = modifier
             .queueBadgeDisc(presence, cutout = true, bottom = bottom)
@@ -778,7 +782,7 @@ private fun QueueModeBadge(
                 .graphicsLayer {
                     val shown = presence.value
                     alpha = shown
-                    val scale = queueBadgeScale(shown)
+                    val scale = queueBadgeScale(shown) * badgePop
                     scaleX = scale
                     scaleY = scale
                 },
@@ -859,11 +863,18 @@ internal fun TitleGlyph(
     onClick: () -> Unit,
     tint: Color = LocalPlayerInk.current,
     haptic: Haptic = Haptic.Tap,
+    popScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
-    val color by animateColorAsState(targetValue = tint, label = "titleGlyphTint")
+    val color by animateColorAsState(
+        targetValue = tint,
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
+        label = "titleGlyphTint",
+    )
     Box(
         modifier = modifier
             .glyphPressBounce(interaction)
@@ -879,14 +890,19 @@ internal fun TitleGlyph(
     ) {
         Crossfade(
             targetState = icon,
-            animationSpec = tween(durationMillis = 180),
+            animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
             label = "playerMenuGlyph",
         ) { glyph ->
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
                 tint = color,
-                modifier = Modifier.size(TITLE_GLYPH_SIZE),
+                modifier = Modifier
+                    .size(TITLE_GLYPH_SIZE)
+                    .graphicsLayer {
+                        scaleX = popScale
+                        scaleY = popScale
+                    },
             )
         }
     }
@@ -913,11 +929,13 @@ private fun TransportGlyph(
 ) {
     val ink = LocalPlayerInk.current
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
-    val motion = LocalUiMotion.current
     // Faded rather than hidden: the row keeps its shape at the ends of a queue.
     val alpha by animateFloatAsState(
         targetValue = if (enabled) 1f else 0.3f,
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
         label = "transportAlpha",
     )
     Box(
@@ -953,15 +971,17 @@ private fun TransportGlyph(
                 modifier = glyphModifier,
                 contentAlignment = Alignment.Center,
                 transitionSpec = {
-                    val swap = if (motion) {
+                    val swap = if (!reduceMotion) {
                         (
                             scaleIn(
-                                animationSpec = spring(GLYPH_SPRING_DAMPING, GLYPH_SPRING_STIFFNESS),
+                                animationSpec = MornyeMotion.glassPressSpring(pace = pace),
                                 initialScale = GLYPH_SWAP_SCALE,
-                            ) + fadeIn(tween(GLYPH_SWAP_FADE_MS))
+                            ) + fadeIn(MornyeMotion.effectsFastSpring(pace = pace))
                             ).togetherWith(
-                            scaleOut(tween(GLYPH_SWAP_FADE_MS), targetScale = GLYPH_SWAP_SCALE) +
-                                fadeOut(tween(GLYPH_SWAP_FADE_MS)),
+                            scaleOut(
+                                MornyeMotion.effectsFastSpring(pace = pace),
+                                targetScale = GLYPH_SWAP_SCALE,
+                            ) + fadeOut(MornyeMotion.effectsFastSpring(pace = pace)),
                         )
                     } else {
                         EnterTransition.None togetherWith ExitTransition.None
@@ -1054,7 +1074,7 @@ private fun Pill(
             .background(ink.copy(alpha = 0.12f))
             .animateContentSize(
                 animationSpec = spring(
-                    dampingRatio = 0.82f,
+                    dampingRatio = 1f,
                     stiffness = Spring.StiffnessMediumLow,
                 ),
             ),
@@ -1204,11 +1224,14 @@ private fun PillSegment(
                 else -> ink
             }
         }
+        val pace = rememberMotionPace()
+        val reduceMotion = rememberReduceMotion()
+        val iconFadeSpec = MornyeMotion.effectsFastSpring<Float>(pace = pace, reduceMotion = reduceMotion)
         Crossfade(
             targetState = loading,
             // The glyph gives, not the segment: the capsule keeps its edge.
             modifier = Modifier.glyphPressBounce(interaction).vibrantChrome(chrome && vibrant),
-            animationSpec = tween(durationMillis = 200),
+            animationSpec = iconFadeSpec,
             label = "pillSegmentLoading",
         ) { isLoading ->
             if (isLoading) {
@@ -1223,7 +1246,7 @@ private fun PillSegment(
                     // fades at its own size rather than the incoming one's.
                     Crossfade(
                         targetState = icon to iconSize,
-                        animationSpec = tween(durationMillis = 200),
+                        animationSpec = iconFadeSpec,
                         label = "pillSegmentIcon",
                     ) { (currentIcon, currentSize) ->
                         Icon(

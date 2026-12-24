@@ -56,6 +56,9 @@ import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import com.music.bitchord.sharedui.resources.Res as SharedRes
 import com.music.bitchord.sharedui.resources.ic_player_next
 import com.music.bitchord.ui.components.thumbnailBorder
@@ -234,6 +237,10 @@ internal fun Modifier.miniPlayerGestures(
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val currentHaptics by rememberUpdatedState(haptics)
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
+    val currentPace by rememberUpdatedState(pace)
+    val currentReduceMotion by rememberUpdatedState(reduceMotion)
     // Read at draw only, in the layer below: a pull moves the bar without
     // recomposing it.
     val lift = remember { mutableFloatStateOf(0f) }
@@ -301,9 +308,9 @@ internal fun Modifier.miniPlayerGestures(
                     animate(
                         initialValue = fromX,
                         targetValue = 0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.72f,
-                            stiffness = Spring.StiffnessMediumLow,
+                        animationSpec = MornyeMotion.snappySpring(
+                            pace = currentPace,
+                            reduceMotion = currentReduceMotion,
                         ),
                     ) { value, _ -> horizontalSwipe.floatValue = value }
                 }
@@ -332,9 +339,9 @@ internal fun Modifier.miniPlayerGestures(
                         animate(
                             initialValue = from,
                             targetValue = from + 140f,
-                            animationSpec = spring(
-                                dampingRatio = 0.85f,
-                                stiffness = Spring.StiffnessMediumLow,
+                            animationSpec = MornyeMotion.standardSpring(
+                                pace = currentPace,
+                                reduceMotion = currentReduceMotion,
                             ),
                         ) { value, _ -> dismissOffset.floatValue = value }
                         currentOnDismiss?.invoke()
@@ -347,9 +354,9 @@ internal fun Modifier.miniPlayerGestures(
                         animate(
                             initialValue = dismissOffset.floatValue,
                             targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = 0.75f,
-                                stiffness = Spring.StiffnessMediumLow,
+                            animationSpec = MornyeMotion.snappySpring(
+                                pace = currentPace,
+                                reduceMotion = currentReduceMotion,
                             ),
                         ) { value, _ -> dismissOffset.floatValue = value }
                     }
@@ -359,9 +366,9 @@ internal fun Modifier.miniPlayerGestures(
                         animate(
                             initialValue = from,
                             targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = 0.75f,
-                                stiffness = Spring.StiffnessMediumLow,
+                            animationSpec = MornyeMotion.snappySpring(
+                                pace = currentPace,
+                                reduceMotion = currentReduceMotion,
                             ),
                         ) { value, _ -> dismissOffset.floatValue = value }
                     }
@@ -398,9 +405,9 @@ internal fun Modifier.miniPlayerGestures(
                 animate(
                     initialValue = from,
                     targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = 0.65f,
-                        stiffness = Spring.StiffnessMediumLow,
+                    animationSpec = MornyeMotion.glassPressSpring(
+                        pace = currentPace,
+                        reduceMotion = currentReduceMotion,
                     ),
                 ) { value, _ -> lift.floatValue = value }
             }
@@ -449,6 +456,24 @@ internal fun Modifier.playerDockArt(dock: PlayerDock?, corner: Dp): Modifier {
         .graphicsLayer { alpha = if (dock.coversMiniArt) 0f else 1f }
 }
 
+/** Reports the mini player's floating capsule surface bounds for container morphs into Now Playing. */
+@Composable
+internal fun Modifier.playerDockSurface(dock: PlayerDock?, corner: Dp): Modifier {
+    if (dock == null) return this
+    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(dock) {
+        onDispose { placed[0]?.let(dock::releaseMiniSurface) }
+    }
+    return onPlaced { coordinates ->
+        val prev = placed[0]
+        if (prev != null && prev !== coordinates) {
+            dock.releaseMiniSurface(prev)
+        }
+        placed[0] = coordinates
+        dock.reportMiniSurface(coordinates, corner)
+    }
+}
+
 /** The mini player's cover for a music video: 16:9 at the cover's 40dp height. */
 private val VIDEO_ART_WIDTH = 71.dp
 
@@ -477,6 +502,8 @@ fun MiniPlayer(
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     // percent rather than a dp figure, so the corner stays exactly half the
     // height if the row's contents ever change it — which is what keeps a pill
     // a pill instead of a rounded rectangle. Same idiom as [AppTabBar]
@@ -501,6 +528,8 @@ fun MiniPlayer(
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,
             )
+            .mornyeGlassPress(MORNYE_LIQUID_GLASS_PILL_SCALE)
+            .playerDockSurface(dock, 28.dp)
             .clip(shape)
             .then(
                 if (reduceDynamicBlur) {
@@ -532,6 +561,7 @@ fun MiniPlayer(
             val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)
             val artWidth by animateDpAsState(
                 targetValue = if (showsPicture && !VideoThumbnails.square) VIDEO_ART_WIDTH else 40.dp,
+                animationSpec = MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion),
                 label = "miniArtWidth",
             )
             Box(
@@ -542,8 +572,10 @@ fun MiniPlayer(
                     .thumbnailBorder(RoundedCornerShape(ART_CORNER))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
+                val remoteArt = rememberRemoteArtworkUrl(song)
                 AsyncImage(
-                    model = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX),
+                    model = remoteArt?.artworkAt(ROW_ART_PX),
+                    onState = { dock?.reportThumbnail(remoteArt, it.painter) },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -592,7 +624,9 @@ fun MiniPlayer(
                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
                         onPlayPause()
                     },
-                    modifier = Modifier.size(GLYPH_SLOT),
+                    modifier = Modifier
+                        .mornyeGlassPress(MORNYE_GLASS_SCALE)
+                        .size(GLYPH_SLOT),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -611,7 +645,9 @@ fun MiniPlayer(
                     onNext()
                 },
                 enabled = !controlsLocked,
-                modifier = Modifier.size(GLYPH_SLOT),
+                modifier = Modifier
+                    .mornyeGlassPress(MORNYE_GLASS_SCALE, enabled = !controlsLocked)
+                    .size(GLYPH_SLOT),
             ) {
                 MiniPlayerNextGlyph(
                     tint = MaterialTheme.colorScheme.onBackground

@@ -15,8 +15,16 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -502,12 +510,16 @@ private fun SongRowContent(
     showSourceQuality: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent && !searchPlayingStyle) activeTint else MaterialTheme.colorScheme.onBackground,
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
         label = "song row title",
     )
     val activeBackground by animateColorAsState(
         targetValue = if ((isCurrent && !searchPlayingStyle) || selected) activeTint.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
         label = "song row background",
     )
     // A Spotify track still being matched to a YouTube Music song, or one that
@@ -607,14 +619,26 @@ private fun SongRowContent(
         if (downloadedTint != null) {
             DownloadedBadge(song.videoId, downloadedTint)
         }
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Rounded.CheckCircle,
-                contentDescription = stringResource(Res.string.selected),
-                tint = activeTint,
-                modifier = Modifier.size(20.dp),
-            )
+        AnimatedVisibility(
+            visible = selected,
+            enter = scaleIn(
+                animationSpec = MornyeMotion.snappySpring(pace = pace, reduceMotion = reduceMotion),
+                initialScale = 0.6f,
+            ) + fadeIn(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
+            exit = scaleOut(
+                animationSpec = MornyeMotion.fastLeavingSpec(pace = pace, reduceMotion = reduceMotion),
+                targetScale = 0.6f,
+            ) + fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = stringResource(Res.string.selected),
+                    tint = activeTint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         if (isCurrent && trackNumber == null && !searchPlayingStyle) {
             Spacer(Modifier.width(8.dp))
@@ -873,9 +897,15 @@ fun SignInBanner(
     onDismiss: (() -> Unit)? = null,
 ) {
     var showDismissDialog by remember { mutableStateOf(false) }
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, spring(stiffness = 900f), label = "signInScale")
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion),
+        label = "signInScale",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()

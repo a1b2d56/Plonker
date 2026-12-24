@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,7 +22,6 @@ import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.lyrics.LyricsTranslation
-import java.util.Locale
 
 /**
  * One of [SettingsChoiceKind]'s settings as a page: its options in a card,
@@ -56,10 +56,7 @@ fun SettingsChoicePage(
                     selected = if (wifi) wifiQuality else cellularQuality,
                     label = { it.localizedLabel() },
                     detail = { stringResource(R.string.quality_hourly, it.detail, it.hourly) },
-                    footer = stringResource(
-                        R.string.audio_quality_connection,
-                        stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-                    ),
+                    footer = null,
                 ) { quality ->
                     if (wifi) AppSettings.setAudioQualityWifi(quality) else AppSettings.setAudioQualityCellular(quality)
                     onChosen()
@@ -73,7 +70,7 @@ fun SettingsChoicePage(
                     selected = selected,
                     label = { it.localizedLabel() },
                     detail = { stringResource(R.string.quality_per_track, it.detail, it.perTrack) },
-                    footer = stringResource(R.string.download_quality_dialog_subtitle),
+                    footer = null,
                 ) { quality ->
                     AppSettings.setDownloadQuality(quality)
                     onChosen()
@@ -85,15 +82,10 @@ fun SettingsChoicePage(
                 ChoiceGroup(
                     options = AutomixPerformanceMode.entries,
                     selected = selected,
-                    label = { it.localizedLabel() },
-                    detail = {
-                        stringResource(
-                            when (it) {
-                                AutomixPerformanceMode.EFFICIENT -> R.string.automix_mode_efficient_subtitle
-                                AutomixPerformanceMode.BALANCED -> R.string.automix_mode_balanced_subtitle
-                                AutomixPerformanceMode.PERFORMANCE -> R.string.automix_mode_performance_subtitle
-                            },
-                        )
+                    label = { mode ->
+                        val threads = mode.inferenceThreads
+                        val count = pluralStringResource(R.plurals.automix_thread_count, threads, threads)
+                        "${mode.localizedLabel()} · $count"
                     },
                     footer = stringResource(R.string.automix_performance_warning),
                 ) { mode ->
@@ -120,20 +112,10 @@ fun SettingsChoicePage(
             SettingsChoiceKind.LYRICS_TRANSLATOR -> {
                 val selected by AppSettings.lyricsTranslator.collectAsStateWithLifecycle()
                 val keys by AppSettings.translatorKeys.collectAsStateWithLifecycle()
-                val free = stringResource(R.string.lyrics_translator_google_detail)
-                val keySaved = stringResource(R.string.lyrics_translator_key_saved)
-                val ownKey = stringResource(R.string.lyrics_translator_own_key)
                 ChoiceGroup(
                     options = LyricsTranslation.Provider.entries,
                     selected = selected,
                     label = { it.label() },
-                    detail = { provider ->
-                        when {
-                            !provider.needsKey -> free
-                            keys[provider].isNullOrBlank() -> ownKey
-                            else -> keySaved
-                        }
-                    },
                     footer = stringResource(R.string.lyrics_translator_footer),
                 ) { provider ->
                     AppSettings.setLyricsTranslator(provider)

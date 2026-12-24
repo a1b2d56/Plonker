@@ -2,6 +2,7 @@ package com.music.bitchord.ui.components
 
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibilityScope
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,18 +81,22 @@ fun TranslationLanguageDialog(
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(ALERT_CORNER)
     val appLocale = AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault()
     var query by remember { mutableStateOf("") }
 
-    val effectiveScope = animatedScope ?: LocalIosModalScope.current
-    val animModifier = if (effectiveScope != null) {
+    val resolvedHazeState = LocalEffectiveDialogHazeState.current ?: hazeState
+    val inMornyeOverlay = LocalMornyeDialogOwned.current
+    val mornyeCardModifier = LocalMornyeDialogCardModifier.current
+    val effectiveScope = if (inMornyeOverlay) null else animatedScope ?: LocalIosModalScope.current
+    val animModifier = if (inMornyeOverlay) {
+        mornyeCardModifier
+    } else if (effectiveScope != null) {
         with(effectiveScope) {
             Modifier.animateEnterExit(
-                enter = IosMotion.modalCardEnter(reduceAnimation),
-                exit = IosMotion.modalCardExit(reduceAnimation),
+                enter = IosMotion.modalCardEnter(rememberReduceMotion()),
+                exit = IosMotion.modalCardExit(rememberReduceMotion()),
             )
         }
     } else Modifier
@@ -119,7 +124,7 @@ fun TranslationLanguageDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SCRIM_COLOR)
+            .then(if (inMornyeOverlay) Modifier else Modifier.background(SCRIM_COLOR))
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -137,7 +142,7 @@ fun TranslationLanguageDialog(
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(
-                            state = hazeState,
+                            state = resolvedHazeState,
                             style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                         )
                     },
@@ -148,32 +153,15 @@ fun TranslationLanguageDialog(
                     onClick = {},
                 ),
         ) {
-            Column(
+            Text(
+                text = stringResource(R.string.translation_language),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 19.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.translation_language),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.W600,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.translation_language_description),
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-            }
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
 
             AlertRule()
             SearchField(query = query, onQueryChange = { query = it })
@@ -187,7 +175,6 @@ fun TranslationLanguageDialog(
                     item {
                         LanguageChoiceRow(
                             label = stringResource(R.string.translation_language_app_default),
-                            detail = stringResource(R.string.translation_language_subtitle),
                             selected = selected.isBlank(),
                             onClick = {
                                 AppSettings.setTranslationLanguage("")
@@ -200,12 +187,8 @@ fun TranslationLanguageDialog(
                     AlertRule()
                     LanguageChoiceRow(
                         label = name,
-                        // The English name under the localised one, the way a
-                        // source's detail sits under its label. Reading the app
-                        // in German, "Japanisch" is the row you want but
-                        // "Japanese" is what you were going to type.
-                        detail = language.fallbackName.takeIf { !it.equals(name, ignoreCase = true) }
-                            ?: language.code,
+                        // Both names are searchable. Show the second only when it differs.
+                        detail = language.fallbackName.takeIf { !it.equals(name, ignoreCase = true) },
                         selected = selected.equals(language.code, ignoreCase = true),
                         onClick = {
                             AppSettings.setTranslationLanguage(language.code)
@@ -280,11 +263,10 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
     }
 }
 
-/** Label over detail, checkmark on the right — a source row from [LyricsSourcesDialog], without the handle. */
 @Composable
 private fun LanguageChoiceRow(
     label: String,
-    detail: String,
+    detail: String? = null,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -313,13 +295,15 @@ private fun LanguageChoiceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (detail != null) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         if (selected) {

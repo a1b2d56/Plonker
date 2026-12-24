@@ -140,6 +140,7 @@ fun VolumeCurveCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = limit,
+                    valueLabel = "${(limit * 100).roundToInt()}%",
                     onValueChange = { AppSettings.setVolumeCurveLimit((it * 100).roundToInt() / 100f) },
                     valueRange = 0.20f..1.0f,
                     enabled = enabled,

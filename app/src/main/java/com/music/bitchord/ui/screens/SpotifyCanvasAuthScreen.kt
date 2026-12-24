@@ -82,7 +82,6 @@ fun SpotifyCanvasAuthScreen(
 
             SpotifyCanvasSettingToggle(
                 title = stringResource(R.string.prioritize_spotify_canvas),
-                subtitle = stringResource(R.string.prioritize_spotify_canvas_subtitle),
                 checked = prioritizeSpotify,
                 onCheckedChange = AppSettings::setPrioritizeSpotifyCanvas,
             )
@@ -117,7 +116,7 @@ fun SpotifyCanvasAuthScreen(
 @Composable
 private fun SpotifyCanvasSettingToggle(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -137,11 +136,13 @@ private fun SpotifyCanvasSettingToggle(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         IosSwitch(
             checked = checked,

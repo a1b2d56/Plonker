@@ -576,6 +576,16 @@ object AppSettings {
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
 
+    val MOTION_PACE_PRESETS = listOf(0.5f, 1.0f, 1.5f, 2.0f)
+    const val DEFAULT_MOTION_PACE = 1.0f
+
+    /** User-chosen UI animation speed multiplier (0.5x, 1x, 1.5x, 2x). */
+    val motionPace = MutableStateFlow(DEFAULT_MOTION_PACE)
+
+    fun normalizeMotionPace(value: Float): Float =
+        if (!value.isFinite()) DEFAULT_MOTION_PACE
+        else MOTION_PACE_PRESETS.minByOrNull { kotlin.math.abs(it - value) } ?: DEFAULT_MOTION_PACE
+
     /** Bedside mode's Night dim, kept from one night to the next. */
     val bedsideDimmed = MutableStateFlow(false)
     val hapticFeedbackEnabled = MutableStateFlow(true)
@@ -718,7 +728,7 @@ object AppSettings {
     val disableBlendEffects = MutableStateFlow(false)
 
     /** Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar, Android 12+ only. */
-    val liquidGlass = MutableStateFlow(false)
+    val liquidGlass = MutableStateFlow(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
     /**
      * How strong the [liquidGlass] material is,
      * [MIN_LIQUID_GLASS_INTENSITY]..[MAX_LIQUID_GLASS_INTENSITY], multiplied
@@ -891,7 +901,6 @@ object AppSettings {
      * where a mesh is drawn once per track and then composited).
      */
     val playerTheme = MutableStateFlow(PlayerTheme.DEFAULT)
-    val appFont = MutableStateFlow(AppFont.SF_PRO_DISPLAY)
 
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
@@ -1406,6 +1415,7 @@ object AppSettings {
         blockScreenshots.value = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
+        motionPace.value = normalizeMotionPace(prefs.getFloat(KEY_MOTION_PACE, DEFAULT_MOTION_PACE))
         bedsideDimmed.value = prefs.getBoolean(KEY_BEDSIDE_DIMMED, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         com.music.bitchord.ui.haptics.HapticSettings.enabled = hapticFeedbackEnabled.value
@@ -1450,7 +1460,10 @@ object AppSettings {
         singMethod.value = SingMethod.fromName(prefs.getString(KEY_SING_METHOD, null))
         reduceDynamicBlurSetting.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
-        liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
+        liquidGlass.value = prefs.getBoolean(
+            KEY_LIQUID_GLASS,
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+        )
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         liquidGlassHaptics.value = prefs.getBoolean(KEY_LIQUID_GLASS_HAPTICS, true)
@@ -1493,7 +1506,6 @@ object AppSettings {
         }.getOrElse {
             if (prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)) PlayerTheme.LEGACY else PlayerTheme.DEFAULT
         }
-        appFont.value = AppFont.fromId(prefs.getString(KEY_APP_FONT, null))
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
@@ -2332,6 +2344,12 @@ object AppSettings {
         editor.apply()
     }
 
+    fun setMotionPace(value: Float) {
+        val normalized = normalizeMotionPace(value)
+        motionPace.value = normalized
+        prefs.edit().putFloat(KEY_MOTION_PACE, normalized).apply()
+    }
+
     fun setOnboardingComplete() {
         onboardingComplete.value = true
         prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
@@ -2669,11 +2687,6 @@ object AppSettings {
     fun setPlayerTheme(value: PlayerTheme) {
         playerTheme.value = value
         prefs.edit().putString(KEY_PLAYER_THEME, value.name).apply()
-    }
-
-    fun setAppFont(value: AppFont) {
-        appFont.value = value
-        prefs.edit().putString(KEY_APP_FONT, value.id).apply()
     }
 
     fun setLastPlayerScreen(value: LastPlayerScreen) {
@@ -3144,13 +3157,14 @@ object AppSettings {
      * cloud backup and device transfer; the encrypted store is in neither.
      */
     private fun readSecret(key: String): String {
-        val legacy = prefs.getString(key, null)
-        if (legacy != null) {
-            if (legacy.isNotEmpty()) authStore.setSecret(key, legacy)
+        val current = authStore.secret(key)
+        val legacy = prefs.getString(key, null) ?: return current.orEmpty()
+        // A retry after an interrupted migration must never replace a newer sign-in.
+        val value = current ?: legacy
+        if (value.isEmpty() || authStore.migrateSecret(key, value)) {
             prefs.edit().remove(key).apply()
-            return legacy
         }
-        return authStore.secret(key).orEmpty()
+        return value
     }
 
     private fun writeSecret(key: String, value: String) {
@@ -3447,6 +3461,7 @@ object AppSettings {
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
+    private const val KEY_MOTION_PACE = "motion_pace"
     private const val KEY_BEDSIDE_DIMMED = "bedside_dimmed"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
@@ -3510,7 +3525,6 @@ object AppSettings {
     private const val KEY_WAVEFORM_SEEK_BAR = "waveform_seek_bar"
     private const val KEY_LIKE_ANIMATION = "like_animation"
     private const val KEY_PLAYER_THEME = "player_theme"
-    private const val KEY_APP_FONT = "app_font"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"

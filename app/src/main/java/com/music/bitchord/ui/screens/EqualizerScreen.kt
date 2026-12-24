@@ -8,11 +8,14 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,6 +25,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -228,6 +234,7 @@ fun EqualizerScreen(
                             footer = stringResource(
                                 if (focused) R.string.equalizer_focused_footer else R.string.equalizer_broad_footer,
                             ),
+                            iconInset = false,
                         ) {
                             TonePad(
                                 x = toneX,
@@ -276,7 +283,6 @@ fun EqualizerScreen(
                             SettingsRow(
                                 icon = SfIcons.FileDownload,
                                 title = stringResource(R.string.equalizer_import),
-                                subtitle = stringResource(R.string.equalizer_import_hint),
                                 onClick = { importDialogOpen = true },
                                 enabled = enabled,
                             )
@@ -314,6 +320,7 @@ fun EqualizerScreen(
                 SettingsGroup(
                     header = stringResource(R.string.equalizer_balance),
                     footer = stringResource(R.string.equalizer_balance_footer),
+                    iconInset = false,
                 ) {
                     BalanceControl(
                         balance = balance,
@@ -353,13 +360,15 @@ fun EqualizerScreen(
                 SettingsRow(
                     icon = SfIcons.GraphicEq,
                     title = stringResource(R.string.system_equalizer),
-                    subtitle = stringResource(R.string.system_equalizer_subtitle),
                     onClick = { openEqualizer(context, sessionId) },
                 )
             }
         }
 
-        if (importDialogOpen) {
+        MornyeDialogOverlay(
+            visible = importDialogOpen,
+            onDismiss = { importDialogOpen = false },
+        ) {
             ImportEqualizerDialog(
                 onDismiss = { importDialogOpen = false },
                 onImport = { text ->
@@ -399,10 +408,13 @@ private fun TonePad(
     onChange: (Int, Int) -> Unit,
 ) {
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
     val puckColor = MaterialTheme.colorScheme.background
     val shadowColor = Color.Black.copy(alpha = 0.16f)
     val steps = EqLayout.TONE_STEPS
+    var dragging by remember { mutableStateOf(false) }
 
     // The gesture block below is keyed on something that never changes, so it is
     // started once and captures whatever was in scope then. Read through these
@@ -412,17 +424,24 @@ private fun TonePad(
     val latestY by rememberUpdatedState(y)
     val currentOnChange by rememberUpdatedState(onChange)
 
-    // Spring, not tween: the puck has to keep up with a fast drag and still
-    // settle rather than arrive and stop dead.
     val animatedX by animateFloatAsState(
         targetValue = x.toFloat(),
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessHigh),
+        animationSpec = MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion),
         label = "tonePadX",
     )
     val animatedY by animateFloatAsState(
         targetValue = y.toFloat(),
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessHigh),
+        animationSpec = MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion),
         label = "tonePadY",
+    )
+    val puckScale by animateFloatAsState(
+        targetValue = if (dragging) 1.18f else 1f,
+        animationSpec = if (dragging) {
+            MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion)
+        },
+        label = "tonePadPuckScale",
     )
 
     Canvas(
@@ -439,29 +458,34 @@ private fun TonePad(
                     // had moved would lose every vertical drag to the page.
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    var lastX = latestX
-                    var lastY = latestY
-                    fun report(offset: Offset) {
-                        val (newX, newY) = stepAt(offset, size.toSize(), PUCK_RADIUS.toPx(), steps)
-                        if (newX != lastX || newY != lastY) {
-                            lastX = newX
-                            lastY = newY
-                            haptics.play(Haptic.Tick)
-                            currentOnChange(newX, newY)
+                    dragging = true
+                    try {
+                        var lastX = latestX
+                        var lastY = latestY
+                        fun report(offset: Offset) {
+                            val (newX, newY) = stepAt(offset, size.toSize(), PUCK_RADIUS.toPx(), steps)
+                            if (newX != lastX || newY != lastY) {
+                                lastX = newX
+                                lastY = newY
+                                haptics.play(Haptic.Tick)
+                                currentOnChange(newX, newY)
+                            }
                         }
-                    }
-                    report(down.position)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            change.consume()
-                            break
+                        report(down.position)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                change.consume()
+                                report(change.position)
+                            }
                         }
-                        if (change.positionChanged()) {
-                            change.consume()
-                            report(change.position)
-                        }
+                    } finally {
+                        dragging = false
                     }
                 }
             },
@@ -493,16 +517,17 @@ private fun TonePad(
             inset + usableWidth * (animatedX + steps) / columns,
             inset + usableHeight * (steps - animatedY) / columns,
         )
+        val scaledRadius = inset * puckScale
         // Three soft rings instead of a blur: a real shadow pass on a view this
         // small costs more than the circles it would be shading.
         for (ring in 3 downTo 1) {
             drawCircle(
                 color = shadowColor.copy(alpha = shadowColor.alpha / ring),
-                radius = inset + ring * 2f,
+                radius = scaledRadius + ring * 2f,
                 center = puckCentre.copy(y = puckCentre.y + ring),
             )
         }
-        drawCircle(color = puckColor, radius = inset, center = puckCentre)
+        drawCircle(color = puckColor, radius = scaledRadius, center = puckCentre)
     }
 }
 
@@ -665,7 +690,10 @@ private fun BandSliders(
         }
     }
 
-    directInputBand?.let { index ->
+    MornyeDialogOverlay(
+        item = directInputBand,
+        onDismiss = { directInputBand = null },
+    ) { index ->
         val currentGain = bands.getOrElse(index) { 0f }
         DirectGainDialog(
             bandIndex = index,
@@ -685,10 +713,22 @@ private fun BandFader(
     onChange: (Float) -> Unit,
 ) {
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val trackColor = MaterialTheme.colorScheme.outline
     val fillColor = MaterialTheme.colorScheme.primary
     val knobColor = MaterialTheme.colorScheme.background
     val range = EqLayout.MANUAL_RANGE_DB
+    var dragging by remember { mutableStateOf(false) }
+    val knobScale by animateFloatAsState(
+        targetValue = if (dragging) 1.28f else 1f,
+        animationSpec = if (dragging) {
+            MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion)
+        },
+        label = "bandKnobScale",
+    )
     // See [TonePad]: the gesture block outlives the composition that made it.
     // [onChange] too, and that one matters most: the caller's lambda closes
     // over the whole band list, so a stale copy writes every *other* band
@@ -705,33 +745,38 @@ private fun BandFader(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    var last = latest
-                    fun report(offset: Offset) {
-                        val inset = KNOB_RADIUS.toPx()
-                        val usable = (size.height - inset * 2).coerceAtLeast(1f)
-                        val fraction = ((offset.y - inset) / usable).coerceIn(0f, 1f)
-                        val raw = (1f - fraction * 2f) * range
-                        val snapped = snapGain(raw, range)
-                        if (abs(snapped - last) > 0.001f) {
-                            // A tick per step, and the step at zero is the one
-                            // people are aiming for when they undo a band.
-                            haptics.play(Haptic.Tick)
-                            last = snapped
-                            currentOnChange(snapped)
+                    dragging = true
+                    try {
+                        var last = latest
+                        fun report(offset: Offset) {
+                            val inset = KNOB_RADIUS.toPx()
+                            val usable = (size.height - inset * 2).coerceAtLeast(1f)
+                            val fraction = ((offset.y - inset) / usable).coerceIn(0f, 1f)
+                            val raw = (1f - fraction * 2f) * range
+                            val snapped = snapGain(raw, range)
+                            if (abs(snapped - last) > 0.001f) {
+                                // A tick per step, and the step at zero is the one
+                                // people are aiming for when they undo a band.
+                                haptics.play(Haptic.Tick)
+                                last = snapped
+                                currentOnChange(snapped)
+                            }
                         }
-                    }
-                    report(down.position)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            change.consume()
-                            break
+                        report(down.position)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                change.consume()
+                                report(change.position)
+                            }
                         }
-                        if (change.positionChanged()) {
-                            change.consume()
-                            report(change.position)
-                        }
+                    } finally {
+                        dragging = false
                     }
                 }
             },
@@ -742,6 +787,7 @@ private fun BandFader(
         val trackWidth = TRACK_WIDTH.toPx()
         val centreX = size.width / 2
         val knobY = inset + usable * (1f - (value / range + 1f) / 2f)
+        val knobRadius = inset * knobScale
 
         drawRoundRect(
             color = trackColor,
@@ -766,10 +812,10 @@ private fun BandFader(
         )
         drawCircle(
             color = Color.Black.copy(alpha = 0.18f),
-            radius = inset + 1.5f,
+            radius = knobRadius + 1.5f,
             center = Offset(centreX, knobY + 1.5f),
         )
-        drawCircle(color = knobColor, radius = inset, center = Offset(centreX, knobY))
+        drawCircle(color = knobColor, radius = knobRadius, center = Offset(centreX, knobY))
     }
 }
 
@@ -820,9 +866,21 @@ private fun BalanceControl(
     onChange: (Float) -> Unit,
 ) {
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val trackColor = MaterialTheme.colorScheme.outline
     val fillColor = MaterialTheme.colorScheme.primary
     val knobColor = MaterialTheme.colorScheme.background
+    var dragging by remember { mutableStateOf(false) }
+    val knobScale by animateFloatAsState(
+        targetValue = if (dragging) 1.28f else 1f,
+        animationSpec = if (dragging) {
+            MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion)
+        },
+        label = "balanceKnobScale",
+    )
     // See [TonePad]: the gesture block outlives the composition that made it.
     val latest by rememberUpdatedState(balance)
     val currentOnChange by rememberUpdatedState(onChange)
@@ -857,31 +915,36 @@ private fun BalanceControl(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
-                        var last = latest
-                        fun report(offset: Offset) {
-                            val inset = KNOB_RADIUS.toPx()
-                            val usable = (size.width - inset * 2).coerceAtLeast(1f)
-                            val fraction = ((offset.x - inset) / usable).coerceIn(0f, 1f)
-                            val raw = fraction * 2f - 1f
-                            val snapped = if (abs(raw) < BALANCE_DETENT) 0f else raw
-                            if (abs(snapped - last) > 0.004f) {
-                                if (snapped == 0f && last != 0f) haptics.play(Haptic.Tick)
-                                last = snapped
-                                currentOnChange(snapped)
+                        dragging = true
+                        try {
+                            var last = latest
+                            fun report(offset: Offset) {
+                                val inset = KNOB_RADIUS.toPx()
+                                val usable = (size.width - inset * 2).coerceAtLeast(1f)
+                                val fraction = ((offset.x - inset) / usable).coerceIn(0f, 1f)
+                                val raw = fraction * 2f - 1f
+                                val snapped = if (abs(raw) < BALANCE_DETENT) 0f else raw
+                                if (abs(snapped - last) > 0.004f) {
+                                    if (snapped == 0f && last != 0f) haptics.play(Haptic.Tick)
+                                    last = snapped
+                                    currentOnChange(snapped)
+                                }
                             }
-                        }
-                        report(down.position)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                change.consume()
-                                break
+                            report(down.position)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                if (change.positionChanged()) {
+                                    change.consume()
+                                    report(change.position)
+                                }
                             }
-                            if (change.positionChanged()) {
-                                change.consume()
-                                report(change.position)
-                            }
+                        } finally {
+                            dragging = false
                         }
                     }
                 },
@@ -892,6 +955,7 @@ private fun BalanceControl(
             val centreX = inset + usable / 2
             val trackHeight = TRACK_WIDTH.toPx()
             val knobX = inset + usable * (balance + 1f) / 2f
+            val knobRadius = inset * knobScale
 
             drawRoundRect(
                 color = trackColor,
@@ -909,10 +973,10 @@ private fun BalanceControl(
             }
             drawCircle(
                 color = Color.Black.copy(alpha = 0.18f),
-                radius = inset + 1.5f,
+                radius = knobRadius + 1.5f,
                 center = Offset(knobX, centreY + 1.5f),
             )
-            drawCircle(color = knobColor, radius = inset, center = Offset(knobX, centreY))
+            drawCircle(color = knobColor, radius = knobRadius, center = Offset(knobX, centreY))
         }
     }
 }
@@ -1016,52 +1080,61 @@ private fun DirectGainDialog(
     var text by remember { mutableStateOf("%.1f".format(Locale.ROOT, currentGain)) }
     var isError by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.equalizer_direct_input_title, hzLabel)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.equalizer_direct_input_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        val parsed = parseGain(it)
-                        isError = parsed == null || parsed < -EqLayout.MANUAL_RANGE_DB || parsed > EqLayout.MANUAL_RANGE_DB
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = isError,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val parsed = parseGain(text)
-                    if (parsed != null && parsed >= -EqLayout.MANUAL_RANGE_DB && parsed <= EqLayout.MANUAL_RANGE_DB) {
-                        onApply(snapGain(parsed, EqLayout.MANUAL_RANGE_DB))
-                        onDismiss()
-                    } else {
-                        isError = true
-                    }
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.equalizer_direct_input_title, hzLabel),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.equalizer_direct_input_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    val parsed = parseGain(it)
+                    isError = parsed == null || parsed < -EqLayout.MANUAL_RANGE_DB || parsed > EqLayout.MANUAL_RANGE_DB
                 },
-                enabled = !isError && text.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.equalizer_import_apply))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = isError,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.equalizer_import_apply),
+            emphasised = true,
+            enabled = !isError && text.isNotBlank(),
+            onClick = {
+                val parsed = parseGain(text)
+                if (parsed != null && parsed >= -EqLayout.MANUAL_RANGE_DB && parsed <= EqLayout.MANUAL_RANGE_DB) {
+                    onApply(snapGain(parsed, EqLayout.MANUAL_RANGE_DB))
+                    onDismiss()
+                } else {
+                    isError = true
+                }
+            },
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }
 
 /** The most an imported profile may run to. AutoEQ's own are about a kilobyte. */
@@ -1115,69 +1188,77 @@ private fun ImportEqualizerDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.equalizer_import_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            clipboardManager.getText()?.text?.let { clipText ->
-                                text = clipText
-                                error = false
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(SfIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.equalizer_import_clipboard), maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = { filePickerLauncher.launch("*/*") },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(SfIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.equalizer_import_file), maxLines = 1)
-                    }
-                }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        error = false
+    AlertScaffold(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.equalizer_import_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        clipboardManager.getText()?.text?.let { clipText ->
+                            text = clipText
+                            error = false
+                        }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp),
-                    placeholder = { Text(stringResource(R.string.equalizer_import_hint)) },
-                    isError = error,
-                    supportingText = if (error) {
-                        { Text(stringResource(R.string.equalizer_import_error), color = MaterialTheme.colorScheme.error) }
-                    } else null,
-                )
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(SfIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.equalizer_import_clipboard), maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { filePickerLauncher.launch("*/*") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(SfIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.equalizer_import_file), maxLines = 1)
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (onImport(text)) {
-                        onDismiss()
-                    } else {
-                        error = true
-                    }
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    error = false
                 },
-                enabled = text.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.equalizer_import_apply))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp),
+                placeholder = { Text(stringResource(R.string.equalizer_import_hint)) },
+                isError = error,
+                supportingText = if (error) {
+                    { Text(stringResource(R.string.equalizer_import_error), color = MaterialTheme.colorScheme.error) }
+                } else null,
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.equalizer_import_apply),
+            emphasised = true,
+            enabled = text.isNotBlank(),
+            onClick = {
+                if (onImport(text)) {
+                    onDismiss()
+                } else {
+                    error = true
+                }
+            },
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+        )
+    }
 }

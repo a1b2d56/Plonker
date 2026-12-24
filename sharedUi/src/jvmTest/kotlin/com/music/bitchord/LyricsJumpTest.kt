@@ -17,7 +17,7 @@ class LyricsJumpTest {
     @Test
     fun aJumpTravelsOnTheIosScrollSpring() {
         val spring = LyricJumpSpring as SpringSpec<Float>
-        assertEquals(0.85f, spring.dampingRatio)
+        assertEquals(1f, spring.dampingRatio)
         assertEquals(350f, spring.stiffness)
     }
 }

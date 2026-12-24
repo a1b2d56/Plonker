@@ -289,7 +289,6 @@ fun WebDavConflictHost(hazeState: HazeState) {
             onKeepBoth = { answer(WebDavUploads.Choice.KEEP_BOTH) },
             onSkip = { answer(WebDavUploads.Choice.SKIP) },
             onDismiss = { answer(WebDavUploads.Choice.SKIP) },
-            animatedScope = this,
         )
     }
 }

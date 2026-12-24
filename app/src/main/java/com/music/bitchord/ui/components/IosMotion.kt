@@ -9,10 +9,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -42,6 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 
 /**
  * Provides the parent modal AnimatedVisibilityScope to child alerts and dialogs
@@ -60,108 +61,107 @@ object IosMotion {
      * Navigation push/pop: a touch firmer than the card spring, so a page
      * travelling the full width settles without a visible overshoot.
      */
-    const val NAV_DAMPING = 0.88f
+    const val NAV_DAMPING = 1f
     const val NAV_STIFFNESS = 400f
     private const val NAV_FADE_MS = 180
 
     /** The shared card spring, for any value that should move like a modal card. */
-    fun <T> cardSpring(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = SPRING_DAMPING, stiffness = SPRING_STIFFNESS)
+    fun <T> cardSpring(pace: Float = 1f, reduceMotion: Boolean = false): FiniteAnimationSpec<T> =
+        MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion)
 
     /** For [androidx.compose.animation.animateContentSize] on expanding cards and rows. */
-    fun contentSizeSpec(): FiniteAnimationSpec<IntSize> =
-        spring(dampingRatio = SPRING_DAMPING, stiffness = SPRING_STIFFNESS)
+    fun contentSizeSpec(pace: Float = 1f, reduceMotion: Boolean = false): FiniteAnimationSpec<IntSize> =
+        MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion)
 
-    private fun navOffsetSpec(): FiniteAnimationSpec<IntOffset> =
-        spring(dampingRatio = NAV_DAMPING, stiffness = NAV_STIFFNESS)
+    private fun navOffsetSpec(pace: Float = 1f, reduceMotion: Boolean = false): FiniteAnimationSpec<IntOffset> =
+        MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion)
 
     /**
-     * Forward navigation, UINavigationController-style: the new page slides in
-     * from the right while the one it covers drifts a third of the way
-     * back (parallax), both fading over [NAV_FADE_MS].
+     * Forward navigation: the new page slides in from the end while the
+     * previous page shifts by 33% under a soft parallax spring.
      */
-    fun navPush(): ContentTransform =
-        (
-            slideInHorizontally(navOffsetSpec()) { it } + fadeIn(tween(NAV_FADE_MS))
-        ) togetherWith (
-            slideOutHorizontally(navOffsetSpec()) { -it / 3 } + fadeOut(tween(NAV_FADE_MS))
-        )
+    fun navPush(pace: Float = 1f, reduceMotion: Boolean = false): ContentTransform =
+        if (reduceMotion) {
+            navCrossfade(pace = pace, reduceMotion = true)
+        } else {
+            (
+                slideInHorizontally(navOffsetSpec(pace)) { it } +
+                    fadeIn(MornyeMotion.effectsSpring(pace = pace))
+                ) togetherWith (
+                slideOutHorizontally(navOffsetSpec(pace)) { -it / 3 } +
+                    fadeOut(MornyeMotion.effectsFastSpring(pace = pace))
+                )
+        }
 
-    /** The exact reverse of [navPush]: the page leaves to the right. */
-    fun navPop(): ContentTransform =
-        (
-            slideInHorizontally(navOffsetSpec()) { -it / 3 } + fadeIn(tween(NAV_FADE_MS))
-        ) togetherWith (
-            slideOutHorizontally(navOffsetSpec()) { it } + fadeOut(tween(NAV_FADE_MS))
-        )
+    /** The exact reverse of [navPush]: the page leaves toward the trailing edge. */
+    fun navPop(pace: Float = 1f, reduceMotion: Boolean = false): ContentTransform =
+        if (reduceMotion) {
+            navCrossfade(pace = pace, reduceMotion = true)
+        } else {
+            (
+                slideInHorizontally(navOffsetSpec(pace)) { -it / 3 } +
+                    fadeIn(MornyeMotion.effectsSpring(pace = pace))
+                ) togetherWith (
+                slideOutHorizontally(navOffsetSpec(pace)) { it } +
+                    fadeOut(MornyeMotion.effectsFastSpring(pace = pace))
+                )
+        }
 
-    /** A change of context with no direction to it, or any change under reduced motion. */
-    fun navCrossfade(): ContentTransform =
-        fadeIn(tween(NAV_FADE_MS)) togetherWith fadeOut(tween(NAV_FADE_MS))
+    /** Clean crossfade for contextual swaps or reduced-motion transitions. */
+    fun navCrossfade(pace: Float = 1f, reduceMotion: Boolean = false): ContentTransform =
+        if (reduceMotion) {
+            EnterTransition.None togetherWith ExitTransition.None
+        } else {
+            fadeIn(MornyeMotion.effectsSpring(pace = pace)) togetherWith
+                fadeOut(MornyeMotion.effectsFastSpring(pace = pace))
+        }
 
     /** Modal scrim background enter transition. */
-    fun modalScrimEnter(): EnterTransition =
-        fadeIn(animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing))
+    fun modalScrimEnter(pace: Float = 1f, reduceMotion: Boolean = false): EnterTransition =
+        fadeIn(animationSpec = MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = reduceMotion))
 
     /** Modal scrim background exit transition. */
-    fun modalScrimExit(): ExitTransition =
-        fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing))
+    fun modalScrimExit(pace: Float = 1f, reduceMotion: Boolean = false): ExitTransition =
+        fadeOut(animationSpec = MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = reduceMotion))
 
-    /**
-     * Apple UIAlertController-style spring scale-up on entry.
-     */
-    fun modalCardEnter(reduceMotion: Boolean = false): EnterTransition {
+    /** Dialog spring scale-up on entry (`0.92f -> 1f`). */
+    fun modalCardEnter(reduceMotion: Boolean = false, pace: Float = 1f): EnterTransition {
         return if (reduceMotion) {
-            fadeIn(tween(160))
+            fadeIn(MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = true, fast = true))
         } else {
             scaleIn(
-                initialScale = 0.88f,
-                animationSpec = spring(
-                    dampingRatio = SPRING_DAMPING,
-                    stiffness = SPRING_STIFFNESS,
-                ),
-            ) + fadeIn(tween(180, easing = LinearOutSlowInEasing))
+                initialScale = 0.92f,
+                animationSpec = MornyeMotion.glassMorphSpring(pace = pace),
+            ) + fadeIn(MornyeMotion.effectsSpring(pace = pace * 1.8f))
         }
     }
 
-    /**
-     * Apple UIAlertController-style scale-down and fade on exit.
-     */
-    fun modalCardExit(reduceMotion: Boolean = false): ExitTransition {
+    /** Dialog scale-down and fast-leaving fade on exit. */
+    fun modalCardExit(reduceMotion: Boolean = false, pace: Float = 1f): ExitTransition {
         return if (reduceMotion) {
-            fadeOut(tween(140))
+            fadeOut(MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = true))
         } else {
             scaleOut(
-                targetScale = 0.86f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing),
-            ) + fadeOut(tween(durationMillis = 180, easing = FastOutLinearInEasing))
+                targetScale = 0.92f,
+                animationSpec = MornyeMotion.fastLeavingSpec(pace = pace),
+            ) + fadeOut(MornyeMotion.fastLeavingSpec(pace = pace))
         }
     }
 }
 
-/**
- * Scaffolding that wraps any popup, dialog, or menu in an iOS-native animated container
- * with scrim fade, spring card scaling, and back button handling.
- */
 @Composable
 fun IosModalContainer(
     visible: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable AnimatedVisibilityScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    AnimatedVisibility(
+    MornyeDialogOverlay(
         visible = visible,
-        enter = if (reduceAnimation) fadeIn(tween(160)) else IosMotion.modalScrimEnter(),
-        exit = if (reduceAnimation) fadeOut(tween(180, easing = FastOutLinearInEasing)) else IosMotion.modalScrimExit(),
+        onDismiss = onDismiss,
         modifier = modifier,
-    ) {
-        BackHandler(onBack = onDismiss)
-        CompositionLocalProvider(LocalIosModalScope provides this) {
-            content()
-        }
-    }
+        content = content,
+    )
 }
 
 /**
@@ -175,13 +175,14 @@ fun <T : Any> IosModalContainer(
     item: T?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable AnimatedVisibilityScope.(T) -> Unit,
+    content: @Composable (T) -> Unit,
 ) {
-    var retained by remember { mutableStateOf(item) }
-    if (item != null && item != retained) retained = item
-    IosModalContainer(visible = item != null, onDismiss = onDismiss, modifier = modifier) {
-        retained?.let { content(it) }
-    }
+    MornyeDialogOverlay(
+        item = item,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /**
@@ -222,7 +223,7 @@ fun Modifier.iosTouchFeedback(
                         // Final pass: by now a scrollable parent has had its
                         // say, and a consumed move means the touch became a drag.
                         val event = awaitPointerEvent(PointerEventPass.Final)
-                        val scrolled = event.changes.any { it.isConsumed && it.positionChange() != Offset.Zero }
+                        val scrolled = event.changes.any { it.isConsumed && it.position != it.previousPosition }
                         if (scrolled || event.changes.none { it.pressed }) break
                     }
                 } finally {

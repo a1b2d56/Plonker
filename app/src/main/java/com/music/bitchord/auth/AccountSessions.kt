@@ -12,7 +12,9 @@ data class GoogleAccountSession(
     val email: String = "",
     val profiles: List<YouTubeProfile> = emptyList(),
     val activeProfileId: String? = null,
-)
+) {
+    override fun toString() = "GoogleAccountSession(redacted)"
+}
 
 /** One Personal or Brand identity available under a Google login. */
 data class YouTubeProfile(

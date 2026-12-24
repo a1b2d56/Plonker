@@ -55,6 +55,8 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
+import com.music.bitchord.ui.navigation.AppRoute
+import com.music.bitchord.ui.navigation.isSettingsSheetContentRoute
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.PlaybackTracker
 import com.music.bitchord.data.innertube.StreamResolver
@@ -695,10 +697,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * [detailStack]. Held here so it survives a configuration change along
      * with the release pages it is ordered against.
      */
-    val navigator = AppNavigator(
+    val settingsNavigator: AppNavigator = AppNavigator(
+        detailDepth = { 0 },
+        popDetail = { false },
+        clearDetails = {},
+        onPushRedirect = { route ->
+            if (!route.isSettingsSheetContentRoute()) {
+                navigator.push(route)
+                settingsNavigator.clear()
+                true
+            } else {
+                false
+            }
+        },
+    )
+
+    val navigator: AppNavigator = AppNavigator(
         detailDepth = { _detailStack.value.size },
         popDetail = ::closeDetail,
         clearDetails = ::clearDetail,
+        onPushRedirect = { route ->
+            if (route.isSettingsSheetContentRoute()) {
+                if (route == AppRoute.Settings && settingsNavigator.entries.any { it.route == AppRoute.Settings }) {
+                    while (settingsNavigator.entries.size > 1) {
+                        settingsNavigator.pop()
+                    }
+                } else {
+                    settingsNavigator.push(route)
+                }
+                true
+            } else {
+                if (route == AppRoute.Replay && settingsNavigator.entries.isNotEmpty()) {
+                    settingsNavigator.clear()
+                }
+                false
+            }
+        },
+        onPushAllRedirect = { routes ->
+            if (routes.isNotEmpty() && routes.all { it.isSettingsSheetContentRoute() }) {
+                if (routes.first() == AppRoute.Settings) {
+                    settingsNavigator.reset(*routes)
+                } else {
+                    settingsNavigator.pushAll(*routes)
+                }
+                true
+            } else {
+                false
+            }
+        },
+        onResetRedirect = { routes ->
+            if (routes.isNotEmpty() && routes.all { it.isSettingsSheetContentRoute() }) {
+                settingsNavigator.reset(*routes)
+                true
+            } else {
+                false
+            }
+        },
     )
 
     /** UI-side continuation fetches that can be handed to the playback service. */
@@ -4094,7 +4148,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val wasSignedIn = _signedIn.value
             if (wasSignedIn) cacheCurrentListener()
             authStore.upsertSession(stored)
-            authStore.cookie = session.cookie // legacy compatibility only
             _googleAccounts.value = authStore.sessions
             _activeAccountId.value = accountId
             _activeProfileId.value = profile.profileId
@@ -4139,11 +4192,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             activeProfileId = profile.profileId,
         )
         authStore.upsertSession(updated)
-        authStore.select(accountId, profile.profileId)
         _googleAccounts.value = authStore.sessions
         _activeAccountId.value = accountId
         _activeProfileId.value = profile.profileId
-        authStore.cookie = updated.cookie
         Innertube.cookie = updated.cookie
         Innertube.selectChannel(profile.pageId, profile.dataSyncId, profile.authUser)
         _selectedChannelKey.value = profile.profileId

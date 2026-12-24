@@ -11,11 +11,28 @@ import android.os.Build
 import com.music.bitchord.R
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.music.bitchord.ui.components.rememberPinchGridState
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +40,8 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import com.music.bitchord.ui.components.liquidGlassRim
 import com.music.bitchord.ui.components.continuous
 import com.music.bitchord.ui.components.FadingText
+import com.music.bitchord.ui.components.cardZoomSource
+import com.music.bitchord.ui.components.cardZoomTapTarget
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,12 +75,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import com.music.bitchord.data.model.LibraryState
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
@@ -101,11 +118,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -159,6 +174,7 @@ import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SubscriptionState
@@ -178,6 +194,7 @@ import com.music.bitchord.ui.components.RowMoreButton
 import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.SongRow
+import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.lightweightLiquidGlass
@@ -231,7 +248,6 @@ private val RELEASE_ACTION_GAP = 14.dp
 
 /** Past this the Play pill stops growing, so a tablet doesn't get a bar. */
 private val RELEASE_ACTIONS_MAX_WIDTH = 420.dp
-private val PILL_SHAPE = RoundedCornerShape(12.dp)
 
 /**
  * Where the search field sits once it is open — directly under the header,
@@ -535,19 +551,37 @@ fun DetailScreen(
     // the tap, so the row it scrolls to is already in the list by the time it
     // runs.
     val searchStop = with(LocalDensity.current) { topBarContentPadding().roundToPx() }
-    LaunchedEffect(searching) {
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(searching, page.browseId) {
         if (searching) {
+            // Let the list reach the field before the IME changes the viewport.
+            if (reduceMotion) listState.scrollToItem(SEARCH_ITEM_INDEX, -searchStop)
+            else listState.animateScrollToItem(SEARCH_ITEM_INDEX, -searchStop)
             focusSearch = true
-            listState.animateScrollToItem(SEARCH_ITEM_INDEX, -searchStop)
         } else {
+            focusSearch = false
             query = ""
+        }
+    }
+
+    val pace = rememberMotionPace()
+    val songsLoadedAlpha = rememberMornyeLoadedAlphaState(page.songs)
+    val pullDownPx = remember(page.browseId) { Animatable(0f) }
+    val heroScope = rememberCoroutineScope()
+    LaunchedEffect(listState.isScrollInProgress, pace, reduceMotion) {
+        if (!listState.isScrollInProgress && pullDownPx.value > 0f) {
+            pullDownPx.animateTo(
+                0f,
+                MornyeMotion.landingSpring(pace = pace, reduceMotion = reduceMotion),
+            )
         }
     }
 
     AnimatedContent(
         targetState = activeShelf,
         transitionSpec = {
-            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+            fadeIn(animationSpec = MornyeMotion.effectsSpring(pace = pace, reduceMotion = reduceMotion)) togetherWith
+                fadeOut(animationSpec = MornyeMotion.fastLeavingSpec(pace = pace, reduceMotion = reduceMotion))
         },
         label = "artist_shelf_transition",
         modifier = modifier.fillMaxSize(),
@@ -568,11 +602,59 @@ fun DetailScreen(
                 // math honest once the width it's fed is no longer guaranteed to be
                 // the narrow one it was written for.
                 val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
+                val artHeightPx = with(LocalDensity.current) { artHeight.toPx() }
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
-                // A folder's grid view: the same column count the Library's
-                // "Show all" grids reach at this width.
-                val gridColumns = libraryGrid(maxWidth - PAGE_GUTTER * 2).columns
+                // A folder's grid view: supports 2-5 column pinch zoom while keeping
+                // the Library's width-derived count as its resting default.
+                val pinchGrid = rememberPinchGridState(libraryGrid(maxWidth - PAGE_GUTTER * 2).columns)
+                val gridColumns = pinchGrid.columns
+                val heroPullConnection = remember(isArtist, artHeightPx, reduceMotion, pace) {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (!isArtist || reduceMotion || artHeightPx <= 0f) return Offset.Zero
+                            if (available.y < 0f && pullDownPx.value > 0f) {
+                                val next = (pullDownPx.value + available.y).coerceAtLeast(0f)
+                                val consumedY = next - pullDownPx.value
+                                heroScope.launch { pullDownPx.snapTo(next) }
+                                return Offset(0f, consumedY)
+                            }
+                            return Offset.Zero
+                        }
+
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource,
+                        ): Offset {
+                            if (
+                                isArtist &&
+                                !reduceMotion &&
+                                artHeightPx > 0f &&
+                                source == NestedScrollSource.UserInput &&
+                                available.y > 0f &&
+                                listState.firstVisibleItemIndex == 0 &&
+                                listState.firstVisibleItemScrollOffset == 0
+                            ) {
+                                val maxPull = artHeightPx * 0.5f
+                                val next = (pullDownPx.value + available.y * 0.5f).coerceIn(0f, maxPull)
+                                heroScope.launch { pullDownPx.snapTo(next) }
+                                return Offset(0f, available.y)
+                            }
+                            return Offset.Zero
+                        }
+
+                        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                            if (isArtist && pullDownPx.value > 0f) {
+                                pullDownPx.animateTo(
+                                    0f,
+                                    MornyeMotion.landingSpring(pace = pace, reduceMotion = reduceMotion),
+                                )
+                            }
+                            return Velocity.Zero
+                        }
+                    }
+                }
 
                 // The artist photo is drawn behind the list rather than in it, so
                 // both need to agree on its height without being able to ask each
@@ -586,6 +668,7 @@ fun DetailScreen(
                         artHeight = artHeight,
                         listState = listState,
                         heroUrl = appleArt?.heroUrl,
+                        pullDownPx = { pullDownPx.value },
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -594,7 +677,16 @@ fun DetailScreen(
                     reorder(palette)
                 } else LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(heroPullConnection)
+                        .then(
+                            if (folder != null && folder.viewType == LibraryViewType.GRID) {
+                                pinchGrid.gridModifier
+                            } else {
+                                Modifier
+                            },
+                        ),
                     // The artist photo runs edge-to-edge up under the glass bar;
                     // a release header clears the bar itself, see [ReleaseHeader].
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
@@ -636,11 +728,8 @@ fun DetailScreen(
                     DetailSearchField(
                         query = query,
                         onQueryChange = { query = it },
-                        onClose = closeSearch,
                         autoFocus = focusSearch,
                         onFocused = { focusSearch = false },
-                        palette = palette,
-                        type = page.type,
                     )
                 }
             }
@@ -747,6 +836,7 @@ fun DetailScreen(
                         onSongClick = onSongClick,
                         onSongLongPress = onSongLongPress,
                         onSongSwipe = onSongSwipe,
+                        itemRevealModifier = Modifier.mornyeLoadedReveal(songsLoadedAlpha),
                     )
                 } else if (isArtist) {
                     // An artist's full song list would bury the album shelves, so
@@ -765,6 +855,7 @@ fun DetailScreen(
                             val chunkedTop = remember(top) { top.chunked(SONGS_PER_COLUMN) }
                             LazyRow(
                                 state = topSongsState,
+                                modifier = Modifier.mornyeLoadedReveal(songsLoadedAlpha),
                                 contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 flingBehavior = rememberSnapFlingBehavior(lazyListState = topSongsState),
@@ -809,7 +900,7 @@ fun DetailScreen(
                     ) { position, entry ->
                         val song = entry.value
                         val isCurrent = isCurrentRow(song)
-                        Column(trackRowMotion()) {
+                        Column(trackRowMotion().mornyeLoadedReveal(songsLoadedAlpha)) {
                             SongRow(
                                 song = if (numbered) {
                                     song
@@ -918,15 +1009,25 @@ fun DetailScreen(
             if (isArtist) aboutItem()
         }
 
-                if (folder != null && folderState != null && folderState.selecting) {
-                    LocalFolderSelectionBar(
-                        folder = folder,
-                        state = folderState,
-                        songs = songs,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = topBarContentPadding(), start = PAGE_GUTTER, end = PAGE_GUTTER),
-                    )
+                AnimatedVisibility(
+                    visible = folder != null && folderState != null && folderState.selecting,
+                    enter = slideInVertically(
+                        animationSpec = MornyeMotion.glassMorphSpring<IntOffset>(pace = pace, reduceMotion = reduceMotion),
+                    ) { -it } + fadeIn(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
+                    exit = slideOutVertically(
+                        animationSpec = MornyeMotion.fastLeavingSpec<IntOffset>(pace = pace, reduceMotion = reduceMotion),
+                    ) { -it } + fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topBarContentPadding(), start = PAGE_GUTTER, end = PAGE_GUTTER),
+                ) {
+                    if (folder != null && folderState != null) {
+                        LocalFolderSelectionBar(
+                            folder = folder,
+                            state = folderState,
+                            songs = songs,
+                        )
+                    }
                 }
 
                 if (folder != null && reorder == null) {
@@ -1243,30 +1344,14 @@ private fun ReleaseHeader(
     }
 }
 
-/**
- * The filter box, shown under the header while the top bar's search button is on.
- *
- * Live rather than submit-on-enter, and for the same reason the Local Music
- * one is (see `LocalSearchField`): the list it narrows is already in memory, so
- * there is nothing for a submit action to wait for.
- *
- * Glass rather than a filled field — it is one of the header's controls that
- * happens to be typed into, and it sits close enough to the circles that a
- * Material text field beside them would read as a different app's furniture.
- */
+/** Use the same search capsule as Settings, filtering the current list as the user types. */
 @Composable
 private fun DetailSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
     autoFocus: Boolean,
     onFocused: () -> Unit,
-    palette: ArtworkPalette,
-    type: BrowseType,
 ) {
-    // Opened by a tap on a button, which is as clear a statement of intent as
-    // the keyboard is going to get — so it comes up with the field rather than
-    // making the tap land twice. Once only: see [autoFocus]'s owner.
     val focus = remember { FocusRequester() }
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
@@ -1274,67 +1359,14 @@ private fun DetailSearchField(
             onFocused()
         }
     }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HEADER_GUTTER)
-            .padding(bottom = 10.dp)
-            .height(46.dp)
-            .clip(PILL_SHAPE)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), PILL_SHAPE)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = BitChordIcons.Search,
-            contentDescription = null,
-            tint = palette.onBackgroundVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.search_this_list),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.onBackgroundVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.onBackground),
-                cursorBrush = SolidColor(palette.accent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                // Clearing and closing are the same gesture: an empty filter
-                // showing an unfiltered list is a row of furniture with nothing
-                // left to do.
-                .clickable { if (query.isEmpty()) onClose() else onQueryChange("") },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(
-                    if (query.isEmpty()) R.string.close_search else R.string.clear_search,
-                ),
-                tint = palette.onBackgroundVariant,
-                modifier = Modifier.size(17.dp),
-            )
-        }
-    }
+    SearchField(
+        query = query,
+        onQueryChange = onQueryChange,
+        onSubmit = {},
+        focusRequester = focus,
+        placeholder = stringResource(R.string.search_this_list),
+        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 10.dp),
+    )
 }
 
 internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort) {
@@ -1529,6 +1561,30 @@ private fun ArtistHeader(
  * drawn once: nothing about it changes as the page moves, so it is rasterised
  * on the first frame and only composited after that.
  */
+internal data class ArtistHeroPose(
+    val scale: Float,
+    val blurRadiusDp: Float,
+)
+
+internal fun computeArtistHeroPose(
+    pullDownPx: Float,
+    scrollOffsetPx: Float,
+    artHeightPx: Float,
+    allowBlur: Boolean,
+    maxBlurDp: Float = 18f,
+): ArtistHeroPose {
+    if (artHeightPx <= 0f) return ArtistHeroPose(scale = 1f, blurRadiusDp = 0f)
+    val pullFraction = (pullDownPx / artHeightPx).coerceIn(0f, 1f)
+    val scale = 1f + 0.18f * pullFraction
+    val blurRadiusDp = if (!allowBlur) {
+        0f
+    } else {
+        val scrollProgress = (scrollOffsetPx / (artHeightPx * 0.7f)).coerceIn(0f, 1f)
+        maxBlurDp * scrollProgress
+    }
+    return ArtistHeroPose(scale = scale, blurRadiusDp = blurRadiusDp)
+}
+
 @Composable
 private fun PageBackground(
     page: DetailPage,
@@ -1537,21 +1593,44 @@ private fun PageBackground(
     artHeight: Dp,
     listState: LazyListState,
     heroUrl: String? = null,
+    pullDownPx: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceMotion = rememberReduceMotion()
     // Not under a canvas: a still blurred over the foot of a moving clip would
     // freeze the bottom of the video into the wrong picture.
-    val softenFoot = canvas == null && !reduceDynamicBlur &&
+    val allowBlurEffects = canvas == null && !reduceDynamicBlur &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val softenFoot = allowBlurEffects
+    val allowScrollBlur = allowBlurEffects && !reduceMotion
     val art = heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
+    val density = LocalDensity.current
+    val artHeightPx = with(density) { artHeight.toPx() }
+    val heroStretchModifier = Modifier.graphicsLayer {
+        val scrollPx = if (listState.firstVisibleItemIndex == 0) {
+            listState.firstVisibleItemScrollOffset.toFloat()
+        } else {
+            artHeightPx
+        }
+        val pose = computeArtistHeroPose(
+            pullDownPx = pullDownPx(),
+            scrollOffsetPx = scrollPx,
+            artHeightPx = artHeightPx,
+            allowBlur = allowScrollBlur,
+        )
+        transformOrigin = TransformOrigin(0.5f, 0f)
+        scaleX = pose.scale
+        scaleY = pose.scale
+    }
 
     Box(modifier.clipToBounds()) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight)
-                .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) },
+                .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) }
+                .then(heroStretchModifier),
         ) {
             AsyncImage(
                 model = art,
@@ -1571,6 +1650,31 @@ private fun PageBackground(
                     canvas = clip,
                     isPlaying = true,
                     modifier = Modifier.matchParentSize(),
+                )
+            }
+
+            if (allowScrollBlur) {
+                AsyncImage(
+                    model = art,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            val scrollPx = if (listState.firstVisibleItemIndex == 0) {
+                                listState.firstVisibleItemScrollOffset.toFloat()
+                            } else {
+                                artHeightPx
+                            }
+                            val pose = computeArtistHeroPose(
+                                pullDownPx = pullDownPx(),
+                                scrollOffsetPx = scrollPx,
+                                artHeightPx = artHeightPx,
+                                allowBlur = true,
+                            )
+                            alpha = (pose.blurRadiusDp / 18f).coerceIn(0f, 1f)
+                        }
+                        .blur(18.dp, BlurredEdgeTreatment.Rectangle),
                 )
             }
 
@@ -2334,6 +2438,7 @@ private fun TopReleaseCard(
             // Gentler than a tile's: this panel spans the page, and 4% of
             // its width is a lurch rather than a give.
             .pressBounce(press, pressedScale = WIDE_PRESS_SCALE)
+            .cardZoomSource(key = item.browseId, cornerRadius = TOP_RELEASE_CORNER)
             // A light veil rather than the dark glass: Apple's containers read
             // slightly white against the page, and a dark panel reads as a hole.
             .clip(shape)
@@ -2461,6 +2566,7 @@ private fun SectionCard(
     Column(
         modifier = modifier
             .pressBounce(press)
+            .cardZoomTapTarget(item.browseId)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = press),
     ) {
         AsyncImage(
@@ -2469,6 +2575,7 @@ private fun SectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .cardZoomSource(key = item.browseId, cornerRadius = 10.dp, observeTap = false)
                 .clip(RoundedCornerShape(10.dp))
                 .thumbnailBorder(RoundedCornerShape(10.dp))
                 .background(palette.elevated),
@@ -2501,10 +2608,13 @@ private fun ArtistShelfGridPage(
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     BoxWithConstraints(modifier.fillMaxSize().background(palette.background)) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        val pinchGrid = rememberPinchGridState(grid.columns)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(grid.columns),
+            columns = GridCells.Fixed(pinchGrid.columns),
             state = gridState,
             contentPadding = PaddingValues(
                 top = topBarContentPadding(),
@@ -2514,6 +2624,7 @@ private fun ArtistShelfGridPage(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier
                 .fillMaxSize()
+                .then(pinchGrid.gridModifier)
                 .padding(horizontal = PAGE_GUTTER),
         ) {
             itemsIndexed(shelf.items, key = { index, item -> "${item.browseId ?: item.videoId ?: item.title}_$index" }) { _, item ->
@@ -2522,7 +2633,14 @@ private fun ArtistShelfGridPage(
                     palette = palette,
                     onClick = { onItemClick(item) },
                     onLongPress = onItemLongPress?.let { { it(item) } },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            placementSpec = MornyeMotion.glassMorphSpring<IntOffset>(
+                                pace = pace,
+                                reduceMotion = reduceMotion,
+                            ),
+                        ),
                 )
             }
         }

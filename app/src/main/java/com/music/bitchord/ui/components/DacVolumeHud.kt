@@ -180,12 +180,12 @@ fun DacVolumeHud(hazeState: HazeState) {
 
     val fill by animateFloatAsState(
         targetValue = current,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 520f),
         label = "fill",
     )
     val width by androidx.compose.animation.core.animateDpAsState(
         targetValue = if (dragging) EXPANDED_WIDTH else COMPACT_WIDTH,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
         label = "width",
     )
 
@@ -202,11 +202,11 @@ fun DacVolumeHud(hazeState: HazeState) {
     fun show() {
         if (VolumeHud.suppressed && !AppSettings.hideVolumeBar.value) return
         present = true
-        scope.launch { slide.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+        scope.launch { slide.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f)) }
         scheduleHide()
     }
 
-    /** Pulled past an end: stretch away from the bound, then snap back with a little bounce. */
+    /** Pulled past an end: stretch away from the bound, then settle at the bound. */
     fun rubberBand(direction: Int) {
         stretchFromTop = direction < 0
         if (HapticSettings.enabled) {
@@ -214,7 +214,7 @@ fun DacVolumeHud(hazeState: HazeState) {
         }
         scope.launch {
             stretch.animateTo(1.07f, tween(durationMillis = 90))
-            stretch.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 380f))
+            stretch.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f))
         }
     }
 
@@ -281,12 +281,12 @@ fun DacVolumeHud(hazeState: HazeState) {
                             },
                             onDragEnd = {
                                 dragging = false
-                                scope.launch { stretch.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 380f)) }
+                                scope.launch { stretch.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f)) }
                                 scheduleHide()
                             },
                             onDragCancel = {
                                 dragging = false
-                                scope.launch { stretch.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 380f)) }
+                                scope.launch { stretch.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f)) }
                                 scheduleHide()
                             },
                         ) { change, dragAmount ->

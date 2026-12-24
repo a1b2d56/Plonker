@@ -89,7 +89,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.PartyActivity
 import com.music.bitchord.data.listentogether.PartyMember
@@ -269,28 +274,40 @@ fun ListenTogetherScreen(
         onInviteHandled()
     }
 
-    pendingServerSwitchInvite?.let { (codeToJoin, serverToSet) ->
+    MornyeDialogOverlay(
+        item = pendingServerSwitchInvite,
+        onDismiss = {
+            pendingServerSwitchInvite = null
+            onInviteHandled()
+        },
+    ) { (codeToJoin, serverToSet) ->
         val isSwitchToOfficial = serverToSet.isBlank()
-        AlertDialog(
-            onDismissRequest = {
+        AlertScaffold(
+            onDismiss = {
                 pendingServerSwitchInvite = null
                 onInviteHandled()
             },
-            title = {
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
-                    stringResource(
+                    text = stringResource(
                         if (isSwitchToOfficial) {
                             R.string.listen_together_official_server_dialog_title
                         } else {
                             R.string.listen_together_custom_server_dialog_title
-                        }
+                        },
                     ),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
                 )
-            },
-            text = {
                 Text(
-                    if (isSwitchToOfficial) {
+                    text = if (isSwitchToOfficial) {
                         stringResource(R.string.listen_together_official_server_dialog_message, codeToJoin)
                     } else {
                         stringResource(
@@ -299,41 +316,34 @@ fun ListenTogetherScreen(
                             codeToJoin,
                         )
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val toJoin = codeToJoin
-                        val toSet = serverToSet
-                        pendingServerSwitchInvite = null
-                        // Same next step as any other invite: the confirm
-                        // sheet, not an immediate join. This dialog is only
-                        // consent to talk to a different server at all.
-                        openPartyPreview(toJoin, toSet.ifBlank { null })
-                        onInviteHandled()
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.listen_together_custom_server_switch_and_join),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        pendingServerSwitchInvite = null
-                        onInviteHandled()
-                    },
-                ) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-        )
+            }
+            AlertRule()
+            AlertAction(
+                label = stringResource(R.string.listen_together_custom_server_switch_and_join),
+                emphasised = true,
+                onClick = {
+                    val toJoin = codeToJoin
+                    val toSet = serverToSet
+                    pendingServerSwitchInvite = null
+                    openPartyPreview(toJoin, toSet.ifBlank { null })
+                    onInviteHandled()
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = stringResource(R.string.cancel),
+                emphasised = false,
+                onClick = {
+                    pendingServerSwitchInvite = null
+                    onInviteHandled()
+                },
+            )
+        }
     }
 
     sheet?.let { open ->
@@ -477,7 +487,6 @@ fun ListenTogetherScreen(
                 SettingsRow(
                     icon = SfIcons.Login,
                     title = stringResource(R.string.sign_in),
-                    subtitle = stringResource(R.string.not_signed_in),
                     onClick = onSignIn,
                 )
             }
@@ -541,10 +550,7 @@ fun ListenTogetherScreen(
         // applies to, why it greys out, what becomes of a half-typed address
         // when the page is scrolled away from. Behind a row there is nothing
         // half-typed to explain — the same shape as the ListenBrainz token.
-        SettingsGroup(
-            header = stringResource(R.string.listen_together_custom_server),
-            footer = stringResource(R.string.listen_together_custom_server_footer),
-        ) {
+        SettingsGroup {
             SettingsRow(
                 icon = SfIcons.Dns,
                 title = stringResource(R.string.listen_together_custom_server),
@@ -690,9 +696,7 @@ internal val CODE_CELL_SHAPE = RoundedCornerShape(12.dp)
  *
  * A code that gets read out loud and typed in by somebody else is a sequence of
  * characters, not a word. Six cells say so without a hint line: they show how
- * many are wanted, which one is being typed, and how far in the reading has
- * got — see [listen_together_code_footer][R.string.listen_together_code_footer]
- * for why the alphabet avoids O and I.
+ * many are wanted, which one is being typed, and how far along the code is.
  *
  * One [BasicTextField] underneath, not six. Six fields means six focus targets
  * to hand along on every keystroke and back again on every backspace, and a
@@ -835,10 +839,7 @@ private fun InAParty(
     onSetHostOnlyControl: (Boolean) -> Unit,
     onKick: (String) -> Unit,
 ) {
-    SettingsGroup(
-        header = stringResource(R.string.listen_together_code),
-        footer = stringResource(R.string.listen_together_code_footer),
-    ) {
+    SettingsGroup(header = stringResource(R.string.listen_together_code)) {
         Text(
             text = state.code.orEmpty(),
             style = MaterialTheme.typography.displaySmall,

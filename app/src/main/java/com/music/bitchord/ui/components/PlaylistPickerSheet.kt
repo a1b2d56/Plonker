@@ -2,12 +2,14 @@ package com.music.bitchord.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -168,6 +170,8 @@ fun PlaylistPickerSheet(
             if (creating && !startCreating) creating = false else closeAfter {}
         }
 
+        val pace = rememberMotionPace()
+        val reduceMotion = rememberReduceMotion()
         Column(
             Modifier
                 .fillMaxSize()
@@ -176,12 +180,24 @@ fun PlaylistPickerSheet(
             AnimatedContent(
                 targetState = creating,
                 transitionSpec = {
+                    val slideSpec = MornyeMotion.standardSpring<androidx.compose.ui.unit.IntOffset>(
+                        pace = pace,
+                        reduceMotion = reduceMotion,
+                    )
+                    val fadeInSpec = MornyeMotion.effectsFastSpring<Float>(pace = pace, reduceMotion = reduceMotion)
+                    val fadeOutSpec = MornyeMotion.fastLeavingSpec<Float>(pace = pace, reduceMotion = reduceMotion)
                     if (targetState) {
-                        (slideInHorizontally(animationSpec = tween(220)) { (it * 0.35f).toInt() } + fadeIn(tween(200)))
-                            .togetherWith(slideOutHorizontally(animationSpec = tween(180)) { -(it * 0.25f).toInt() } + fadeOut(tween(160)))
+                        (slideInHorizontally(animationSpec = slideSpec) { (it * 0.35f).toInt() } + fadeIn(fadeInSpec))
+                            .togetherWith(
+                                slideOutHorizontally(animationSpec = slideSpec) { -(it * 0.25f).toInt() } +
+                                    fadeOut(fadeOutSpec),
+                            )
                     } else {
-                        (slideInHorizontally(animationSpec = tween(220)) { -(it * 0.25f).toInt() } + fadeIn(tween(200)))
-                            .togetherWith(slideOutHorizontally(animationSpec = tween(180)) { (it * 0.35f).toInt() } + fadeOut(tween(160)))
+                        (slideInHorizontally(animationSpec = slideSpec) { -(it * 0.25f).toInt() } + fadeIn(fadeInSpec))
+                            .togetherWith(
+                                slideOutHorizontally(animationSpec = slideSpec) { (it * 0.35f).toInt() } +
+                                    fadeOut(fadeOutSpec),
+                            )
                     }
                 },
                 label = "playlist_picker_create_transition",

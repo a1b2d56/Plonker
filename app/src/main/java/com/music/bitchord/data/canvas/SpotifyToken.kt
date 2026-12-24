@@ -9,6 +9,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.music.bitchord.auth.EncryptedPrefs
+import com.music.bitchord.auth.protectSignInContent
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.web.QuietWebChromeClient
 import com.music.bitchord.data.Http
@@ -77,6 +79,8 @@ internal object SpotifyToken {
      * to the new one. The cookie is held in memory only.
      */
     private data class CachedToken(val token: String, val expiresAt: Long, val cookie: String?) {
+        override fun toString() = "CachedToken(redacted)"
+
         fun usableFor(cookie: String?, now: Long): Boolean =
             this.cookie == cookie && now < expiresAt - 30_000
     }
@@ -102,11 +106,20 @@ internal object SpotifyToken {
     @Volatile private var cachedClientToken: String? = null
     @Volatile private var clientTokenExpiresAtMs = 0L
 
-    private data class SessionInfo(val clientVersion: String, val deviceId: String)
-    private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?)
+    private data class SessionInfo(val clientVersion: String, val deviceId: String) {
+        override fun toString() = "SessionInfo(redacted)"
+    }
+    private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?) {
+        override fun toString() = "HarvestedToken(redacted)"
+    }
 
     fun init(context: Context) {
         appContext = context.applicationContext
+    }
+
+    /** Called by startup-cleanup. Only renewable data lives here. The login is in AuthStore. */
+    internal fun discardLegacyCache(context: Context) {
+        context.applicationContext.deleteSharedPreferences(LEGACY_STORE)
     }
 
     fun invalidate() = synchronized(stateLock) {
@@ -167,12 +180,14 @@ internal object SpotifyToken {
      * lifetime the page stated whether or not the process that harvested it is
      * still alive, so a cold start inside that window reuses it instead.
      *
-     * App-private, beside the `sp_dc` cookie these are minted from, which
-     * outlives every one of them. The listener's token is kept with a hash of
-     * the cookie it came from and is never restored under another.
+     * Use the app's encrypted store. If it is unavailable, the in-memory
+     * cache still works and no token or device identifier is written to disk.
      */
-    private fun store(): SharedPreferences? =
-        appContext?.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+    private val encryptedCache by lazy {
+        EncryptedPrefs.openSecure(checkNotNull(appContext), STORE)
+    }
+
+    private fun store(): SharedPreferences? = if (appContext == null) null else encryptedCache
 
     /** Whether [restore] has run; it reads the store once per process. */
     @Volatile private var restored = false
@@ -240,7 +255,8 @@ internal object SpotifyToken {
             .digest(cookie.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private const val STORE = "bitchord_spotify_tokens"
+    private const val LEGACY_STORE = "bitchord_spotify_tokens"
+    private const val STORE = "bitchord_spotify_tokens_secure"
 
     private val SPOTIFY_ORIGINS = listOf("https://open.spotify.com/", "https://accounts.spotify.com/")
 
@@ -457,8 +473,7 @@ internal object SpotifyToken {
             webView = WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
+                protectSignInContent()
                 settings.userAgentString = CANVAS_UA
                 cookieManager.setAcceptThirdPartyCookies(this, true)
                 addJavascriptInterface(TokenBridge(deferred, acceptAnonymous, pageUrl::get), BRIDGE_NAME)

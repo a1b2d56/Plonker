@@ -88,6 +88,10 @@
     <string name="testing">テスト中…</string>
     <string name="connected">接続済み</string>
     <string name="account_integrations">アカウントと連携</string>
+    <string name="music_services">音楽サービス</string>
+    <string name="confirm_sign_out_youtube">YouTube Music からログアウトしますか？</string>
+    <string name="confirm_disconnect_service">%1$s との連携を解除しますか？</string>
+    <string name="remote_libraries">リモートライブラリ</string>
     <string name="account_scrobbling">アカウントとスクロブリング</string>
     <string name="rich_presence">リッチプレゼンス</string>
     <string name="scrobbling">スクロブリング</string>
@@ -138,7 +142,6 @@
     <string name="update_download_failed_checksum">ダウンロードしたファイルが GitHub に記載のファイルと一致しなかったため、削除しました。</string>
     <string name="update_download_failed_package">このダウンロードはこのアプリのアップデートではありません。</string>
     <string name="changelog">変更履歴</string>
-    <string name="changelog_subtitle">各バージョンの変更点</string>
     <string name="changelog_failed">変更履歴を読み込めませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="changelog_installed">インストール済み</string>
     <string name="changelog_pre_release">プレリリース</string>
@@ -153,7 +156,6 @@
     <string name="pause_listening_history">再生履歴を一時停止</string>
     <string name="pause_listening_history_subtitle">再生した曲を Replay や YouTube Music の履歴に追加せず、スクロブリングもしません</string>
     <string name="pause_search_history">検索履歴を一時停止</string>
-    <string name="pause_search_history_subtitle">検索を最近の検索に保存しません</string>
     <string name="block_screenshots">スクリーンショットをブロック</string>
     <string name="block_screenshots_subtitle">スクリーンショット、画面録画、最近のアプリのプレビューに Plonker を表示しません</string>
     <string name="hide_explicit">不適切な表現を含むコンテンツを非表示</string>
@@ -161,7 +163,6 @@
     <string name="hide_ai_music">AI 生成の音楽を非表示</string>
     <string name="hide_ai_music_subtitle">AI 音楽チャンネルのコミュニティリスト AiSList に載っているチャンネルの曲、アルバム、アーティスト、プレイリストを、ホーム、探索、検索、ラジオ、オートプレイから除外します</string>
     <string name="hide_likely_ai_music">AI の可能性が高いチャンネルも含める</string>
-    <string name="hide_likely_ai_music_subtitle">リストで確定ではなく可能性が高いとされたチャンネルも非表示にします</string>
     <string name="ai_channel_lists">AI チャンネルリストを更新</string>
     <string name="ai_channel_lists_status">確認済み %1$s 件、可能性あり %2$s 件、%3$sに確認</string>
     <string name="ai_channel_lists_updating">更新中…</string>
@@ -171,7 +172,6 @@
     <string name="resume_on_bluetooth">Bluetooth 接続で再開</string>
     <string name="resume_on_bluetooth_subtitle">ヘッドホン、スピーカー、車が Bluetooth で接続されたら再生を続けます</string>
     <string name="keep_screen_on_in_player">プレイヤーで画面をオンのままにする</string>
-    <string name="keep_screen_on_in_player_subtitle">メインプレイヤーを開いている間、画面が消えないようにします</string>
     <string name="bedside_screen_saver">Bedside をスクリーンセーバーに</string>
     <string name="bedside_screen_saver_subtitle">充電中に Bedside モードを表示します。次のページで Plonker を選んでください</string>
     <string name="network_proxy">プロキシ</string>
@@ -256,7 +256,6 @@
     <string name="cancel_all">すべてキャンセル</string>
     <string name="language">言語</string>
     <string name="app_language">アプリの言語</string>
-    <string name="app_language_description">Plonkerで使用する言語を選択してください。</string>
     <string name="english">英語</string>
     <string name="spanish">スペイン語</string>
     <string name="french">フランス語</string>
@@ -292,7 +291,6 @@
     <string name="in_use">使用中</string>
     <string name="blocking">ブロック中</string>
     <string name="crossfade">クロスフェード</string>
-    <string name="crossfade_subtitle">1曲を次の曲へなめらかにつなげます</string>
     <string name="automix">オートミックス [BETA]</string>
     <string name="skip_silence">無音をスキップ</string>
     <string name="skip_silence_subtitle">1秒より長い無音部分をカットします</string>
@@ -306,6 +304,7 @@
     <string name="theme">テーマ</string>
     <string name="reduce_animation">アニメーションを減らす</string>
     <string name="reduce_animation_subtitle">プレイヤーのグラデーション、きらめき、光彩、動くカバーを止めます</string>
+    <string name="animation_speed">アニメーション速度</string>
     <string name="reduce_dynamic_blur">動的なぼかしを減らす</string>
     <string name="reduce_dynamic_blur_subtitle">アプリ全体ですりガラス効果を単色の塗りつぶしに置き換えます</string>
     <string name="reduce_dynamic_blur_battery_saver">バッテリー セーバーがオンの間は有効</string>
@@ -316,23 +315,16 @@
     <string name="synced_lyrics">同期歌詞</string>
     <string name="synced_lyrics_subtitle">歌われている歌詞をプレイヤー上でハイライト表示します</string>
     <string name="hide_lyrics_preview">歌詞プレビューを非表示</string>
-    <string name="hide_lyrics_preview_subtitle">プレイヤーの歌詞の行を非表示にします</string>
     <string name="coloros_lock_screen_lyrics">ロック画面の歌詞</string>
-    <string name="coloros_lock_screen_lyrics_subtitle">ロック画面で曲名の代わりに歌われている行を表示します</string>
     <string name="lyrics_sources">歌詞のソース</string>
     <string name="song_cache_limit">曲キャッシュの上限</string>
     <string name="clear_song_cache">曲のキャッシュを削除</string>
-    <string name="clear_song_cache_subtitle">ダウンロードした音声が使用している容量を解放します</string>
     <string name="clear_image_cache">画像のキャッシュを削除</string>
-    <string name="clear_image_cache_subtitle">アルバムアートが使用している容量を解放します</string>
     <string name="play_next_on_swipe">スワイプで次に再生</string>
     <string name="dont_repeat_songs">今回のセッションでは曲を繰り返さない</string>
     <string name="stop_music_on_close">最近のアプリから終了したら音楽を停止</string>
-    <string name="stop_music_on_close_subtitle">アプリを最近のアプリから消すと再生を停止します</string>
     <string name="hide_volume_bar">音量バーを隠す</string>
-    <string name="hide_volume_bar_subtitle">メインプレイヤーから音量スライダーを削除します</string>
     <string name="hide_status_bar_in_player">プレイヤーでステータスバーを隠す</string>
-    <string name="hide_status_bar_in_player_subtitle">メインプレイヤーを開いている間、時計・バッテリー・通知アイコンを非表示にします</string>
     <string name="hide_song_status">曲のステータスを隠す</string>
     <string name="hide_song_status_subtitle">メインプレーヤーの「再生元」や「再生者」の表示を隠します</string>
     <string name="off">オフ</string>
@@ -344,20 +336,15 @@
     <string name="system">システム</string>
     <string name="light">ライト</string>
     <string name="dark">ダーク</string>
-    <string name="full_screen_cover_art_subtitle">正方形のジャケットの代わりにカバーをプレイヤーの端まで広げます</string>
     <string name="full_screen_detail_cover">アルバム/プレイリストの全画面カバー</string>
-    <string name="full_screen_detail_cover_subtitle">アルバムとプレイリストのカバーを枠に収めず、ページの端まで広げます</string>
     <string name="show_total_duration">合計時間を表示</string>
     <string name="show_total_duration_subtitle">残り時間の代わりに曲の長さを表示します</string>
     <string name="waveform_seek_bar">波形シークバー</string>
-    <string name="waveform_seek_bar_subtitle">再生中、シークバーの再生済みの部分から波が立ち上がります</string>
     <string name="like_animation">高評価アニメーション</string>
-    <string name="like_animation_subtitle">曲を高く評価するとハートがアートワークへ飛び、評価を取り消すとハートが割れます</string>
     <string name="animated_cover_art_subtitle">静止画のジャケットの代わりに一部のリリースが持つループ動画を再生します</string>
     <string name="disable_artist_video">アーティストのループ動画をオフ</string>
-    <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
     <string name="dont_repeat_songs_subtitle">オートプレイは、このセッションで既に再生または提案された曲を再度提案しません</string>
-    <string name="download_quality_subtitle">接続にかかわらず、1トラックあたり%1$s</string>
+    <string name="download_quality_subtitle">1 曲あたり %1$s</string>
     <string name="ask_download_quality">曲ごとに確認</string>
     <string name="ask_download_quality_subtitle">1曲だけダウンロードするときに品質を選べます。アルバムとプレイリストは上の設定に従います。</string>
     <string name="filter_non_music_audio">音楽以外の音声を除外</string>
@@ -387,7 +374,6 @@
     <string name="always_on">常にオン</string>
     <string name="api_token">APIトークン</string>
     <string name="audio_quality_connection">%1$s接続時</string>
-    <string name="back_in_future_version">今後のバージョンで復活予定</string>
     <string name="buttons">ボタン</string>
     <string name="clear_name">名前を消去</string>
     <string name="connect_account_first">先にアカウントを連携してください</string>
@@ -407,7 +393,6 @@
     <string name="discord_presence_footer">曲、再生位置、再生状態が変わるとカードが更新されます。再生が止まると消去されます。</string>
     <string name="discord_show_audio_quality">音質を表示</string>
     <string name="discord_show_audio_quality_subtitle">ステータスカードにハイレゾ・ロスレス・Dolbyの仕様を表示</string>
-    <string name="discord_sign_in_footer">ログインするとDiscordのログインページが開きます。Plonkerに何かが入力されることはありません。</string>
     <string name="discord_token">Discordトークン</string>
     <string name="discord_token_description">Discordアカウントトークンを貼り付けてください。このデバイス内で暗号化され、Discordにのみ送信されます。</string>
     <string name="discord_token_rejected">Discordがそのトークンを拒否しました。</string>
@@ -415,13 +400,11 @@
     <string name="dislike">低評価</string>
     <string name="done">完了</string>
     <string name="download">ダウンロード</string>
-    <string name="download_quality_dialog_subtitle">このデバイスに保存するファイル向け</string>
     <string name="downloaded">ダウンロード済み</string>
     <string name="drag_to_reorder">ドラッグして並べ替え</string>
     <string name="enabled">有効</string>
     <string name="enter_token_instead">代わりにトークンを入力</string>
     <string name="enter_token_instead_subtitle">ログインページが読み込まれない場合に使用してください</string>
-    <string name="enter_token_to_enable">有効にするにはトークンを入力してください</string>
     <string name="first_button">1つ目のボタン</string>
     <string name="got_it">了解</string>
     <string name="pause">一時停止</string>
@@ -516,7 +499,6 @@
     <string name="listening_history">再生履歴</string>
     <string name="lyrics_sources_order">ソースはこの順番で試されます。ドラッグして並べ替えられます。音節単位の歌詞が優先されていない限り、歌詞が見つかった最初のソースが採用されます。</string>
     <string name="max_delay">最大遅延</string>
-    <string name="max_delay_subtitle">スクロブルまでの最大遅延（秒）</string>
     <string name="min_song_duration">最小の曲の長さ</string>
     <string name="min_song_duration_subtitle">これより短い曲はスクロブルされません</string>
     <string name="monthly_listeners">月間リスナー数 %1$s人</string>
@@ -527,7 +509,6 @@
     <string name="one_hour">1時間</string>
     <string name="open_album">アルバムを開く</string>
     <string name="open_artist">アーティストを開く</string>
-    <string name="pause_after_a_while">しばらくしたら再生を一時停止</string>
     <string name="pause_after_song">この曲が終わったら一時停止します</string>
     <string name="pause_countdown">あと%1$sで再生が一時停止します</string>
     <string name="play_to_preview">プレビューを表示するには何かを再生してください。</string>
@@ -548,7 +529,6 @@
     <string name="playlist_reordered">プレイリストの順序を保存しました</string>
     <string name="save_order">保存</string>
     <string name="reset_to_default">デフォルトに戻す</string>
-    <string name="rich_presence_footer">Discordのプロフィールに再生中の曲を表示します。</string>
     <string name="save_name">名前を保存</string>
     <string name="saved_to_downloads">ダウンロードに保存済み</string>
     <string name="saved_to_youtube_music_account">YouTube Musicアカウントに保存済み</string>
@@ -556,8 +536,6 @@
     <string name="scrobble_delay_subtitle">曲のどの時点でスクロブルするか</string>
     <string name="scrobble_timing">スクロブルのタイミング</string>
     <string name="scrobble_tracks">トラックをスクロブル</string>
-    <string name="scrobble_tracks_subtitle">再生をLast.fmのタイムラインに記録します</string>
-    <string name="scrobbling_footer">再生した曲をLast.fmとListenBrainzにスクロブルします。</string>
     <string name="scrobbling_paused_footer">Last.fmとListenBrainzは今回のリリースでは一時停止しており、後日再開されます。既存の連携は保存されたままです。</string>
     <string name="search_this_folder">このフォルダ内を検索</string>
     <string name="search_this_list">このリスト内を検索</string>
@@ -572,8 +550,7 @@
     <string name="sleep_timer_custom">カスタム</string>
     <string name="start_sleep_timer">タイマーを開始</string>
     <string name="sources_no_lossless">有効なソースの中にロスレスオーディオを提供できるものがありません。トランスコードなしでロスレスファイルを再生するにはカスタムモジュールを追加してください。</string>
-    <string name="sources_order_footer">ソースにトラックがない、またはアクセスできない場合、Plonkerは次のソースを試します。YouTubeより上のソースは、より良いバージョンが見つかった場合にその録音を置き換えられます。</string>
-    <string name="sources_order_header">ソース（この順番で試行）</string>
+    <string name="sources_order_footer">YouTube より上のソースに同じ曲の高音質版があれば、自動で切り替わります。</string>
     <string name="sources_quality_capped">この接続は「高音質」より低く設定されているため、ストリームはその上限に合わせてトランスコードされます。ダウンロードには影響しません。</string>
     <string name="jiosaavn_mismatch_warning">曲の別バージョンに一致してしまうことがあります。自己責任で有効にしてください。</string>
     <string name="enable_jiosaavn">JioSaavnを有効にしますか？</string>
@@ -591,7 +568,6 @@
     <string name="spotify_canvas_auto_hide">操作ボタンを自動で隠す</string>
     <string name="spotify_canvas_auto_hide_subtitle">Spotify Canvasの再生中、5秒後にハーフプレーヤーを折りたたみます</string>
     <string name="prioritize_spotify_canvas">Spotify Canvasを優先</string>
-    <string name="prioritize_spotify_canvas_subtitle">Apple Musicなどのアニメーションカバーより先にSpotifyを試します</string>
     <string name="status">ステータス</string>
     <string name="status_dialog_message">プレゼンスが有効な間、アカウントに表示される内容です。</string>
     <string name="status_dnd">取り込み中</string>
@@ -601,8 +577,6 @@
     <string name="status_online">オンライン</string>
     <string name="status_online_detail">緑のドット</string>
     <string name="subscribers">登録者数 %1$s人</string>
-    <string name="tap_to_connect">タップして接続</string>
-    <string name="tap_to_sign_in">タップしてログイン</string>
     <string name="tap_to_sign_in_discord">タップしてDiscordでログイン</string>
     <string name="token">トークン</string>
     <string name="turn_off_timer">タイマーをオフにする</string>
@@ -764,7 +738,9 @@
     <string name="automix_disabled_subtitle">スライダーなしで切り替えのタイミングとブレンドを自動的に計算します。低スペック端末ではパフォーマンスが変わることがあります。</string>
     <string name="advanced_automix">高度なオートミックス</string>
     <string name="advanced_automix_subtitle">DJ のようにミックスします。ビートを揃え、切り替えを拍に合わせ、合わない曲同士はカットでつなぎます。追加の処理は不要です。</string>
-    <string name="no_lyrics_sources_enabled">なし。歌詞は取得されません。</string>
+    <plurals name="lyrics_sources_enabled_count">
+        <item quantity="other">%1$d 件有効</item>
+    </plurals>
     <string name="song_cache_large_subtitle">ダウンロードした音声を最大%1$sまでディスクに保持します。空き容量をかなり使用することがあります。</string>
     <string name="song_cache_limit_subtitle">即座にシークや再生ができるよう、ダウンロードした音声をディスクに保持します</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainzにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。</string>
@@ -792,7 +768,6 @@
 
     <!-- Listen together -->
     <string name="listen_together">一緒に聴く</string>
-    <string name="listen_together_subtitle">コードを共有して、同じ音楽を同時に再生</string>
     <string name="listen_together_in_party">パーティー中 · %1$s</string>
     <string name="listen_together_sign_in_footer">一緒に聴くにはアカウントが必要です。パーティーの全員が、ほかに誰がいるかを見られるようにするためです。</string>
     <string name="listen_together_server">パーティーサーバー</string>
@@ -834,7 +809,6 @@
     <string name="listen_together_join_action">参加</string>
     <string name="listen_together_code_hint">英字か数字6文字</string>
     <string name="listen_together_code">パーティーコード</string>
-    <string name="listen_together_code_footer">読み上げるか送ってください。O と I は使われないので、「オー」は必ずゼロです。</string>
     <string name="copy_code">コードをコピー</string>
     <string name="listen_together_share_text">Plonker で一緒に聴こう — パーティーコード %1$s</string>
     <string name="listen_together_now_playing">再生中</string>
@@ -950,7 +924,6 @@
 
     <string name="prefer_usb_dac">USB DAC を優先</string>
     <string name="loudness_normalization">音量の正規化</string>
-    <string name="loudness_normalization_subtitle">すべての曲を同じラウドネスにそろえます</string>
     <string name="loudness_off_on_speaker">バイトフォンで無効化</string>
     <string name="loudness_target">目標ラウドネス</string>
     <string name="loudness_target_subtitle">小さめはヘッドホン向け、大きめは車やスマホのスピーカー向けです</string>
@@ -965,7 +938,6 @@
 
     <string name="blur_unfocused_lyrics">フォーカスされていない歌詞をぼかす</string>
 
-    <string name="blur_unfocused_lyrics_subtitle">現在の行をハイライトします</string>
 
 
     <string name="lyrics_debug_logs">歌詞デバッグログ</string>
@@ -1061,26 +1033,24 @@
 
     <string name="add_addon">アドオンを追加</string>
 
-    <string name="add_addon_detail">ホストしているかリンクを受け取ったアドオン サーバーを Plonker に指定します</string>
 
     <string name="addon_url_description">アドオンの URL（ルートまたは manifest.json）を貼り付けます。Plonker が検索および再生できる曲を読み取ります。</string>
 
     <string name="automix_mode_balanced">バランス</string>
 
-    <string name="automix_mode_balanced_subtitle">2 スレッド · 速度、発熱、バッテリーのバランスを推奨</string>
 
     <string name="automix_mode_efficient">省電力</string>
 
-    <string name="automix_mode_efficient_subtitle">1 スレッド · 最低限の発熱とバッテリー消費 · 分析に時間がかかる場合があります</string>
+    <plurals name="automix_thread_count">
+        <item quantity="other">%1$d スレッド</item>
+    </plurals>
 
     <string name="automix_mode_performance">高パフォーマンス</string>
 
-    <string name="automix_mode_performance_subtitle">4 スレッド · 最速分析 · 発熱とバッテリー消費が高くなります</string>
 
 
     <string name="automix_performance">Automix パフォーマンス</string>
 
-    <string name="automix_performance_subtitle">バックグラウンド分析で使用できる CPU 使用量を設定します</string>
 
     <string name="automix_performance_warning">高いパフォーマンスを設定すると分析が速くなりますが、バッテリーを多く消費し端末が温かくなる可能性があります。</string>
 
@@ -1125,7 +1095,6 @@
 
     <string name="scrobble_primary_artist_only">メイン アーティストのみスクロブル</string>
 
-    <string name="scrobble_primary_artist_only_subtitle">曲に複数のアーティストがクレジットされている場合は最初のアーティストを使用します</string>
 
     <string name="select_all">すべて選択</string>
 
@@ -1196,13 +1165,10 @@
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Replace music videos with tracks</string>
-    <string name="prefer_music_only_subtitle">Play the song instead of its video. Installed addons are tried first, then YouTube Music\'s audio version, and the next song in the queue is prepared ahead of time</string>
     <string name="smart_version_alignment">スマート音声同期</string>
     <string name="smart_version_alignment_subtitle">波形を解析して、対応する再生位置を正確に合わせます</string>
 
@@ -1247,7 +1213,6 @@
 
     <string name="system_equalizer">System equalizer</string>
 
-    <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
     <string name="system_equalizer_footer">Runs after Plonker\'s, on the whole audio session. Using both applies both.</string>
 
@@ -1287,11 +1252,9 @@
 
     <string name="translation_language">Translation language</string>
 
-    <string name="translation_language_description">The language the translate button turns lyrics into.</string>
 
     <string name="translation_language_app_default">App language</string>
 
-    <string name="translation_language_subtitle">Follows the app language</string>
 
     <string name="search_languages">Search languages</string>
 
@@ -1301,7 +1264,6 @@
 
     <string name="audio_pipeline">Audio Pipeline</string>
     <string name="cast_dialog_title">Cast</string>
-    <string name="cast_dialog_subtitle">Play on a Chromecast or Google Cast speaker</string>
     <string name="cast_searching">Looking for devices…</string>
     <string name="cast_searching_hint">Your phone and the receiver need to be on the same Wi-Fi network.</string>
     <string name="cast_device_connecting">Connecting…</string>
@@ -1408,7 +1370,7 @@
     <string name="cached_song_remove">削除</string>
     <string name="removed_from_cache">曲のキャッシュから削除しました</string>
     <string name="show_cache_folder">キャッシュ済みの曲フォルダを表示</string>
-    <string name="show_cache_folder_subtitle">曲キャッシュに保存されたYouTubeとJioSaavnの曲のフォルダをライブラリに追加します</string>
+    <string name="show_cache_folder_subtitle">ライブラリ内の YouTube と JioSaavn の曲</string>
     <string name="song_cache_unlimited">無制限</string>
     <string name="song_cache_unlimited_subtitle">上限なし。キャッシュされた音声はストレージがいっぱいになるまで増え続けます。</string>
     <string name="clear_song_cache_title">曲キャッシュを消去しますか？</string>
@@ -1717,10 +1679,8 @@
     <string name="drive_account_header">Google アカウント</string>
     <string name="drive_connect_failed">接続できませんでした: %1$s</string>
     <string name="drive_connect">Google ドライブを接続</string>
-    <string name="drive_connect_subtitle">バックアップ先にするこのスマートフォンのアカウントを選択</string>
     <string name="drive_sign_in_again_subtitle">Google ドライブへのアクセスが削除されました。バックアップを続けるには再度ログインしてください。</string>
     <string name="drive_sign_in_again">ログイン</string>
-    <string name="drive_restore_header">復元</string>
     <string name="drive_backup_footer">バックアップは Google ドライブ内の非表示のアプリフォルダに保存され、ドライブの容量を使用します。パスワードやログイン情報は含まれません。削除するには、ドライブ → 設定 → アプリの管理 を開きます。</string>
     <string name="drive_restore_connect_first">先に Google アカウントを接続してください</string>
     <string name="drive_restore_action">復元</string>
@@ -1754,7 +1714,6 @@
     <string name="drive_restore_as_done">%1$s として同期中 · %2$s</string>
     <string name="drive_restore_as_footer">このスマートフォンは選んだデバイスになり、その再生履歴と設定がこのスマートフォンのものに置き換わります。</string>
     <string name="drive_restore_as_header">復元するデバイス</string>
-    <string name="drive_restore_as_subtitle">引き継ぐデバイスをドライブから選択</string>
     <string name="drive_restore_as_title">別のデバイスとして復元</string>
     <string name="drive_sync_done">たった今同期しました</string>
     <string name="drive_sync_downloading">%1$s からダウンロード中 · %3$d 件中 %2$d 件</string>
@@ -1765,13 +1724,11 @@
     <string name="drive_sync_uploading">%2$d か月中 %1$d か月目をアップロード中</string>
     <string name="drive_this_phone">このスマートフォン</string>
     <string name="drive_this_phone_header">このスマートフォン</string>
-    <string name="drive_this_phone_subtitle">このスマートフォンのバックアップ先デバイス</string>
     <string name="drive_restore_confirm_title">%1$s として復元しますか？</string>
     <string name="drive_restore_confirm_body">このスマートフォンは %1$s になります。その再生履歴と設定がこのスマートフォンのものに置き換わり、今後は %1$s として同期されます。ログイン情報は含まれません。</string>
     <string name="drive_disconnect_confirm_body">同期は停止します。ドライブにあるデータは残り、再接続するまでこのスマートフォンの Replay から他のデバイスの再生履歴が除かれます。</string>
     <string name="drive_backup_row_subtitle">Replay をすべてのデバイスでバックアップ・同期</string>
     <string name="drive_over_cellular">モバイルデータで同期</string>
-    <string name="drive_over_cellular_subtitle">オフの場合、自動同期は Wi-Fi 接続を待ちます</string>
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">プレイリストを検索</string>
     <string name="no_playlists_match">「%1$s」に一致するプレイリストはありません</string>
@@ -1784,10 +1741,6 @@
     <string name="unblock">ブロック解除</string>
     <string name="hidden_songs">非表示の曲</string>
     <string name="hidden_songs_clear_subtitle">タップして非表示の %1$d 曲をクリア</string>
-    <plurals name="blocked_artists_count">
-        <item quantity="other">%1$d 人のアーティストをブロック中</item>
-    </plurals>
-    <string name="app_font">アプリフォント</string>
     <string name="widget_style_picker_title">ウィジェットスタイル</string>
     <string name="widget_style_classic">クラシック</string>
     <string name="widget_style_turntable">ターンテーブル</string>

@@ -45,6 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import com.music.bitchord.ui.components.KaraokePopupMotion
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,42 +83,84 @@ internal fun LyricsOffsetSheet(
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
 ) {
     val offsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableIntStateOf(0) }
+    var dismissRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (visible) dismissRequested = false
+    }
+    val effectiveOpen = visible && !dismissRequested
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val handleDismiss: () -> Unit = {
+        if (!dismissRequested) {
+            dismissRequested = true
+            coroutineScope.launch {
+                delay(KaraokePopupMotion.unmountDelayMs(pace = pace, reduceMotion = reduceMotion))
+                onDismiss()
+            }
+        }
+    }
     val drawerOffset by animateFloatAsState(
         targetValue = drag,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion),
         label = "lyricsOffsetDrawerOffset",
     )
-    val scrimAlpha = if (height > 0) {
-        (1f - drawerOffset / height).coerceIn(0f, 1f)
-    } else {
-        1f
-    }
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
+    LaunchedEffect(effectiveOpen) { shown = effectiveOpen }
+    val baseScrimAlpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = if (shown) {
+            MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = reduceMotion)
+        },
+        label = "lyricsOffsetScrimAlpha",
+    )
+    val scrimAlpha = if (height > 0) {
+        (baseScrimAlpha * (1f - drawerOffset / height)).coerceIn(0f, 1f)
+    } else {
+        baseScrimAlpha
+    }
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = LocalPlayerFrost.current
+
+    PlayerBackHandler(enabled = effectiveOpen, onBack = handleDismiss)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .containSheetGestures()
+            .then(if (effectiveOpen) Modifier.containSheetGestures() else Modifier)
             .background(ScrimColor.copy(alpha = ScrimColor.alpha * scrimAlpha))
             .clickable(
+                enabled = effectiveOpen,
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss,
+                onClick = handleDismiss,
             ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
             visible = shown,
-            enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
-            exit = slideOutVertically(tween(180)) { it },
+            enter = if (reduceMotion) {
+                androidx.compose.animation.fadeIn(MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = true))
+            } else {
+                slideInVertically(
+                    animationSpec = MornyeMotion.glassMorphSpring<IntOffset>(pace = pace),
+                ) { it }
+            },
+            exit = if (reduceMotion) {
+                androidx.compose.animation.fadeOut(MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = true))
+            } else {
+                slideOutVertically(
+                    animationSpec = MornyeMotion.fastLeavingSpec<IntOffset>(pace = pace),
+                ) { it }
+            },
         ) {
             Column(
                 modifier = Modifier
@@ -133,15 +181,17 @@ internal fun LyricsOffsetSheet(
                         },
                     )
                     .clickable(
+                        enabled = effectiveOpen,
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
                         onClick = {},
                     )
-                    .pointerInput(height) {
+                    .pointerInput(height, effectiveOpen) {
+                        if (!effectiveOpen) return@pointerInput
                         detectVerticalDragGestures(
                             onDragEnd = {
                                 if (height > 0 && drag > height * DismissDragFraction) {
-                                    onDismiss()
+                                    handleDismiss()
                                 } else {
                                     drag = 0f
                                 }
@@ -211,6 +261,9 @@ internal fun LyricsOffsetSheet(
                         ThinSlider(
                             value = offsetToFraction(offsetMs),
                             onValueChange = { PlayerSettings.setLyricsOffsetMs(fractionToOffset(it)) },
+                            semanticsLabel = stringResource(Res.string.lyrics_offset),
+                            // Whole-second marks with the original 100 ms adjustment.
+                            tickDivisions = (MAX_LYRICS_OFFSET_MS - MIN_LYRICS_OFFSET_MS) / 1_000,
                             idleHeight = 6.dp,
                             activeHeight = 10.dp,
                             modifier = Modifier.weight(1f),

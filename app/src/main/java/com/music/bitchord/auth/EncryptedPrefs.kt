@@ -7,20 +7,9 @@ import androidx.security.crypto.MasterKey
 import com.music.bitchord.data.DebugLog as Log
 
 /**
- * Encrypted preferences that repair themselves when their keyset stops
- * matching the device's Keystore.
- *
- * An [EncryptedSharedPreferences] file carries its Tink keyset wrapped by a
- * Keystore key, and the Keystore key never leaves the device. Anything that
- * restores the file without the key (auto-backup, a device transfer) leaves a
- * keyset nothing can unwrap: every open fails with keymint's
- * `VERIFICATION_FAILED`, measured on-device on every launch, and the old
- * fallback then kept credentials in plain prefs forever. The file's contents
- * are unreadable either way, so it is deleted and recreated, and whatever the
- * plain fallback collected meanwhile is moved back in.
- *
- * A Keystore that can't be used at all, which a handful of OEM builds ship,
- * still degrades to the plain file rather than failing launch.
+ * One encrypted store per file. When the Keystore is unavailable, new
+ * credentials live in memory only. Older plaintext stores are retired once
+ * their contents have been written to the protected store and verified.
  */
 internal object EncryptedPrefs {
 
@@ -62,23 +51,10 @@ internal object EncryptedPrefs {
     }
 
     private fun resolve(context: Context, name: String, plainName: String): SharedPreferences {
-        val encrypted = try {
-            create(context, name)
-        } catch (e: Throwable) {
-            val staleKeyset = isUnverifiable(e) &&
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).contains(KEYSET_ENTRY)
-            if (!staleKeyset) {
-                Log.w(TAG, "EncryptedSharedPreferences unavailable for $name, falling back: ${describe(e)}")
-                return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
-            }
-            Log.w(TAG, "$name's keyset no longer matches this device's Keystore (${describe(e)}); recreating it")
-            context.deleteSharedPreferences(name)
-            try {
-                create(context, name)
-            } catch (retry: Throwable) {
-                Log.w(TAG, "$name could not be recreated, falling back: ${describe(retry)}")
-                return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
-            }
+        val encrypted = openSecure(context, name)
+        if (encrypted == null) {
+            Log.w(TAG, "Keystore unavailable for $name, keeping changes in memory only")
+            return SessionPreferences(context.getSharedPreferences(plainName, Context.MODE_PRIVATE))
         }
         moveIn(context, plainName, encrypted, name)
         return encrypted
@@ -143,7 +119,7 @@ internal object EncryptedPrefs {
     }
 
     private fun describe(e: Throwable): String =
-        causes(e).joinToString(" <- ") { "${it.javaClass.name}: ${it.message}" }
+        causes(e).joinToString(" <- ") { it.javaClass.name }
 
     private fun causes(e: Throwable): List<Throwable> =
         generateSequence(e) { it.cause?.takeIf { cause -> cause !== it } }.take(8).toList()

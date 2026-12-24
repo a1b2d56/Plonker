@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.LocalAppBackdrop
+import com.music.bitchord.ui.motion.sanitizeMotionPace
 import com.music.bitchord.ui.components.backdrop.Backdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.BackdropEffectScope
@@ -59,13 +60,8 @@ internal val PILL_GROW_HEIGHT = 9.dp
  * The selection pill's physics, owned by the tab bar and handed to whichever
  * pill is drawing it.
  *
- * A tap lifts the pill at once — it inflates past the bar on two
- * under-damped springs, one per axis, so it overshoots its raised size and
- * rebounds — and it stays up for the whole journey. The travel is its own
- * spring. Only once the pill has landed ([HANDOVER_START] of the way there) is
- * the lift released, so it deflates where it stands, dipping a little under
- * its resting size and coming back. A drag is the same lift held open by a
- * finger.
+ * A tap lifts the pill while it travels. At [HANDOVER_START] the lift
+ * releases smoothly into the resting size. A drag holds the same lift open.
  *
  * Along the way the pill's drawn position is sampled every frame and
  * differentiated twice: it stretches wide and flat as it launches, squashes
@@ -90,7 +86,7 @@ internal class GlassPillMotion(
     var position by mutableFloatStateOf(initialIndex.toFloat())
         private set
 
-    /** The width lift, `0` at rest and `1` at the raised size; overshoots both. */
+    /** The width lift, from `0` at rest to `1` at the raised size. */
     var liftX by mutableFloatStateOf(0f)
         private set
 
@@ -127,6 +123,9 @@ internal class GlassPillMotion(
     /** "Reduce animation": every move lands at once, with no lift. */
     var reduceMotion: Boolean = false
 
+    /** User motion pace multiplier applied cleanly to simulation delta time. */
+    var motionPace: Float = 1f
+
     /** Whether the pill is allowed to lift and render 3D glass lens material. */
     var canLift: Boolean = true
 
@@ -137,6 +136,7 @@ internal class GlassPillMotion(
     private var travelActive = false
 
     private var lifted = false
+    private var heldByTouch = false
     private var liftXPos = 0.0
     private var liftXVel = 0.0
     private var liftYPos = 0.0
@@ -184,6 +184,7 @@ internal class GlassPillMotion(
         travelActive = false
         dragging = false
         lifted = false
+        heldByTouch = false
         liftXPos = 0.0; liftXVel = 0.0
         liftYPos = 0.0; liftYVel = 0.0
         liftPos = 0.0; liftVel = 0.0
@@ -194,6 +195,20 @@ internal class GlassPillMotion(
         travelSignEased = 0.0
         publish()
         isFlat = true
+    }
+
+    /** Immediately lifts the pill on initial finger contact before drag/release. */
+    fun startHold() {
+        if (!canLift || reduceMotion) return
+        heldByTouch = true
+        lifted = true
+        isFlat = false
+        start()
+    }
+
+    /** Releases finger contact hold so the pill settles back down once landed. */
+    fun endHold() {
+        heldByTouch = false
     }
 
     /** A finger has picked the pill up where it stands. */
@@ -245,7 +260,8 @@ internal class GlassPillMotion(
             try {
                 while (true) {
                     val now = withFrameNanos { it }
-                    val dt = if (last < 0) 0.0 else (now - last) / 1e9
+                    val rawDt = if (last < 0) 0.0 else ((now - last) / 1e9).coerceAtMost(0.05)
+                    val dt = rawDt * sanitizeMotionPace(motionPace).toDouble()
                     last = now
                     if (!tick(dt, now / 1e9)) break
                 }
@@ -280,14 +296,14 @@ internal class GlassPillMotion(
         }
 
         // 3) The lift, held for the journey and released on landing.
-        if (!canLift || (!dragging && (travelSettled || travelProgress() >= HANDOVER_START))) {
+        if (!canLift || (!heldByTouch && !dragging && (travelSettled || travelProgress() >= HANDOVER_START))) {
             lifted = false
         }
         val liftTarget = if (canLift && lifted) 1.0 else 0.0
-        stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X).let {
+        stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING).let {
             liftXPos = it.first; liftXVel = it.second
         }
-        stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_Y).let {
+        stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING).let {
             liftYPos = it.first; liftYVel = it.second
         }
         stepLift(liftPos, liftVel, liftTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING).let {
@@ -361,15 +377,13 @@ internal class GlassPillMotion(
     }
 
     private companion object {
-        const val TRAVEL_STIFFNESS = 280.0
-        const val TRAVEL_DAMPING = 31.4
+        // Unit mass, critical damping (2 * sqrt(stiffness)) on both axes.
+        const val TRAVEL_STIFFNESS = 324.0
+        const val TRAVEL_DAMPING = 36.0
+        const val LIFT_STIFFNESS = 400.0
+        const val LIFT_DAMPING = 40.0
 
-        /** Damping ratio 0.6 across, 0.7 down, so width overshoots a shade further. */
-        const val LIFT_STIFFNESS = 250.0
-        const val LIFT_DAMPING_X = 19.0
-        const val LIFT_DAMPING_Y = 22.1
-
-        /** Critically damped and four times as stiff: the glass is on long before the size settles. */
+        /** The glass is on before the size settles. */
         const val MATERIAL_STIFFNESS = 1000.0
         const val MATERIAL_DAMPING = 63.3
 

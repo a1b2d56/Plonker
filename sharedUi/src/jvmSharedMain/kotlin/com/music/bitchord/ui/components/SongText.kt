@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -156,6 +160,19 @@ private val FullFade = { 1f }
  */
 @Composable
 fun ExplicitBadge(color: Color, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
+    val mountScale = remember(reduceMotion) {
+        androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0.85f)
+    }
+    LaunchedEffect(reduceMotion, pace) {
+        if (!reduceMotion && mountScale.value < 0.999f) {
+            mountScale.animateTo(
+                targetValue = 1f,
+                animationSpec = MornyeMotion.glassPressSpring(pace = pace),
+            )
+        }
+    }
     val measurer = rememberTextMeasurer()
     // W800, the Bold cut in this app's family: a step up from the Semibold
     // the label's Bold draws. No tracking, which sat the letter left of centre.
@@ -172,7 +189,12 @@ fun ExplicitBadge(color: Color, modifier: Modifier = Modifier) {
     Canvas(
         modifier
             .size(side)
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                val s = mountScale.value
+                scaleX = s
+                scaleY = s
+            },
     ) {
         drawRoundRect(color = color, cornerRadius = CornerRadius(2.dp.toPx()))
         drawText(

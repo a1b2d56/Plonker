@@ -1,7 +1,14 @@
 package com.music.bitchord.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.IntOffset
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -254,6 +261,8 @@ private fun ReorderableSongList(
         }
     }
 
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         itemsIndexed(order, key = { _, song -> song.setVideoId ?: song.videoId }) { _, song ->
             val key = song.setVideoId ?: song.videoId
@@ -277,7 +286,20 @@ private fun ReorderableSongList(
                 modifier = Modifier
                     .zIndex(if (dragging) 1f else 0f)
                     .graphicsLayer { translationY = if (dragging) offset else 0f }
-                    .then(if (dragging) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)),
+                    .then(
+                        if (dragging) {
+                            Modifier
+                        } else {
+                            Modifier.animateItem(
+                                fadeInSpec = null,
+                                fadeOutSpec = null,
+                                placementSpec = MornyeMotion.glassMorphSpring<IntOffset>(
+                                    pace = pace,
+                                    reduceMotion = reduceMotion,
+                                ),
+                            )
+                        },
+                    ),
             )
         }
         item(key = "reorder-footer") { Spacer(Modifier.height(24.dp)) }
@@ -310,9 +332,26 @@ private fun ReorderRow(
             },
         )
     }
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
+    val liftScale by animateFloatAsState(
+        targetValue = if (lifted && !reduceMotion) 1.02f else 1f,
+        animationSpec = MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion),
+        label = "reorderLiftScale",
+    )
+    val liftElevation by animateDpAsState(
+        targetValue = if (lifted && !reduceMotion) 10.dp else 0.dp,
+        animationSpec = MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion),
+        label = "reorderLiftElevation",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = liftScale
+                scaleY = liftScale
+            }
+            .shadow(liftElevation)
             // Opaque when lifted: it is drawn over the rows it passes.
             .background(if (lifted) palette.elevated.compositeOver(palette.background) else Color.Transparent)
             .then(gestures)

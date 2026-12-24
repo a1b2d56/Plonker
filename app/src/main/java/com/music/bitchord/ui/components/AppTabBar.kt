@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
@@ -130,7 +133,7 @@ internal fun tabLabelStyle(): TextStyle =
  * The spring the selection capsule and the tab glyphs both travel on: one soft
  * pass beyond the mark and done, in about a third of a second.
  */
-internal val GlassSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
+internal val GlassSpring = spring<Float>(dampingRatio = 1f, stiffness = 320f)
 
 /**
  * How far the capsule draws out along its travel at full stride, and how much
@@ -164,8 +167,11 @@ fun AppTabBar(
     if (tabs.isEmpty()) return
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val motion: AnimationSpec<Float> = if (reduceAnimation) snap() else GlassSpring
+    val pace = rememberMotionPace()
+    val reduceAnimation = rememberReduceMotion()
+    val motion: AnimationSpec<Float> = MornyeMotion.snappySpring(pace = pace, reduceMotion = reduceAnimation)
+    val effectsFastSpec = MornyeMotion.effectsFastSpring<Float>(pace = pace, reduceMotion = reduceAnimation)
+    val tintSpec = MornyeMotion.effectsFastSpring<Color>(pace = pace, reduceMotion = reduceAnimation)
     val haptics = rememberHaptics()
     val glassHaptics = rememberLiquidGlassHaptics()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -193,7 +199,7 @@ fun AppTabBar(
     val position = animateFloatAsState(target.value, motion, label = "tabCapsule")
     val capsuleAlpha = animateFloatAsState(
         targetValue = if (searchSelected) 0f else 1f,
-        animationSpec = if (reduceAnimation) snap() else tween(180),
+        animationSpec = effectsFastSpec,
         label = "tabCapsuleAlpha",
     )
 
@@ -299,6 +305,7 @@ fun AppTabBar(
                             tab = tabs[index],
                             selected = index == selectedIndex,
                             motion = motion,
+                            tintSpec = tintSpec,
                             selectedTint = selectedTint,
                             unselectedTint = unselectedTint,
                             onClick = { select(index) },
@@ -311,6 +318,7 @@ fun AppTabBar(
                 tab = tabs[searchIndex],
                 selected = searchSelected,
                 motion = motion,
+                tintSpec = tintSpec,
                 fill = capsuleColor,
                 selectedTint = selectedTint,
                 unselectedTint = unselectedTint,
@@ -362,6 +370,7 @@ private fun TabBarItem(
     tab: BottomTab,
     selected: Boolean,
     motion: AnimationSpec<Float>,
+    tintSpec: AnimationSpec<Color>,
     selectedTint: Color,
     unselectedTint: Color,
     onClick: () -> Unit,
@@ -372,12 +381,13 @@ private fun TabBarItem(
     val scale = animateFloatAsState(if (selected) 1.08f else 1f, motion, label = "tabScale")
     val tint by animateColorAsState(
         targetValue = if (selected) selectedTint else unselectedTint,
-        animationSpec = tween(200),
+        animationSpec = tintSpec,
         label = "tabTint",
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
+            .mornyeGlassPress(MORNYE_GLASS_SCALE)
             .clip(RoundedCornerShape(percent = 50))
             .selectable(
                 selected = selected,
@@ -416,6 +426,7 @@ private fun SearchCircle(
     tab: BottomTab,
     selected: Boolean,
     motion: AnimationSpec<Float>,
+    tintSpec: AnimationSpec<Color>,
     fill: Color,
     selectedTint: Color,
     unselectedTint: Color,
@@ -425,12 +436,13 @@ private fun SearchCircle(
     val lit = animateFloatAsState(if (selected) 1f else 0f, motion, label = "searchFill")
     val tint by animateColorAsState(
         targetValue = if (selected) selectedTint else unselectedTint,
-        animationSpec = tween(200),
+        animationSpec = tintSpec,
         label = "searchTint",
     )
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .mornyeGlassPress(MORNYE_GLASS_SCALE)
             .selectable(
                 selected = selected,
                 interactionSource = remember { MutableInteractionSource() },

@@ -3,21 +3,7 @@ package com.music.bitchord.auth
 import android.content.Context
 import android.content.SharedPreferences
 
-/**
- * Encrypted-at-rest storage for credentials.
- *
- * Two live here: the YouTube Music session cookie, and — if the user turns on
- * the Discord integration — that account's own bearer token. Neither is a
- * password: the Google one is typed into accounts.google.com inside a WebView,
- * and the Discord one is read out of a completed login session. But both grant
- * full access to their account, so they don't go in the plain prefs the
- * scrobbler tokens use.
- *
- * A restored file whose keyset this device can't unwrap is recreated, and a
- * Keystore that can't be used at all degrades to plain prefs rather than
- * crashing on launch; see [EncryptedPrefs]. Kept out of backups for the first
- * reason, in backup_rules.xml and data_extraction_rules.xml.
- */
+/** Accounts and integration secrets share one device-local store. See [EncryptedPrefs]. */
 class AuthStore internal constructor(private val prefs: SharedPreferences) {
 
     constructor(context: Context) : this(
@@ -29,9 +15,8 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
     @Volatile
     private var cachedSessions: List<GoogleAccountSession>? = null
 
-    var cookie: String?
+    val cookie: String?
         get() = prefs.getString(KEY_COOKIE, null)
-        set(value) = prefs.edit().putString(KEY_COOKIE, value).apply()
 
     /**
      * The durable account registry. Credentials remain in this encrypted store;
@@ -73,13 +58,11 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
         }
         set(value) = replaceSessions(value)
 
-    var activeAccountId: String?
+    val activeAccountId: String?
         get() = prefs.getString(KEY_ACTIVE_ACCOUNT, null)
-        set(value) = prefs.edit().putString(KEY_ACTIVE_ACCOUNT, value).apply()
 
-    var activeProfileId: String?
+    val activeProfileId: String?
         get() = prefs.getString(KEY_ACTIVE_PROFILE, null)
-        set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
 
     val activeSession: GoogleAccountSession?
         get() {
@@ -94,10 +77,12 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
         }
     }
 
-    private fun replaceSessionsLocked(value: List<GoogleAccountSession>) {
+    private fun replaceSessionsLocked(value: List<GoogleAccountSession>, active: GoogleAccountSession? = null) {
         val snapshot = value.toList()
+        val edit = prefs.edit().putString(KEY_SESSIONS, snapshot.toJson())
+        if (active != null) edit.activate(active)
         cachedSessions = snapshot
-        prefs.edit().putString(KEY_SESSIONS, snapshot.toJson()).apply()
+        edit.apply()
     }
 
     fun upsertSession(session: GoogleAccountSession, activate: Boolean = true) {
@@ -109,22 +94,40 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
             } else {
                 existing + session
             }
-            replaceSessionsLocked(next)
-            if (activate) select(session.accountId, session.activeProfileId)
+            replaceSessionsLocked(next, if (activate) session else null)
         }
     }
 
-    fun select(accountId: String, profileId: String?) {
-        activeAccountId = accountId
-        activeProfileId = profileId
+    /** Bring old installs' playback cookie and selected profile in sync at startup. */
+    internal fun restoreActiveSession(): GoogleAccountSession? = synchronized(sessionLock) {
+        val session = activeSession ?: return@synchronized null
+        if (activeAccountId != session.accountId || activeProfileId != session.activeProfileId || cookie != session.cookie) {
+            prefs.edit().activate(session).apply()
+        }
+        session
     }
 
+    private fun SharedPreferences.Editor.activate(session: GoogleAccountSession) = removeChannel()
+        .putString(KEY_COOKIE, session.cookie)
+        .putString(KEY_ACTIVE_ACCOUNT, session.accountId)
+        .putString(KEY_ACTIVE_PROFILE, session.activeProfileId)
+
     fun removeAccount(accountId: String): GoogleAccountSession? = synchronized(sessionLock) {
+        val current = activeSession
         val remaining = sessions.filterNot { it.accountId == accountId }
-        replaceSessionsLocked(remaining)
-        val fallback = remaining.firstOrNull()
-        select(fallback?.accountId.orEmpty(), fallback?.activeProfileId)
-        prefs.edit().putString(KEY_COOKIE, fallback?.cookie).apply()
+        if (remaining.size == sessions.size) return@synchronized current
+        val removedActive = current?.accountId == accountId
+        val fallback = if (removedActive) remaining.firstOrNull() else current
+        // All identity fields change together, including the legacy cookie
+        // that older installations use to bootstrap their first session.
+        val edit = prefs.edit()
+        if (remaining.isEmpty()) edit.remove(KEY_SESSIONS)
+        else edit.putString(KEY_SESSIONS, remaining.toJson())
+        if (removedActive) {
+            if (fallback == null) edit.clearGoogleIdentity() else edit.activate(fallback)
+        }
+        edit.apply()
+        cachedSessions = remaining
         BrowserSession.clearGoogleCookies()
         fallback
     }
@@ -162,6 +165,17 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
      * and this store is excluded from both.
      */
     fun secret(name: String): String? = prefs.getString(SECRET_PREFIX + name, null)
+
+    /** Legacy settings can be retired only after the protected copy is durable. */
+    internal fun migrateSecret(name: String, value: String): Boolean {
+        val key = SECRET_PREFIX + name
+        return try {
+            prefs.edit().putString(key, value).commit() && prefs.getString(key, null) == value
+        } catch (_: SecurityException) {
+            // Keep the existing copy for another attempt on the next launch.
+            false
+        }
+    }
 
     /** Stores [value] under [name]; null or empty forgets it. */
     fun setSecret(name: String, value: String?) {
@@ -215,12 +229,18 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
         prefs.edit().putString(KEY_CHANNEL_NAME, name).apply()
 
     /** Back to whichever channel YouTube Music serves by default. */
-    fun clearChannel() = prefs.edit()
+    fun clearChannel() = prefs.edit().removeChannel().apply()
+
+    private fun SharedPreferences.Editor.removeChannel() = this
         .remove(KEY_CHANNEL_PAGE_ID)
         .remove(KEY_CHANNEL_DATASYNC_ID)
         .remove(KEY_CHANNEL_NAME)
         .remove(KEY_CHANNEL_AUTH_USER)
-        .apply()
+
+    private fun SharedPreferences.Editor.clearGoogleIdentity() = removeChannel()
+        .remove(KEY_COOKIE)
+        .remove(KEY_ACTIVE_ACCOUNT)
+        .remove(KEY_ACTIVE_PROFILE)
 
     /**
      * A fresh login lands here. The cookie is new, so any channel chosen under
@@ -228,9 +248,8 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
      */
     fun onNewSession(cookie: String) {
         synchronized(sessionLock) {
-            this.cookie = cookie
+            prefs.edit().removeChannel().putString(KEY_COOKIE, cookie).apply()
             cachedSessions = null
-            clearChannel()
         }
     }
 
@@ -240,9 +259,7 @@ class AuthStore internal constructor(private val prefs: SharedPreferences) {
     fun signOut() {
         synchronized(sessionLock) {
             cachedSessions = emptyList()
-            prefs.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
-                .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE).apply()
-            clearChannel()
+            prefs.edit().clearGoogleIdentity().remove(KEY_SESSIONS).apply()
         }
         // The in-app browser keeps its own copy of the Google login, and a
         // sign-out that leaves it in place is not one: the next sign-in is

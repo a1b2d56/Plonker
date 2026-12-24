@@ -231,6 +231,7 @@ fun EightDAudioCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = speed,
+                    valueLabel = String.format("%.2f Hz", speed),
                     onValueChange = { AppSettings.setEightDRotationSpeed(it) },
                     valueRange = 0.05f..0.50f,
                     enabled = enabled,
@@ -258,6 +259,7 @@ fun EightDAudioCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = depth,
+                    valueLabel = "${(depth * 100).roundToInt()}%",
                     onValueChange = { AppSettings.setEightDDepth(it) },
                     valueRange = 0f..1f,
                     enabled = enabled,
@@ -285,6 +287,7 @@ fun EightDAudioCard(
                 Spacer(Modifier.height(6.dp))
                 IosSlider(
                     value = reverbLevel,
+                    valueLabel = "${(reverbLevel * 100).roundToInt()}%",
                     onValueChange = { AppSettings.setEightDReverbLevel(it) },
                     valueRange = 0f..1f,
                     enabled = enabled,

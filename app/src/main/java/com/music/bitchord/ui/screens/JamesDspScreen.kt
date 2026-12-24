@@ -13,10 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,22 +54,22 @@ import kotlinx.coroutines.withContext
  * its own ([com.music.bitchord.ui.navigation.AppRoute.JamesDspModule]), so back
  * and the top bar behave as they do everywhere else in Settings.
  */
-enum class JamesDspPage(val title: String, val subtitle: String) {
-    OUTPUT("Output control", "Final limiter and level"),
-    COMPANDER("Compander", "Multiband dynamics"),
-    BASS("Dynamic bass boost", "Frequency-dependent low-end boost"),
+enum class JamesDspPage(val title: String, val summary: String? = null) {
+    OUTPUT("Output control"),
+    COMPANDER("Compander", "Multiband compression and expansion"),
+    BASS("Dynamic bass boost"),
     EQ("Multimodal equalizer", "15 bands, FIR or IIR"),
-    GEQ("Graphic equalizer", "Arbitrary response curve"),
-    PEQ("Parametric equalizer", "Biquad bands"),
-    REVERB("Reverb", "Room and hall simulations"),
-    STEREO("Stereo width", "Mid/side widening"),
-    CROSSFEED("Crossfeed", "Headphone speaker simulation"),
+    GEQ("Graphic equalizer"),
+    PEQ("Parametric equalizer"),
+    REVERB("Reverb"),
+    STEREO("Stereo width"),
+    CROSSFEED("Crossfeed", "Simulates speakers on headphones"),
     TUBE("Vacuum tube", "Harmonic saturation"),
     DDC("ViPER DDC", "Device correction profiles"),
-    CONVOLVER("Convolver", "Impulse response convolution"),
+    CONVOLVER("Convolver", "Custom impulse responses"),
     LIVEPROG("Liveprog", "EEL2 scripts"),
-    PRESETS("Presets", "Import, export, and share preset archives"),
-    PROFILES("Device profiles", "Per-output preset switching"),
+    PRESETS("Presets"),
+    PROFILES("Device profiles"),
 }
 
 /**
@@ -84,6 +89,9 @@ fun JamesDspScreen(
     val available = remember { JamesDspNative.available }
     var confirmReset by remember { mutableStateOf(false) }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.music.bitchord.ui.screens.settings.LocalDefaultSettingsIconInset provides false,
+    ) {
     Column(
         modifier
             .fillMaxWidth()
@@ -93,15 +101,10 @@ fun JamesDspScreen(
         SettingsPageTitle("JamesDSP")
         SettingsGroup(
             topSpacing = 0.dp,
-            footer = if (available) {
-                "Applies to Plonker's audio stream only. No root or capture permission needed."
-            } else {
-                "JamesDSP is not available in this build."
-            },
+            footer = if (available) null else "JamesDSP is not available in this build.",
         ) {
             SettingsRow(
-                title = "JamesDSP",
-                subtitle = "In-process audio effects engine",
+                title = "Enable JamesDSP",
                 enabled = available,
                 trailing = {
                     IosSwitch(
@@ -112,133 +115,115 @@ fun JamesDspScreen(
                 },
                 onClick = { JamesDspPrefs.setEnabled(!settings.enabled) },
             )
-        }
-
-        SettingsGroup(header = "Output") {
+            RowDivider()
             SettingsRow(
-                title = "Output control",
-                subtitle = "Limiter, release and post gain",
+                title = JamesDspPage.OUTPUT.title,
                 value = "${formatDb(settings.output.postGain)} dB",
                 onClick = { onOpen(JamesDspPage.OUTPUT) },
             )
         }
 
-        SettingsGroup(header = "Dynamics") {
+        SettingsGroup(header = "Dynamics and tone") {
             ModuleRow(
-                title = "Compander",
-                subtitle = "Multiband compression and expansion",
+                page = JamesDspPage.COMPANDER,
                 checked = settings.compander.enabled,
                 onCheckedChange = JamesDspPrefs::setCompanderEnabled,
-                onClick = { onOpen(JamesDspPage.COMPANDER) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Dynamic bass boost",
-                subtitle = "Frequency-dependent low-end boost",
+                page = JamesDspPage.BASS,
                 checked = settings.bass.enabled,
                 onCheckedChange = JamesDspPrefs::setBassEnabled,
-                onClick = { onOpen(JamesDspPage.BASS) },
+                onOpen = onOpen,
+            )
+            RowDivider()
+            ModuleRow(
+                page = JamesDspPage.TUBE,
+                checked = settings.tube.enabled,
+                onCheckedChange = JamesDspPrefs::setTubeEnabled,
+                onOpen = onOpen,
             )
         }
 
         SettingsGroup(header = "Equalizers") {
             ModuleRow(
-                title = "Multimodal equalizer",
-                subtitle = "15-band FIR/IIR with interpolated response",
+                page = JamesDspPage.EQ,
                 checked = settings.equalizer.enabled,
                 onCheckedChange = JamesDspPrefs::setEqEnabled,
-                onClick = { onOpen(JamesDspPage.EQ) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Graphic equalizer",
-                subtitle = "Arbitrary response curve",
+                page = JamesDspPage.GEQ,
                 checked = settings.graphicEq.enabled,
                 onCheckedChange = JamesDspPrefs::setGeqEnabled,
-                onClick = { onOpen(JamesDspPage.GEQ) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Parametric equalizer",
-                subtitle = "Biquad bands with preamp",
+                page = JamesDspPage.PEQ,
                 checked = settings.parametricEq.enabled,
                 onCheckedChange = JamesDspPrefs::setPeqEnabled,
-                onClick = { onOpen(JamesDspPage.PEQ) },
+                onOpen = onOpen,
             )
         }
 
         SettingsGroup(header = "Space") {
             ModuleRow(
-                title = "Reverb",
-                subtitle = "Room and hall simulations",
+                page = JamesDspPage.REVERB,
                 checked = settings.reverb.enabled,
                 onCheckedChange = JamesDspPrefs::setReverbEnabled,
-                onClick = { onOpen(JamesDspPage.REVERB) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Stereo width",
-                subtitle = "Mid/side widening",
+                page = JamesDspPage.STEREO,
                 checked = settings.stereoWide.enabled,
                 onCheckedChange = JamesDspPrefs::setStereoWideEnabled,
-                onClick = { onOpen(JamesDspPage.STEREO) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Crossfeed",
-                subtitle = "Headphone speaker simulation",
+                page = JamesDspPage.CROSSFEED,
                 checked = settings.crossfeed.enabled,
                 onCheckedChange = JamesDspPrefs::setCrossfeedEnabled,
-                onClick = { onOpen(JamesDspPage.CROSSFEED) },
-            )
-        }
-
-        SettingsGroup(header = "Colour") {
-            ModuleRow(
-                title = "Vacuum tube",
-                subtitle = "Harmonic saturation",
-                checked = settings.tube.enabled,
-                onCheckedChange = JamesDspPrefs::setTubeEnabled,
-                onClick = { onOpen(JamesDspPage.TUBE) },
+                onOpen = onOpen,
             )
         }
 
         SettingsGroup(header = "Impulse and correction") {
             ModuleRow(
-                title = "ViPER DDC",
-                subtitle = "Device correction profiles",
+                page = JamesDspPage.DDC,
                 checked = settings.ddc.enabled,
                 onCheckedChange = JamesDspPrefs::setDdcEnabled,
-                onClick = { onOpen(JamesDspPage.DDC) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Convolver",
-                subtitle = "Impulse response convolution",
+                page = JamesDspPage.CONVOLVER,
                 checked = settings.convolver.enabled,
                 onCheckedChange = JamesDspPrefs::setConvolverEnabled,
-                onClick = { onOpen(JamesDspPage.CONVOLVER) },
+                onOpen = onOpen,
             )
             RowDivider()
             ModuleRow(
-                title = "Liveprog",
-                subtitle = "EEL2 scripts with editable parameters",
+                page = JamesDspPage.LIVEPROG,
                 checked = settings.liveprog.enabled,
                 onCheckedChange = JamesDspPrefs::setLiveprogEnabled,
-                onClick = { onOpen(JamesDspPage.LIVEPROG) },
+                onOpen = onOpen,
             )
         }
 
         SettingsGroup(header = "Presets and devices") {
             SettingsRow(
-                title = "Presets",
-                subtitle = "Save, import, export, and share presets",
+                title = JamesDspPage.PRESETS.title,
                 onClick = { onOpen(JamesDspPage.PRESETS) },
             )
             RowDivider()
             SettingsRow(
-                title = "Device profiles",
-                subtitle = "Apply a preset when the output changes",
+                title = JamesDspPage.PROFILES.title,
+                subtitle = "Switch presets with the audio output",
                 onClick = { onOpen(JamesDspPage.PROFILES) },
             )
         }
@@ -248,24 +233,49 @@ fun JamesDspScreen(
         }
         Spacer(Modifier.height(32.dp))
     }
+    }
 
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Reset JamesDSP?") },
-            text = { Text("All modules return to default settings. Saved presets stay.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        JamesDspPrefs.resetAll()
-                        confirmReset = false
-                    },
-                ) { Text("Reset") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
-            },
-        )
+    MornyeDialogOverlay(
+        visible = confirmReset,
+        onDismiss = { confirmReset = false },
+    ) {
+        AlertScaffold(onDismiss = { confirmReset = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 19.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Reset JamesDSP?",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "All modules return to default settings. Saved presets stay.",
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            AlertRule()
+            AlertAction(
+                label = "Reset",
+                destructive = true,
+                onClick = {
+                    JamesDspPrefs.resetAll()
+                    confirmReset = false
+                },
+            )
+            AlertRule()
+            AlertAction(
+                label = "Cancel",
+                emphasised = false,
+                onClick = { confirmReset = false },
+            )
+        }
     }
 }
 
@@ -352,6 +362,9 @@ fun JamesDspPageScreen(
         if (importCategory != null) filePicker.launch(arrayOf("*/*"))
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.music.bitchord.ui.screens.settings.LocalDefaultSettingsIconInset provides false,
+    ) {
     Column(
         modifier
             .fillMaxWidth()
@@ -359,12 +372,6 @@ fun JamesDspPageScreen(
             .padding(contentPadding),
     ) {
         SettingsPageTitle(page.title)
-        Text(
-            text = page.subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
-        )
         val message = status
         if (message != null && page != JamesDspPage.PRESETS) {
             Text(
@@ -409,20 +416,20 @@ fun JamesDspPageScreen(
         }
         Spacer(Modifier.height(32.dp))
     }
+    }
 }
 
 @Composable
 private fun ModuleRow(
-    title: String,
-    subtitle: String,
+    page: JamesDspPage,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    onClick: () -> Unit,
+    onOpen: (JamesDspPage) -> Unit,
 ) {
     SettingsRow(
-        title = title,
-        subtitle = subtitle,
-        onClick = onClick,
+        title = page.title,
+        subtitle = page.summary,
+        onClick = { onOpen(page) },
         trailing = {
             IosSwitch(
                 checked = checked,
@@ -484,13 +491,12 @@ internal fun JdspSlider(
         Spacer(Modifier.height(4.dp))
         IosSlider(
             value = value.coerceIn(range.start, range.endInclusive),
+            valueLabel = valueLabel,
             onValueChange = onChange,
             valueRange = range,
             steps = steps,
             enabled = enabled,
             onValueChangeFinished = onFinished,
-            activeColor = MaterialTheme.colorScheme.primary,
-            inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
             modifier = Modifier.fillMaxWidth(),
         )
     }

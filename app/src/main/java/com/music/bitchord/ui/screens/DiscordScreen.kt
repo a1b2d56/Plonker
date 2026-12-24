@@ -64,6 +64,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.ChoiceAlert
+import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.DiscordTokenAlert
 import com.music.bitchord.ui.components.TextValueAlert
 import com.music.bitchord.ui.components.thumbnailBorder
@@ -97,7 +98,7 @@ enum class DiscordActivityKind(val value: String, val verb: String, val label: S
  * rendered by the activity, above the tab bar and mini player, rather than
  * inside the scrolling screen where a full-screen scrim would be trapped.
  */
-enum class DiscordDialog { TOKEN, STATUS, ACTIVITY_TYPE, ACTIVITY_NAME, BUTTON_1, BUTTON_2 }
+enum class DiscordDialog { TOKEN, STATUS, ACTIVITY_TYPE, ACTIVITY_NAME, BUTTON_1, BUTTON_2, DISCONNECT }
 
 private fun statusOf(value: String) =
     DiscordPresenceStatus.entries.firstOrNull { it.value == value } ?: DiscordPresenceStatus.ONLINE
@@ -224,9 +225,7 @@ fun DiscordScreen(
         )
 
         if (!connected) {
-            SettingsGroup(
-                footer = stringResource(R.string.discord_sign_in_footer),
-            ) {
+            SettingsGroup {
                 SettingsRow(
                     icon = SfIcons.Key,
                     title = stringResource(R.string.enter_token_instead),
@@ -388,10 +387,7 @@ fun DiscordScreen(
             SettingsGroup {
                 DestructiveRow(
                     label = stringResource(R.string.disconnect),
-                    onClick = {
-                        AppSettings.clearDiscordAccount()
-                        clearDiscordWebSession()
-                    },
+                    onClick = { onOpenDialog(DiscordDialog.DISCONNECT) },
                 )
             }
         }
@@ -741,6 +737,17 @@ fun DiscordDialogHost(
 ) {
     val rejectedToken = stringResource(R.string.discord_token_rejected)
     when (which) {
+        DiscordDialog.DISCONNECT -> ConfirmationAlert(
+            hazeState = hazeState,
+            title = stringResource(R.string.confirm_disconnect_service, "Discord"),
+            confirmLabel = stringResource(R.string.disconnect),
+            destructive = true,
+            onConfirm = {
+                AppSettings.clearDiscordAccount()
+                clearDiscordWebSession()
+            },
+            onDismiss = onDismiss,
+        )
         DiscordDialog.TOKEN -> {
             val scope = rememberCoroutineScope()
             var input by remember { mutableStateOf("") }

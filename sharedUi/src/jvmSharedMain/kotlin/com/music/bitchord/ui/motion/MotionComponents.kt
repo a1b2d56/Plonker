@@ -4,9 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -14,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
@@ -23,33 +22,30 @@ import com.music.bitchord.ui.components.LocalUiMotion
 import kotlinx.coroutines.delay
 
 /**
- * Overlapping crossfade for loading-to-content handoffs. Honors [LocalUiMotion]
- * by switching immediately when reduced motion is active.
+ * Overlapping crossfade for loading-to-content handoffs. Honors reduced motion
+ * and [LocalMotionPace].
  */
 @Composable
 fun <T> MotionCrossfade(
     targetState: T,
     modifier: Modifier = Modifier,
-    enterMillis: Int = 240,
-    exitMillis: Int = 180,
+    @Suppress("UNUSED_PARAMETER") enterMillis: Int = 240,
+    @Suppress("UNUSED_PARAMETER") exitMillis: Int = 180,
     content: @Composable (T) -> Unit,
 ) {
-    val motionEnabled = LocalUiMotion.current
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
         transitionSpec = {
-            if (!motionEnabled) {
+            if (reduceMotion) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
                 fadeIn(
-                    animationSpec = tween(
-                        durationMillis = enterMillis,
-                        delayMillis = 70,
-                        easing = FastOutSlowInEasing,
-                    ),
+                    animationSpec = MornyeMotion.effectsSpring(pace = pace),
                 ) togetherWith fadeOut(
-                    animationSpec = tween(durationMillis = exitMillis),
+                    animationSpec = MornyeMotion.effectsFastSpring(pace = pace),
                 )
             }
         },
@@ -64,6 +60,17 @@ fun <T> MotionCrossfade(
 internal fun revealDelayMs(index: Int): Long =
     if (index in 1..MAX_STAGGERED) index * STAGGER_MS else 0L
 
+// The navigation host saves a tab while it is covered. Restore its visible shelves
+// at full opacity so a returning card never lands on an empty, fading-in list.
+private val revealedSectionsSaver = listSaver<MutableSet<Any>, Any>(
+    save = { it.toList() },
+    restore = { it.toMutableSet() },
+)
+
+@Composable
+internal fun rememberRevealedSections(): MutableSet<Any> =
+    rememberSaveable(saver = revealedSectionsSaver) { mutableSetOf() }
+
 /**
  * Draw-phase fade and rise for a section entering for the first time.
  * Supplying [seen] prevents lazy-list items from replaying when scrolled back into view.
@@ -76,13 +83,17 @@ fun Modifier.motionReveal(
     distance: Dp = 10.dp,
     seen: MutableSet<Any>? = null,
 ): Modifier = composed {
-    if (!enabled || (key != null && seen != null && key in seen)) return@composed this
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
+    val alreadySeen = remember(key, seen) { key != null && seen != null && key in seen }
+    if (!enabled || reduceMotion || alreadySeen) return@composed this
     val progress = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) {
-        val wait = revealDelayMs(index)
-        if (wait > 0L) delay(wait)
-        progress.animateTo(1f, REVEAL_SPRING)
+    LaunchedEffect(key, pace) {
+        // A tap may navigate away before the spring finishes settling.
         if (key != null) seen?.add(key)
+        val wait = scaleMillis(revealDelayMs(index).toInt(), pace).toLong()
+        if (wait > 0L) delay(wait)
+        progress.animateTo(1f, MornyeMotion.progressSpringSpec(MornyeMotion.STANDARD, pace = pace))
     }
     graphicsLayer {
         val value = progress.value
@@ -104,6 +115,5 @@ fun Reveal(
     }
 }
 
-private val REVEAL_SPRING = spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
 private const val MAX_STAGGERED = 6
 private const val STAGGER_MS = 45L

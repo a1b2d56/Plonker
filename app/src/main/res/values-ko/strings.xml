@@ -118,6 +118,10 @@
     <string name="testing">시험 중…</string>
     <string name="connected">연결됨</string>
     <string name="account_integrations">계정 및 연동</string>
+    <string name="music_services">음악 서비스</string>
+    <string name="confirm_sign_out_youtube">YouTube Music에서 로그아웃할까요?</string>
+    <string name="confirm_disconnect_service">%1$s 연결을 해제할까요?</string>
+    <string name="remote_libraries">원격 보관함</string>
     <string name="spotify">Spotify</string>
     <string name="spotify_connect_subtitle">로그인하여 재생목록을 불러오세요. 재생에는 YouTube Music을 사용합니다.</string>
     <string name="spotify_sign_in">Spotify에 로그인</string>
@@ -177,7 +181,6 @@
     <string name="update_download_failed_checksum">다운로드한 파일이 GitHub에 표시된 파일과 일치하지 않아 삭제했습니다.</string>
     <string name="update_download_failed_package">이 다운로드는 이 앱의 업데이트가 아닙니다.</string>
     <string name="changelog">변경 사항</string>
-    <string name="changelog_subtitle">버전별 변경 내용</string>
     <string name="changelog_failed">변경 사항을 불러오지 못했습니다. 나중에 다시 시도하세요.</string>
     <string name="changelog_installed">설치됨</string>
     <string name="changelog_pre_release">사전 출시</string>
@@ -192,7 +195,6 @@
     <string name="pause_listening_history">재생 기록 일시중지</string>
     <string name="pause_listening_history_subtitle">재생한 곡이 리플레이나 YouTube Music 기록에 추가되지 않고 스크로블도 되지 않습니다</string>
     <string name="pause_search_history">검색 기록 일시중지</string>
-    <string name="pause_search_history_subtitle">검색어가 최근 검색에 저장되지 않습니다</string>
     <string name="block_screenshots">스크린샷 차단</string>
     <string name="block_screenshots_subtitle">스크린샷, 화면 녹화, 최근 앱 미리보기에 Plonker가 보이지 않게 합니다</string>
     <string name="hide_explicit">청소년 유해 콘텐츠 숨기기</string>
@@ -200,7 +202,6 @@
     <string name="hide_ai_music">AI 생성 음악 숨기기</string>
     <string name="hide_ai_music_subtitle">AI 음악 채널을 모은 커뮤니티 목록 AiSList에 있는 채널의 노래, 앨범, 아티스트, 재생목록을 홈과 둘러보기, 검색, 라디오와 자동 재생에서 제외합니다</string>
     <string name="hide_likely_ai_music">AI일 가능성이 높은 채널 포함</string>
-    <string name="hide_likely_ai_music_subtitle">목록에서 확인되지 않았지만 가능성이 높다고 표시한 채널도 숨깁니다</string>
     <string name="ai_channel_lists">AI 채널 목록 업데이트</string>
     <string name="ai_channel_lists_status">확인됨 %1$s개, 가능성 높음 %2$s개, %3$s 확인</string>
     <string name="ai_channel_lists_updating">업데이트 중…</string>
@@ -210,7 +211,6 @@
     <string name="resume_on_bluetooth">블루투스 연결 시 다시 재생</string>
     <string name="resume_on_bluetooth_subtitle">헤드폰, 스피커 또는 차량이 블루투스로 연결되면 이어서 재생합니다</string>
     <string name="keep_screen_on_in_player">플레이어에서 화면 켜짐 유지</string>
-    <string name="keep_screen_on_in_player_subtitle">메인 플레이어가 열려 있는 동안 화면이 꺼지지 않게 합니다</string>
     <string name="bedside_screen_saver">Bedside 화면 보호기</string>
     <string name="bedside_screen_saver_subtitle">휴대전화를 충전하는 동안 Bedside 모드를 표시합니다. 다음 페이지에서 Plonker를 선택하세요</string>
     <string name="network_proxy">프록시</string>
@@ -310,7 +310,6 @@
     <string name="cancel_all">모두 취소</string>
     <string name="language">언어</string>
     <string name="app_language">앱 언어</string>
-    <string name="app_language_description">Plonker에서 사용할 언어를 선택하세요.</string>
     <string name="english">영어</string>
     <string name="spanish">스페인어</string>
     <string name="french">프랑스어</string>
@@ -346,30 +345,25 @@
     <string name="in_use">사용 중</string>
     <string name="blocking">차단 중</string>
     <string name="crossfade">크로스페이드</string>
-    <string name="crossfade_subtitle">이번 곡과 다음 곡을 섞습니다</string>
     <string name="automix">자동 믹스 [베타]</string>
     <string name="automix_performance">자동 믹스 성능</string>
-    <string name="automix_performance_subtitle">CPU 백그라운드 분석을 얼마나 가동할지 설정합니다</string>
     <string name="automix_performance_warning">성능이 높을수록 곡을 빠르게 분석하지만, 배터리를 더 사용하고 폰이 뜨거워질 수 있습니다.</string>
     <string name="automix_mode_efficient">효율</string>
-    <string name="automix_mode_efficient_subtitle">스레드 1개 · 최저 발열 및 배터리 사용 · 분석이 오래 걸릴 수 있음</string>
+    <plurals name="automix_thread_count">
+        <item quantity="other">스레드 %1$d개</item>
+    </plurals>
     <string name="automix_mode_balanced">균형</string>
-    <string name="automix_mode_balanced_subtitle">스레드 2개 · 속도, 발열, 배터리의 균형을 맞춘 권장 설정</string>
     <string name="automix_mode_performance">성능</string>
-    <string name="automix_mode_performance_subtitle">스레드 4개 · 가장 빠른 분석 · 높은 발열 및 배터리 사용</string>
     <string name="skip_silence">무음 건너뛰기</string>
     <string name="skip_silence_subtitle">1초보다 긴 공백 자르기</string>
     <string name="skip_silence_float_subtitle">32비트 부동소수점 출력에서는 이용 불가</string>
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Replace music videos with tracks</string>
-    <string name="prefer_music_only_subtitle">Play the song instead of its video. Installed addons are tried first, then YouTube Music\'s audio version, and the next song in the queue is prepared ahead of time</string>
     <string name="smart_version_alignment">스마트 오디오 정렬</string>
     <string name="smart_version_alignment_subtitle">오디오 파형을 분석해 정확히 일치하는 재생 시점을 맞춥니다</string>
     <string name="equalizer">이퀄라이저</string>
@@ -396,7 +390,6 @@
     <string name="equalizer_bitstream_subtitle">이 곡은 디코딩되지 않은 채 출력으로 전송됩니다</string>
     <string name="equalizer_bitstream_footer">이퀄라이저는 디코딩된 음원에만 적용됩니다. 이 곡은 비트스트림 형태로 기기에 곧바로 전달된 뒤에 디코딩되므로, 필터링할 수 있는 샘플이 없습니다.</string>
     <string name="system_equalizer">시스템 이퀄라이저</string>
-    <string name="system_equalizer_subtitle">기기 자체 설정</string>
     <string name="system_equalizer_footer">Plonker 설정 이후, 전체 오디오 세션에 적용됩니다. 두 설정 모두 쓰면 동시에 적용됩니다.</string>
     <string name="eq_preset_flat">플랫</string>
     <string name="eq_preset_acoustic">어쿠스틱</string>
@@ -424,6 +417,7 @@
     <string name="theme">테마</string>
     <string name="reduce_animation">애니메이션 줄이기</string>
     <string name="reduce_animation_subtitle">플레이어의 그라데이션, 반짝임, 빛 효과, 움직이는 커버를 멈춥니다</string>
+    <string name="animation_speed">애니메이션 속도</string>
     <string name="reduce_dynamic_blur">동적 흐림 줄이기</string>
     <string name="reduce_dynamic_blur_subtitle">앱 전체의 반투명 유리 효과를 단색으로 교체합니다</string>
     <string name="reduce_dynamic_blur_battery_saver">절전 모드가 켜져 있는 동안 사용</string>
@@ -450,23 +444,16 @@
     <string name="synced_lyrics">싱크 가사</string>
     <string name="synced_lyrics_subtitle">지금 불리는 가사를 밝게 표시합니다</string>
     <string name="hide_lyrics_preview">가사 미리보기 숨기기</string>
-    <string name="hide_lyrics_preview_subtitle">플레이어의 가사 줄을 숨깁니다</string>
     <string name="coloros_lock_screen_lyrics">잠금 화면 가사</string>
-    <string name="coloros_lock_screen_lyrics_subtitle">잠금 화면에서 곡 제목 대신 지금 불리는 가사 줄을 표시합니다</string>
     <string name="lyrics_sources">가사 소스</string>
     <string name="song_cache_limit">음악 캐시 제한</string>
     <string name="clear_song_cache">음악 캐시 지우기</string>
-    <string name="clear_song_cache_subtitle">다운로드한 오디오가 차지한 공간을 확보합니다</string>
     <string name="clear_image_cache">이미지 캐시 지우기</string>
-    <string name="clear_image_cache_subtitle">앨범 아트워크가 차지한 공간을 확보합니다</string>
     <string name="play_next_on_swipe">밀어서 다음에 재생</string>
     <string name="dont_repeat_songs">현재 세션에서는 다시 재생하지 않기</string>
     <string name="stop_music_on_close">최근 앱에서 닫으면 음악 중지</string>
-    <string name="stop_music_on_close_subtitle">최근 앱 화면에서 민 경우 재생을 중지합니다</string>
     <string name="hide_volume_bar">음량 막대 숨김</string>
-    <string name="hide_volume_bar_subtitle">메인 플레이어에서 음량 슬라이더를 제거합니다</string>
     <string name="hide_status_bar_in_player">플레이어에서 상태 표시줄 숨기기</string>
-    <string name="hide_status_bar_in_player_subtitle">메인 플레이어를 열었을 때 시계, 배터리, 알림 아이콘을 숨깁니다</string>
     <string name="hide_song_status">음악 상태 숨김</string>
     <string name="show_queue_history">대기열 기록 표시</string>
     <string name="show_queue_history_subtitle">이전에 재생한 최대 25곡을 대기열의 지금 재생 중인 곡 위에 표시합니다</string>
@@ -480,20 +467,15 @@
     <string name="system">시스템</string>
     <string name="light">밝게</string>
     <string name="dark">어둡게</string>
-    <string name="full_screen_cover_art_subtitle">커버를 정사각형에 가두지 않고 화면 모서리까지 확대합니다</string>
     <string name="full_screen_detail_cover">앨범/재생목록 전체화면 커버</string>
-    <string name="full_screen_detail_cover_subtitle">앨범과 재생목록 커버를 액자 대신 페이지 모서리까지 확대합니다</string>
     <string name="show_total_duration">전체 재생 시간 표시</string>
     <string name="show_total_duration_subtitle">남은 시간 대신 곡의 전체 길이를 표시합니다</string>
     <string name="waveform_seek_bar">파형 탐색 막대</string>
-    <string name="waveform_seek_bar_subtitle">음악이 재생되는 동안 탐색 막대의 재생된 부분에서 물결이 일어납니다</string>
     <string name="like_animation">좋아요 애니메이션</string>
-    <string name="like_animation_subtitle">곡에 좋아요를 누르면 하트가 아트워크로 날아가고, 좋아요를 취소하면 하트가 깨집니다</string>
     <string name="animated_cover_art_subtitle">일부 출시 버전에 반복 동영상이 있다면 정적 커버 대신 우선으로 재생합니다</string>
     <string name="disable_artist_video">아티스트 반복 동영상 끄기</string>
-    <string name="disable_artist_video_subtitle">아티스트 페이지와 홈의 추천 항목에서 반복 동영상 대신 정지 사진을 표시합니다</string>
     <string name="dont_repeat_songs_subtitle">이번 세션에서 제안했거나 이미 재생한 곡은 다시 자동 재생으로 제안하지 않습니다</string>
-    <string name="download_quality_subtitle">연결에 상관없이 곡당 %1$s</string>
+    <string name="download_quality_subtitle">곡당 %1$s</string>
     <string name="ask_download_quality">곡마다 묻기</string>
     <string name="ask_download_quality_subtitle">한 곡을 다운로드할 때 음질을 고릅니다. 앨범과 플레이리스트는 위 설정을 따릅니다.</string>
     <string name="filter_non_music_audio">음악이 아닌 소리 필터링</string>
@@ -519,19 +501,15 @@
     <string name="activity_playing">재생 중</string>
     <string name="activity_watching">감상 중</string>
     <string name="add_addon">애드온 추가</string>
-    <string name="add_addon_detail">직접 호스팅하는 애드온 서버나 링크를 받은 서버를 Plonker에 지정하세요</string>
     <string name="add_to_queue">대기열에 추가</string>
     <string name="after_this_song">이 곡 다음에</string>
     <string name="always_on">항상 켬</string>
     <string name="api_token">API 토큰</string>
     <string name="audio_quality_connection">%1$s 연결 시</string>
-    <string name="back_in_future_version">향후 버전에서 제공 예정</string>
     <string name="buttons">버튼</string>
     <string name="clear_name">이름 지우기</string>
     <string name="translation_language">번역 언어</string>
-    <string name="translation_language_description">번역 버튼을 눌렀을 때 가사를 번역할 언어입니다.</string>
     <string name="translation_language_app_default">앱 언어</string>
-    <string name="translation_language_subtitle">앱 언어 따르기</string>
     <string name="search_languages">언어 검색</string>
     <string name="no_languages_match">일치하는 언어 없음</string>
     <string name="connect_account_first">먼저 계정을 연결하세요</string>
@@ -551,7 +529,6 @@
     <string name="discord_presence_footer">카드는 음악, 위치, 재생 상태가 바뀔 때 업데이트됩니다. 재생이 중지되면 카드를 지웁니다.</string>
     <string name="discord_show_audio_quality">오디오 품질 표시</string>
     <string name="discord_show_audio_quality_subtitle">활동 카드에 고품질, 무손실, Dolby 사양 표시</string>
-    <string name="discord_sign_in_footer">로그인 시 Discord의 로그인 페이지를 엽니다. 입력 정보가 Plonker로 넘어가지 않습니다.</string>
     <string name="discord_token">Discord 토큰</string>
     <string name="discord_token_description">Discord 계정의 토큰을 붙여넣으세요. 기기 내에서 암호화된 채로 유지되며 Discord로만 전송됩니다.</string>
     <string name="discord_token_rejected">Discord에서 이 토큰을 거부했습니다.</string>
@@ -559,13 +536,11 @@
     <string name="dislike">싫어요</string>
     <string name="done">완료</string>
     <string name="download">다운로드</string>
-    <string name="download_quality_dialog_subtitle">이 기기에 보관할 파일에 적용</string>
     <string name="downloaded">다운로드 완료</string>
     <string name="drag_to_reorder">드래그해서 순서 변경</string>
     <string name="enabled">켬</string>
     <string name="enter_token_instead">대신 토큰을 입력하세요</string>
     <string name="enter_token_instead_subtitle">로그인 페이지를 불러올 수 없으면 이용하세요</string>
-    <string name="enter_token_to_enable">켜려면 토큰을 입력하세요</string>
     <string name="first_button">첫 번째 버튼</string>
     <string name="got_it">확인</string>
     <string name="pause">중지</string>
@@ -573,7 +548,6 @@
     <string name="shuffle_off">셔플 끔</string>
     <string name="audio_pipeline">오디오 파이프라인</string>
     <string name="cast_dialog_title">캐스트</string>
-    <string name="cast_dialog_subtitle">Chromecast나 Google Cast 스피커에서 재생</string>
     <string name="cast_searching">기기 찾는 중…</string>
     <string name="cast_searching_hint">폰과 수신기가 같은 Wi-Fi 네트워크에 있어야 합니다.</string>
     <string name="cast_device_connecting">연결 중…</string>
@@ -715,7 +689,6 @@
     <string name="lastfm_sign_in_expired">로그인이 만료되었습니다. “Last.fm에서 계속”을 눌러 다시 시도하세요.</string>
     <string name="lastfm_now_playing_subtitle">지금 듣는 곡을 Last.fm에 업데이트합니다</string>
     <string name="scrobble_primary_artist_only">주 아티스트만 스크로블</string>
-    <string name="scrobble_primary_artist_only_subtitle">음악에 여러 아티스트가 참여한 경우 첫 아티스트만 사용</string>
     <string name="lead_with_song">음악 우선</string>
     <string name="lead_with_song_subtitle">아티스트 대신 제목을 강조하는 줄에 배치합니다</string>
     <string name="like">좋아요</string>
@@ -727,7 +700,6 @@
     <string name="paxsenix_api_key_configured">PaxSenix API 키 — 설정됨</string>
     <string name="paxsenix_api_key_missing">PaxSenix API key — 선택, 설정되지 않음</string>
     <string name="max_delay">최대 지연</string>
-    <string name="max_delay_subtitle">초 단위로 최대 스크로블 지연을 설정합니다</string>
     <string name="min_song_duration">최소 곡 길이</string>
     <string name="min_song_duration_subtitle">이보다 짧은 곡은 스크로블하지 않습니다</string>
     <string name="addon_url_description">애드온의 루트 경로나 manifest.json으로 가는 URL을 붙여넣으세요. Plonker에서 애드온이 검색하고 스트리밍할 수 있는 항목을 읽은 뒤, 평문으로 음악을 요청합니다.</string>
@@ -739,7 +711,6 @@
     <string name="one_hour">1시간</string>
     <string name="open_album">앨범 열기</string>
     <string name="open_artist">아티스트 열기</string>
-    <string name="pause_after_a_while">조금 뒤에 재생 중지</string>
     <string name="pause_after_song">이 음악이 끝나면 중지</string>
     <string name="pause_countdown">%1$s 후 재생 중지</string>
     <string name="play_to_preview">미리보기를 채우려면 무언가 재생하세요.</string>
@@ -759,7 +730,6 @@
     <string name="reorder_failed">새 순서를 저장할 수 없음</string>
     <string name="playlist_reordered">재생목록 순서 저장함</string>
     <string name="reset_to_default">기본값으로 초기화</string>
-    <string name="rich_presence_footer">Discord 프로필에 무엇을 재생하고 있는지 표시합니다.</string>
     <string name="save_name">이름 저장</string>
     <string name="save_order">저장</string>
     <string name="saved_to_downloads">다운로드에 저장함</string>
@@ -768,8 +738,6 @@
     <string name="scrobble_delay_subtitle">스크로블을 시작할 곡 재생 시간입니다</string>
     <string name="scrobble_timing">스크로블 타이밍</string>
     <string name="scrobble_tracks">음악 스크로블</string>
-    <string name="scrobble_tracks_subtitle">Last.fm 타임라인에 재생한 음악을 기록합니다</string>
-    <string name="scrobbling_footer">Last.fm 및 ListenBrainz에 재생 기록을 스크로블합니다.</string>
     <string name="scrobbling_paused_footer">이 버전에서는 Last.fm 및 ListenBrainz 연동이 잠시 중단되며 나중에 다시 지원할 예정입니다. 기존 연결은 유지됩니다.</string>
     <string name="search_this_folder">이 폴더 검색</string>
     <string name="search_this_list">이 목록 검색</string>
@@ -782,8 +750,7 @@
     <string name="signing_in">로그인하는 중…</string>
     <string name="sleep_timer">수면 타이머</string>
     <string name="sources_no_lossless">켜진 소스 중 무손실 오디오를 지원하는 소스가 없습니다. 트랜스코딩 없이 무손실 파일을 재생하려면 애드온을 추가하세요.</string>
-    <string name="sources_order_footer">해당 소스에 음악이 없거나 연결할 수 없으면, Plonker에서 다음 소스 연결을 시도합니다. YouTube보다 상위에 있는 소스에서 더 나은 버전을 제공하는 경우 기존 음원을 교체할 수 있습니다.</string>
-    <string name="sources_order_header">소스, 이 순서로 연결 시도</string>
+    <string name="sources_order_footer">YouTube보다 위에 있는 소스에 같은 곡의 고음질 버전이 있으면 자동으로 전환합니다.</string>
     <string name="sources_quality_capped">이 연결 환경에서는 고품질 이하로 설정되었기 때문에, 스트림을 제한에 맞추어 트랜스코딩합니다. 다운로드에는 영향을 주지 않습니다.</string>
     <string name="jiosaavn_mismatch_warning">틀린 버전의 음악을 찾을 수도 있습니다. 위험을 감수할 수 있는 경우에만 켜세요.</string>
     <string name="enable_jiosaavn">JioSaavn을 켜시겠습니까?</string>
@@ -801,7 +768,6 @@
     <string name="spotify_canvas_auto_hide">플레이어 제어 버튼 자동 숨김</string>
     <string name="spotify_canvas_auto_hide_subtitle">Spotify Canvas를 재생할 때 5초 뒤 플레이어 절반 숨기기</string>
     <string name="prioritize_spotify_canvas">Spotify Canvas 우선</string>
-    <string name="prioritize_spotify_canvas_subtitle">Apple Music이나 다른 움직이는 커버 제공자 이전에 Spotify 먼저 시도</string>
     <string name="status">상태</string>
     <string name="status_dialog_message">활동 공유가 켜졌을 때 계정에 표시할 내용입니다.</string>
     <string name="status_dnd">방해 금지</string>
@@ -811,8 +777,6 @@
     <string name="status_online">온라인</string>
     <string name="status_online_detail">녹색 점을 표시합니다.</string>
     <string name="subscribers">구독자 %1$s</string>
-    <string name="tap_to_connect">눌러서 연결</string>
-    <string name="tap_to_sign_in">눌러서 로그인</string>
     <string name="tap_to_sign_in_discord">눌러서 Discord로 로그인</string>
     <string name="token">토큰</string>
     <string name="turn_off_timer">타이머 끄기</string>
@@ -989,7 +953,9 @@
     <string name="automix_disabled_subtitle">슬라이더 없이 자연스러운 타이밍에 전환을 시도합니다. 저사양 기기에서는 성능이 떨어질 수 있습니다.</string>
     <string name="advanced_automix">고급 자동 믹스</string>
     <string name="advanced_automix_subtitle">DJ처럼 믹싱합니다. 비트에 맞춰 전환하며, 어울리지 않는 곡 사이는 컷으로 넘깁니다. 처리를 추가로 요하지 않습니다.</string>
-    <string name="no_lyrics_sources_enabled">없음. 가사를 가져오지 않습니다.</string>
+    <plurals name="lyrics_sources_enabled_count">
+        <item quantity="other">%1$d개 사용 중</item>
+    </plurals>
     <string name="song_cache_large_subtitle">저장소에 최대 %1$s의 다운로드한 오디오를 유지합니다. 저장공간을 유의미할 정도로 차지할 수 있습니다.</string>
     <string name="song_cache_limit_subtitle">빠르게 탐색하고 다시 듣기 위해 다운로드한 오디오를 저장소에 유지합니다</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainz에 아티스트의 장르를 묻습니다. 아티스트의 이름만 전송합니다.</string>
@@ -1036,7 +1002,6 @@
 
     <!-- Listen together -->
     <string name="listen_together">함께 듣기</string>
-    <string name="listen_together_subtitle">코드를 공유하고 같은 시간에, 같은 음악을 재생합니다</string>
     <string name="listen_together_in_party">파티 중 · %1$s</string>
     <string name="listen_together_sign_in_footer">함께 듣기를 이용하려면, 누가 들어왔는지 확인할 수 있도록 계정이 필요합니다.</string>
     <string name="listen_together_server">파티 서버</string>
@@ -1078,7 +1043,6 @@
     <string name="listen_together_join_action">참여</string>
     <string name="listen_together_code_hint">영문 또는 숫자 6자</string>
     <string name="listen_together_code">파티 코드</string>
-    <string name="listen_together_code_footer">읽거나 보내세요. O와 I는 쓰이지 않았으므로, 영문 "오"로 보이는 건 항상 숫자 영입니다.</string>
     <string name="copy_code">코드 복사</string>
     <string name="listen_together_share_text">Plonker에서 함께 들어요 — 파티 코드 %1$s</string>
     <string name="listen_together_now_playing">지금 재생 중</string>
@@ -1161,7 +1125,6 @@
 
     <string name="loudness_normalization">체감 음량 평준화</string>
 
-    <string name="loudness_normalization_subtitle">모든 음악의 체감 음량을 같게 조절합니다</string>
     <string name="loudness_off_on_speaker">폰 스피커에서 비활성화</string>
 
     <string name="loudness_target">목표 체감 음량</string>
@@ -1186,7 +1149,6 @@
 
     <string name="blur_unfocused_lyrics">주변 가사 흐림</string>
 
-    <string name="blur_unfocused_lyrics_subtitle">현재 가사 줄을 돋보이게 합니다</string>
 
 
     <string name="lyrics_debug_logs">가사 디버그 로그</string>
@@ -1295,7 +1257,7 @@
     <string name="cached_songs_subtitle">YouTube와 JioSaavn에서 가져와 캐시로 저장한 음악</string>
     <string name="cached_songs_empty">아직 캐시된 음악이 없습니다. YouTube나 JioSaavn에서 음악을 재생하면 여기에 나타납니다.</string>
     <string name="show_cache_folder">캐시된 음악 폴더 표시</string>
-    <string name="show_cache_folder_subtitle">YouTube와 JioSaavn에서 가져와 캐시로 저장한 음악이 든 \'캐시된 음악\' 폴더를 라이브러리에 추가합니다</string>
+    <string name="show_cache_folder_subtitle">보관함의 YouTube 및 JioSaavn 곡</string>
     <string name="song_cache_unlimited">무제한</string>
     <string name="song_cache_unlimited_subtitle">제한 없음. 저장소가 가득 찰 때까지 캐시한 오디오가 늘어날 수 있습니다.</string>
     <string name="clear_song_cache_title">음악 캐시를 지우시겠습니까?</string>
@@ -1581,10 +1543,8 @@
     <string name="drive_account_header">Google 계정</string>
     <string name="drive_connect_failed">연결할 수 없음: %1$s</string>
     <string name="drive_connect">Google 드라이브 연결</string>
-    <string name="drive_connect_subtitle">백업할 이 휴대전화의 계정을 선택하세요</string>
     <string name="drive_sign_in_again_subtitle">Google 드라이브 액세스 권한이 삭제되었습니다. 계속 백업하려면 다시 로그인하세요.</string>
     <string name="drive_sign_in_again">로그인</string>
-    <string name="drive_restore_header">복원</string>
     <string name="drive_backup_footer">백업은 Google 드라이브의 숨겨진 앱 폴더에 보관되며 드라이브 저장용량에 포함됩니다. 비밀번호와 로그인 정보는 포함되지 않습니다. 삭제하려면 드라이브 → 설정 → 앱 관리를 여세요.</string>
     <string name="drive_restore_connect_first">먼저 Google 계정을 연결하세요</string>
     <string name="drive_restore_action">복원</string>
@@ -1618,7 +1578,6 @@
     <string name="drive_restore_as_done">이제 %1$s(으)로 동기화 중 · %2$s</string>
     <string name="drive_restore_as_footer">이 휴대전화가 선택한 기기가 되며, 그 기기의 감상 기록과 설정이 이 휴대전화의 것을 대체합니다.</string>
     <string name="drive_restore_as_header">다음 기기로 복원</string>
-    <string name="drive_restore_as_subtitle">이어서 사용할 드라이브의 기기를 선택하세요</string>
     <string name="drive_restore_as_title">다른 기기로 복원</string>
     <string name="drive_sync_done">방금 동기화됨</string>
     <string name="drive_sync_downloading">%1$s에서 다운로드 중 · %3$d개 중 %2$d개</string>
@@ -1629,13 +1588,11 @@
     <string name="drive_sync_uploading">%2$d개월 중 %1$d번째 업로드 중</string>
     <string name="drive_this_phone">이 휴대전화</string>
     <string name="drive_this_phone_header">이 휴대전화</string>
-    <string name="drive_this_phone_subtitle">이 휴대전화가 백업하는 기기</string>
     <string name="drive_restore_confirm_title">%1$s(으)로 복원할까요?</string>
     <string name="drive_restore_confirm_body">이 휴대전화가 %1$s이(가) 됩니다. 그 기기의 감상 기록과 설정이 이 휴대전화의 것을 대체하며, 앞으로 %1$s(으)로 동기화됩니다. 로그인 정보는 포함되지 않습니다.</string>
     <string name="drive_disconnect_confirm_body">동기화가 중지됩니다. 드라이브에 있는 데이터는 유지되며, 다시 연결할 때까지 이 휴대전화의 Replay에서 다른 기기의 감상 기록이 제외됩니다.</string>
     <string name="drive_backup_row_subtitle">모든 기기에서 Replay 백업 및 동기화</string>
     <string name="drive_over_cellular">모바일 데이터로 동기화</string>
-    <string name="drive_over_cellular_subtitle">끄면 자동 동기화가 Wi-Fi를 기다립니다</string>
     <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
     <string name="find_a_playlist">재생목록 찾기</string>
     <string name="no_playlists_match">“%1$s”와(과) 일치하는 재생목록이 없습니다</string>
@@ -1648,10 +1605,6 @@
     <string name="unblock">차단 해제</string>
     <string name="hidden_songs">숨긴 곡</string>
     <string name="hidden_songs_clear_subtitle">탭하여 숨긴 곡 %1$d개 지우기</string>
-    <plurals name="blocked_artists_count">
-        <item quantity="other">아티스트 %1$d명 차단됨</item>
-    </plurals>
-    <string name="app_font">앱 글꼴</string>
     <string name="widget_style_picker_title">위젯 스타일</string>
     <string name="widget_style_classic">클래식</string>
     <string name="widget_style_turntable">턴테이블</string>

@@ -2,9 +2,7 @@ package com.music.bitchord.ui.player
 
 import android.view.Window
 import android.view.WindowManager
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Stable
@@ -16,6 +14,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.WindowInfo
 import com.music.bitchord.ui.components.GlassMotion
 import com.music.bitchord.ui.components.MiniPlayerPull
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.MornyeSpringToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,15 +23,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.sqrt
 
-/**
- * The spring every open and close runs on: critically damped, so it never
- * bounces, with about 0.45s of response — the way Apple Music's player sheet
- * moves. Unlike a timed ease it has no fast end: it leaves briskly and then
- * spends most of its time settling, slower and slower, into place, which is
- * where the eye is following the artwork home.
- */
-private const val SLIDE_STIFFNESS = 195f
+private val PLAYER_SLIDE_TOKEN = MornyeSpringToken(durationMs = 460, bounce = 0f)
+
+/** A critically damped release can still cross the target if the initial
+ * velocity exceeds the remaining distance times the spring frequency. */
+internal fun playerSlideVelocity(distance: Float, velocity: Float, pace: Float): Float {
+    val limit = distance * sqrt(PLAYER_SLIDE_TOKEN.stiffnessFor(pace))
+    return velocity.coerceIn(minOf(0f, limit), maxOf(0f, limit))
+}
 
 /** Close enough to stop, in pixels — rather than a spring's whole long tail. */
 private const val SLIDE_SETTLED_PX = 0.5f
@@ -114,6 +115,10 @@ class PlayerSheetMotion(
     /** How fast a release has to be, in pixels a second, to be a flick. */
     var flingVelocity = 0f
 
+    /** Motion pace multiplier and reduced-motion override supplied by root composition. */
+    var pace: Float = 1f
+    var reduceMotion: Boolean = false
+
     private var settle: Job? = null
 
     /**
@@ -121,7 +126,12 @@ class PlayerSheetMotion(
      * pressed twice, say — restarted the slide from a standstill where it
      * stood, a visible stall halfway home.
      */
-    private var closing = false
+    var closing by mutableStateOf(false)
+        private set
+
+    /** Sheet vertical offset (px below top) at the moment [close] began, for capsule shrink morphs. */
+    var morphDismissStartTop by mutableFloatStateOf(0f)
+        private set
 
     private fun travel(): Float =
         dock.sheetTravel.takeIf { it > 0f } ?: (windowInfo?.containerSize?.height ?: 0).toFloat()
@@ -130,6 +140,14 @@ class PlayerSheetMotion(
         sheet?.requireOffset() ?: Float.NaN
     } catch (_: IllegalStateException) {
         Float.NaN
+    }
+
+    /** Current M3 sheet offset in pixels (0 when settled open or not yet laid out). */
+    fun rawSheetOffset(): Float = sheetOffset().takeUnless { it.isNaN() } ?: 0f
+
+    /** Records sheet movement while M3 controls downward drag so fling release keeps finger velocity. */
+    fun sampleExternalOffset(offsetPx: Float) {
+        if (!holding) sampleSheet(offsetPx)
     }
 
     /** How far below fully open the player is: what [PlayerDock] is told. */
@@ -189,6 +207,7 @@ class PlayerSheetMotion(
         }
         settle?.cancel()
         closing = false
+        morphDismissStartTop = 0f
         val travel = travel()
         held = travel
         GlassMotion.sheet.moved()
@@ -254,6 +273,7 @@ class PlayerSheetMotion(
     /** A close caught before it finished: the player is staying up after all. */
     private fun reopening() {
         closing = false
+        morphDismissStartTop = 0f
         passTouchesThrough(false)
         window?.setWindowAnimations(windowAnimations)
     }
@@ -269,11 +289,12 @@ class PlayerSheetMotion(
             dismissQuietly()
             return
         }
+        morphDismissStartTop = if (holding) 0f else from
         val velocity = if (holding) 0f else recentSheetVelocity()
         held = from
         GlassMotion.sheet.moved()
         settle = scope.launch {
-            slide(from = from, to = travel(), velocity = velocity.coerceAtLeast(0f))
+            slide(from = from, to = travel(), velocity = velocity)
             dismissQuietly()
         }
     }
@@ -285,6 +306,7 @@ class PlayerSheetMotion(
             if (delta >= 0f || shown()) return
             settle?.cancel()
             closing = false
+            morphDismissStartTop = 0f
             held = travel()
             pullStartAt = held
             pullStartNanos = System.nanoTime()
@@ -309,6 +331,7 @@ class PlayerSheetMotion(
         val open = if (flick) speed < 0f else held < travel / 2f
         if (!open) {
             closing = true
+            morphDismissStartTop = held
             quietWindow()
             passTouchesThrough(true)
         } else if (closing) {
@@ -321,7 +344,11 @@ class PlayerSheetMotion(
             // The finger's own speed goes into the spring, so the player
             // carries on as it was moving and then settles — a flick fast,
             // a slow pull gently.
-            slide(from = from, to = if (open) 0f else travel, velocity = speed)
+            slide(
+                from = from,
+                to = if (open) 0f else travel,
+                velocity = speed,
+            )
             if (open) {
                 held = Float.NaN
                 GlassMotion.sheet.settled()
@@ -334,6 +361,7 @@ class PlayerSheetMotion(
     /** From the host, once the sheet has left composition. */
     fun onSheetGone() {
         closing = false
+        morphDismissStartTop = 0f
         sheetSampleAt = Float.NaN
         sheetVelocity = 0f
         settle?.cancel()
@@ -345,21 +373,27 @@ class PlayerSheetMotion(
         GlassMotion.sheet.settled()
     }
 
-    private suspend fun slide(from: Float, to: Float, velocity: Float = 0f) {
+    private suspend fun slide(
+        from: Float,
+        to: Float,
+        velocity: Float = 0f,
+    ) {
         val travel = travel()
+        val speed = playerSlideVelocity(to - from, velocity, pace)
+        val slideSpec = when {
+            reduceMotion -> androidx.compose.animation.core.snap()
+            closing && dock.surfaceMorphActive && speed == 0f -> MornyeMotion.morphReturnSpec(pace)
+            else -> PLAYER_SLIDE_TOKEN.spec(
+                pace = pace,
+                visibilityThreshold = SLIDE_SETTLED_PX,
+            )
+        }
         animate(
             initialValue = from,
             targetValue = to,
-            initialVelocity = velocity,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = SLIDE_STIFFNESS,
-                visibilityThreshold = SLIDE_SETTLED_PX,
-            ),
+            initialVelocity = speed,
+            animationSpec = slideSpec,
         ) { value, _ ->
-            // Critically damped never bounces from rest, but thrown hard
-            // enough at its target it can pass it once: never past open or
-            // past the bar.
             held = value.coerceIn(0f, travel)
             GlassMotion.sheet.moved()
         }

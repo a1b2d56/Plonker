@@ -1,6 +1,10 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.cardZoomSource
+import com.music.bitchord.ui.components.cardZoomTapTarget
 import com.music.bitchord.ui.components.pressBounce
+import com.music.bitchord.ui.motion.mornyeLoadedReveal
+import com.music.bitchord.ui.motion.rememberMornyeLoadedAlphaState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.music.bitchord.ui.components.trackArtSize
@@ -96,6 +100,7 @@ import com.music.bitchord.ui.components.recentlyPlayedSkeleton
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.motion.Reveal
+import com.music.bitchord.ui.motion.rememberRevealedSections
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
 
@@ -182,7 +187,8 @@ fun HomeScreen(
     onChipSelect: ((HomeChip?) -> Unit)? = null,
 ) {
     val chipFeed = selectedChip != null
-    val revealedSections = remember { mutableSetOf<Any>() }
+    val revealedSections = rememberRevealedSections()
+    val loadedAlpha = rememberMornyeLoadedAlphaState(state)
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -201,7 +207,9 @@ fun HomeScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .mornyeLoadedReveal(loadedAlpha),
             // The heading sits higher than the other tabs' first row: pull the
             // whole feed up by [HOME_TITLE_LIFT] with it.
             contentPadding = if (title != null) {
@@ -878,6 +886,7 @@ fun VideoShelfCard(
     Column(
         modifier = modifier
             .pressBounce(press)
+            .cardZoomTapTarget(item.browseId)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = press)
             .contextClick(onLongPress),
     ) {
@@ -885,6 +894,7 @@ fun VideoShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(VIDEO_ASPECT)
+                .cardZoomSource(key = item.browseId, cornerRadius = 12.dp, observeTap = false)
                 .clip(RoundedCornerShape(12.dp))
                 .thumbnailBorder(RoundedCornerShape(12.dp))
                 .background(placeholderColor),
@@ -1034,9 +1044,16 @@ internal fun ShelfCard(
     Column(
         modifier = modifier
             .pressBounce(press)
+            .cardZoomTapTarget(item.browseId)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = press)
             .contextClick(onLongPress),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .cardZoomSource(key = item.browseId, cornerRadius = 12.dp, observeTap = false),
+        ) {
         when (item.browseId) {
             "local:downloads" -> {
                 val palette = remember { MeshPalette(listOf(Color(0xFF1E3C72), Color(0xFF2A5298))) }
@@ -1099,6 +1116,7 @@ internal fun ShelfCard(
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
             }
+        }
         }
         Spacer(Modifier.height(10.dp))
         Row(

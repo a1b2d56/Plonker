@@ -1,6 +1,12 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.R
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.PROGRESS_VISIBILITY_THRESHOLD
+import com.music.bitchord.ui.motion.STEADY_WAIT_DIALOG_MS
+import com.music.bitchord.ui.motion.awaitSteadyTransitionStart
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +87,7 @@ fun ListenBrainzTokenAlert(
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
+    ProtectCredentialScreen()
     AlertScaffold(hazeState = hazeState, onDismiss = onDismiss, animatedScope = animatedScope) {
         Column(
             modifier = Modifier
@@ -105,7 +112,8 @@ fun ListenBrainzTokenAlert(
                 value = tokenInput,
                 onValueChange = onTokenInputChange,
                 placeholder = stringResource(R.string.api_token),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                isPassword = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onSave() }),
             )
         }
@@ -194,6 +202,7 @@ fun DiscordTokenAlert(
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
+    ProtectCredentialScreen()
     AlertScaffold(hazeState = hazeState, onDismiss = onDismiss, animatedScope = animatedScope) {
         Column(
             modifier = Modifier
@@ -220,7 +229,7 @@ fun DiscordTokenAlert(
                 placeholder = stringResource(R.string.token),
                 enabled = !loading,
                 isPassword = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (tokenInput.isNotBlank()) onSave() }),
             )
         }
@@ -357,6 +366,7 @@ fun ServerEditorAlert(
      */
     caution: String? = null,
 ) {
+    if (fields.any { it.isPassword }) ProtectCredentialScreen()
     AlertScaffold(hazeState = hazeState, onDismiss = { if (!testing) onDismiss() }, animatedScope = animatedScope) {
         Column(
             modifier = Modifier
@@ -697,12 +707,13 @@ fun WebDavConflictAlert(
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ConfirmationAlert(
-    hazeState: HazeState,
+    hazeState: HazeState? = null,
     title: String,
-    description: String,
+    description: String? = null,
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    destructive: Boolean = false,
 ) {
     AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
         Column(
@@ -717,17 +728,24 @@ fun ConfirmationAlert(
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                text = description,
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
+            if (!description.isNullOrBlank()) {
+                Text(
+                    text = description,
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         val dismiss = LocalAlertDismiss.current ?: onDismiss
         AlertRule()
-        AlertAction(label = confirmLabel, emphasised = true, onClick = { onConfirm(); dismiss() })
+        AlertAction(
+            label = confirmLabel,
+            emphasised = true,
+            destructive = destructive,
+            onClick = { onConfirm(); dismiss() },
+        )
         AlertRule()
         AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = dismiss)
     }
@@ -922,7 +940,7 @@ val LocalAlertDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 internal fun AlertScaffold(
-    hazeState: HazeState,
+    hazeState: HazeState? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     animatedScope: AnimatedVisibilityScope? = null,
@@ -934,77 +952,96 @@ internal fun AlertScaffold(
     frosted: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val effectiveScope = animatedScope ?: LocalIosModalScope.current
+    val resolvedHazeState = LocalEffectiveDialogHazeState.current ?: hazeState ?: LocalPageHazeState.current
+    val inMornyeOverlay = LocalMornyeDialogOwned.current
+    val mornyeCardModifier = LocalMornyeDialogCardModifier.current
+    val effectiveScope = if (inMornyeOverlay) null else animatedScope ?: LocalIosModalScope.current
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
     val shape = RoundedCornerShape(ALERT_CORNER)
 
-    var shown by remember { mutableStateOf(false) }
+    val standaloneProgress = remember { androidx.compose.animation.core.Animatable(if (inMornyeOverlay || effectiveScope != null) 1f else 0f) }
     var isDismissing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
+
+    if (!inMornyeOverlay && effectiveScope == null) {
+        LaunchedEffect(Unit) {
+            awaitSteadyTransitionStart(
+                maxWaitMs = STEADY_WAIT_DIALOG_MS,
+                reduceMotion = reduceMotion,
+            )
+            standaloneProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = if (reduceMotion) {
+                    MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = true, fast = true)
+                } else {
+                    MornyeMotion.glassMorphSpring(
+                        pace = pace,
+                        reduceMotion = false,
+                        visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD,
+                    )
+                },
+            )
+        }
+    }
 
     val coroutineScope = rememberCoroutineScope()
     val handleDismiss: () -> Unit = {
-        if (effectiveScope != null) {
+        if (inMornyeOverlay || effectiveScope != null) {
             onDismiss()
         } else if (!isDismissing) {
             isDismissing = true
-            shown = false
             coroutineScope.launch {
-                delay(200)
+                standaloneProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = if (reduceMotion) {
+                        MornyeMotion.overlayFadeOutSpec(pace = pace, reduceMotion = true)
+                    } else {
+                        MornyeMotion.fastLeavingSpec(pace = pace)
+                    },
+                )
                 onDismiss()
             }
         }
     }
 
-    if (effectiveScope == null) {
-        BackHandler(enabled = shown && !isDismissing, onBack = handleDismiss)
+    if (!inMornyeOverlay && effectiveScope == null) {
+        BackHandler(enabled = !isDismissing, onBack = handleDismiss)
     }
 
-    val selfScale by animateFloatAsState(
-        targetValue = if (shown) 1f else 0.88f,
-        animationSpec = spring(
-            dampingRatio = IosMotion.SPRING_DAMPING,
-            stiffness = IosMotion.SPRING_STIFFNESS,
-        ),
-        label = "alertScaffoldScale",
-    )
-    val selfAlpha by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(if (shown) 220 else 180),
-        label = "alertScaffoldAlpha",
-    )
-    val selfScrimAlpha by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(if (shown) 220 else 180),
-        label = "alertScaffoldScrimAlpha",
-    )
-
-    val animModifier = if (effectiveScope != null) {
-        with(effectiveScope) {
+    val animModifier = when {
+        inMornyeOverlay -> mornyeCardModifier
+        effectiveScope != null -> with(effectiveScope) {
             Modifier.animateEnterExit(
-                enter = IosMotion.modalCardEnter(reduceAnimation),
-                exit = IosMotion.modalCardExit(reduceAnimation),
+                enter = IosMotion.modalCardEnter(reduceMotion, pace),
+                exit = IosMotion.modalCardExit(reduceMotion, pace),
             )
         }
-    } else {
-        Modifier.graphicsLayer {
-            scaleX = selfScale
-            scaleY = selfScale
-            alpha = selfAlpha
+        else -> Modifier.graphicsLayer {
+            val style = computeMornyeDialogFrameStyle(standaloneProgress.value, reduceMotion)
+            scaleX = style.cardScale
+            scaleY = style.cardScale
+            alpha = style.cardAlpha
         }
     }
 
-    val scrimColor = if (effectiveScope != null) {
-        SCRIM_COLOR
-    } else {
-        SCRIM_COLOR.copy(alpha = SCRIM_COLOR.alpha * selfScrimAlpha)
+    val scrimModifier = when {
+        inMornyeOverlay -> Modifier
+        effectiveScope != null -> Modifier.background(SCRIM_COLOR)
+        else -> Modifier.background(
+            SCRIM_COLOR.copy(
+                alpha = SCRIM_COLOR.alpha * computeMornyeDialogFrameStyle(
+                    standaloneProgress.value,
+                    reduceMotion,
+                ).scrimAlphaFactor,
+            ),
+        )
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(scrimColor)
+            .then(scrimModifier)
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -1019,11 +1056,11 @@ internal fun AlertScaffold(
                 .then(animModifier)
                 .clip(shape)
                 .then(
-                    if (reduceDynamicBlur || !frosted) {
+                    if (reduceDynamicBlur || !frosted || resolvedHazeState == null) {
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(
-                            state = hazeState,
+                            state = resolvedHazeState,
                             style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                         )
                     },

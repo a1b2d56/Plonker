@@ -41,6 +41,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
+import com.music.bitchord.ui.motion.scaleMillis
 import com.music.bitchord.ui.theme.rememberArtworkControlLuminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -342,9 +346,8 @@ private const val ARTWORK_DRAG_SHRINK_SCALE = 0.94f
  * gesture specifically: it visibly lags a quick scrub and keeps settling after
  * the finger has already lifted.
  *
- * The phone layout keeps its own bouncy spring ([artScale]) — it is answering a
- * different thing there, a sleeve that also collapses into a header, and the
- * bounce is the signature.
+ * The phone layout uses the shared glass spring for [artScale] as the
+ * sleeve collapses into a header.
  */
 private val ArtworkScaleEasing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
 private const val ARTWORK_SCALE_DURATION_MS = 500
@@ -1059,13 +1062,15 @@ fun NowPlayingScreen(
     // A leftward drag (negative offset) is the one that skips forward.
     val swipeHintNext by remember { derivedStateOf { trackMotion.hint() < 0f } }
 
-    // Signature Apple Music & Lyra touch: the sleeve shrinks back while paused with lively spring momentum.
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val artScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.92f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        targetValue = when {
+            !isPlaying -> 0.86f
+            scrub.scrubbing -> 0.94f
+            else -> 1f
+        },
+        animationSpec = MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion),
         label = "artScale",
     )
 
@@ -1091,7 +1096,11 @@ fun NowPlayingScreen(
     // ease for the queue and the lyrics both.
     val animatedCollapse = animateFloatAsState(
         targetValue = if (lyricsOpen || queueOpen) 1f else 0f,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = if (reduceMotion) {
+            androidx.compose.animation.core.snap()
+        } else {
+            tween(durationMillis = scaleMillis(420, pace), easing = FastOutSlowInEasing)
+        },
         label = "sleeveCollapse",
     )
     // A queue tap/drag already owns a 420ms progress value. Reusing it avoids
@@ -1562,7 +1571,12 @@ fun NowPlayingScreen(
         // sheet's window may not have drawn anything, and the mini player's
         // cover is the only artwork on screen.
         DisposableEffect(dock) {
-            onDispose { dock.attached = false }
+            onDispose {
+                dock.attached = false
+                dock.playerHost = null
+                dock.artwork = null
+                dock.remoteArt = null
+            }
         }
     }
     val dockFrame = remember { DockFrame() }
@@ -1576,7 +1590,7 @@ fun NowPlayingScreen(
     // read, and one that bailed out before reading it would never hear the
     // sheet move.
     val dockT: () -> Float = {
-        if (dock == null) {
+        if (dock == null || dock.surfaceMorphActive) {
             1f
         } else {
             val open = dock.openFraction()
@@ -1593,7 +1607,7 @@ fun NowPlayingScreen(
     // it was costing frames of exactly the movement the eye is on. Paused for
     // the trip, as for the collapse into the lyrics or the queue; a paused
     // clip keeps its last frame, so nothing blinks.
-    val dockMoving by remember { derivedStateOf { docking() } }
+    val dockMoving by remember(dock) { derivedStateOf { docking() || dock?.flyingCoverActive == true } }
     // The rest of the player gets out of the way a little ahead of the artwork,
     // so the cover lands on the bar rather than on a ghost of the player.
     val dockFade: () -> Float = { ((dockT() - DOCK_FADE_LEAD) / (1f - DOCK_FADE_LEAD)).coerceIn(0f, 1f) }
@@ -1608,9 +1622,12 @@ fun NowPlayingScreen(
     val trackCoverLoaded: () -> Boolean = remember(art) { { art.loaded } }
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     SideEffect {
+        dock?.artwork = art
+        dock?.remoteArt = remoteArt
         trackMotion.widthPx = with(density) { windowWidth.toPx() }
         trackMotion.banner = heroMode && !landscape
         trackMotion.reduced = reduceAnimation
+        trackMotion.motionPace = pace
         trackMotion.hasNext = hasNext
         trackMotion.canAnimate = trackMotionVisible
         trackMotion.coverLoaded = trackCoverLoaded
@@ -1695,6 +1712,7 @@ fun NowPlayingScreen(
             if (dock != null) {
                 Modifier.onGloballyPositioned { coordinates ->
                     dockFrame.host = coordinates
+                    dock.playerHost = coordinates
                     // Where the player would be fully open, on screen: its
                     // position now, less the sheet's offset that placed it
                     // there. Constant for the life of the sheet, and that
@@ -1821,7 +1839,7 @@ fun NowPlayingScreen(
                     scrub.scrubbing -> ARTWORK_DRAG_SHRINK_SCALE
                     else -> ARTWORK_EXPANDED_SCALE
                 },
-                animationSpec = tween(durationMillis = ARTWORK_SCALE_DURATION_MS, easing = ArtworkScaleEasing),
+                animationSpec = MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion),
                 label = "landscapeArtworkScale",
             )
             val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
@@ -1972,12 +1990,22 @@ fun NowPlayingScreen(
                                     // let go of on the way, as the portrait
                                     // sleeve's are: the cover does neither.
                                     val t = dockT()
-                                    val scale = if (t >= 1f) landscapeArtScale else 1f + (landscapeArtScale - 1f) * t
+                                    val baseScale = if (t >= 1f) landscapeArtScale else 1f + (landscapeArtScale - 1f) * t
+                                    val bloom = 1f + (trackMotion.scale() - 1f) * t
+                                    val scale = baseScale * bloom
                                     scaleX = scale
                                     scaleY = scale
                                     translationX = if (t >= 1f) trackMotion.offset() else trackMotion.offset() * t
-                                    alpha = trackMotion.alpha()
+                                    alpha = trackMotion.alpha() * (1f - (dock?.coverFlightAlpha ?: 0f))
                                 }
+                                .playerCoverAnchor(
+                                    dock,
+                                    when {
+                                        videoMode -> PlayerCoverKind.Video
+                                        landscapeFullBleed -> PlayerCoverKind.Banner
+                                        else -> PlayerCoverKind.Sleeve
+                                    },
+                                ) { LANDSCAPE_ART_CORNER }
                                 // With a panel up the sleeve is the way back to
                                 // the player, as the portrait thumbnail is.
                                 .clickable(
@@ -3097,7 +3125,9 @@ fun NowPlayingScreen(
                                     val idle = cardScale()
                                     val t = dockT()
                                     val open = idle + (1f - idle) * share
-                                    val scale = if (t >= 1f) open else 1f + (open - 1f) * t
+                                    val baseScale = if (t >= 1f) open else 1f + (open - 1f) * t
+                                    val bloom = 1f + (trackMotion.scale() - 1f) * (1f - share) * t
+                                    val scale = baseScale * bloom
                                     scaleX = scale
                                     scaleY = scale
                                     translationX = trackMotion.offset() * (1f - p()) * (1f - share) * t
@@ -3117,7 +3147,7 @@ fun NowPlayingScreen(
                                         if (stillTakesOver()) 1f
                                         else if (heroClip != null) 1f - canvasCover.floatValue
                                         else 1f
-                                        ) *
+                                        ) * (1f - (dock?.coverFlightAlpha ?: 0f)) *
                                         // A music video has no square sleeve: its
                                         // picture box stands in, still frame first.
                                         // The sleeve is only the collapsed header's
@@ -3232,11 +3262,11 @@ fun NowPlayingScreen(
                                         val share = bannerShare()
                                         val idle = cardScale()
                                         val t = dockT()
-                                        val scale = if (t >= 1f) {
+                                        val scale = (if (t >= 1f) {
                                             idle / (idle + (1f - idle) * share)
                                         } else {
                                             (1f + (idle - 1f) * t) / (1f + (idle + (1f - idle) * share - 1f) * t)
-                                        }
+                                        }) * (1f + (trackMotion.scale() - 1f) * share * t)
                                         scaleX = scale
                                         scaleY = scale
                                         translationX = trackMotion.offset() * (1f - p()) * share * t
@@ -3305,6 +3335,13 @@ fun NowPlayingScreen(
                                 // [PlayerArtwork.loaded] still flips the moment it does.
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .playerCoverAnchor(
+                                        dock = if (videoMode && !collapsePastHalf) null else dock,
+                                        kind = if (heroMode && !collapsePastHalf) {
+                                            PlayerCoverKind.Banner
+                                        } else PlayerCoverKind.Sleeve,
+                                        corner = ::sleeveCorner,
+                                    )
                                     .then(if (autoMixBlurRadius > 0.dp) Modifier.blur(autoMixBlurRadius) else Modifier)
                                     .drawWithContent {
                                         val frame = still()
@@ -3481,9 +3518,11 @@ fun NowPlayingScreen(
                                             layout(width, height) { placeable.placeRelative(0, 0) }
                                         }
                                         .graphicsLayer {
-                                            alpha = (1f - p() * 2f).coerceIn(0f, 1f)
+                                            alpha = (1f - p() * 2f).coerceIn(0f, 1f) *
+                                                (1f - (dock?.coverFlightAlpha ?: 0f))
                                             translationX = trackMotion.offset() * (1f - p())
-                                        },
+                                        }
+                                        .playerCoverAnchor(dock, PlayerCoverKind.Video) { 10.dp },
                                 ) {
                                     // Black with a spinner under the picture until
                                     // its first frame lands.

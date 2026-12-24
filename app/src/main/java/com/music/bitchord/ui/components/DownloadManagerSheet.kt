@@ -63,6 +63,8 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.download.DownloadProgress
 import com.music.bitchord.download.DownloadSession
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.components.MORNYE_GLASS_SCALE
+import com.music.bitchord.ui.components.mornyeGlassPress
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 
@@ -129,6 +131,7 @@ fun TopBarDownloadButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 haptics.play(Haptic.Select)
                 onClick()
             },
+            modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (session.busy) {

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.player.additiveChrome
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -99,27 +100,30 @@ fun <T : Any> HeldContextMenu(
     val open = requested != null
 
     val context = LocalContext.current
-    // The app's Reduce animation or the system's Remove animations: see ReduceMotion.
-    val reduceMotion by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
+    val pace = com.music.bitchord.ui.motion.rememberMotionPace()
+    val reduceMotion = com.music.bitchord.ui.motion.rememberReduceMotion()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(open) {
+    LaunchedEffect(open, pace, reduceMotion) {
         if (open) {
-            progress.animateTo(
-                1f,
-                if (reduceMotion) {
-                    tween(durationMillis = 140, easing = LinearEasing)
-                } else {
-                    // Under-damped on purpose: the small overshoot is the "pop"
-                    // of the item coming off the page.
-                    spring(dampingRatio = 0.72f, stiffness = 420f)
-                },
-            )
+            if (progress.value == 0f) {
+                com.music.bitchord.ui.motion.awaitSteadyTransitionStart(
+                    maxWaitMs = com.music.bitchord.ui.motion.STEADY_WAIT_HELD_MENU_MS,
+                    reduceMotion = reduceMotion,
+                )
+            }
+            val enterSpec = if (reduceMotion) {
+                MornyeMotion.overlayFadeInSpec(pace = pace, reduceMotion = true)
+            } else {
+                MornyeMotion.glassMorphSpring(pace = pace)
+            }
+            progress.animateTo(1f, enterSpec)
         } else {
             progress.animateTo(
                 0f,
-                tween(durationMillis = if (reduceMotion) 110 else 230, easing = FastOutSlowInEasing),
+                if (reduceMotion) MornyeMotion.overlayFadeOutSpec(pace, reduceMotion = true)
+                else MornyeMotion.morphReturnSpec(pace, MornyeMotion.FAST.durationMs),
             )
             last = null
         }
@@ -325,7 +329,7 @@ fun <T : Any> HeldContextMenu(
             }
             menu.placeWithLayer(menuX, menuY) {
                 val p = progress.value
-                alpha = ((p - 0.1f) / 0.9f).coerceIn(0f, 1f)
+                alpha = if (reduceMotion) p.coerceIn(0f, 1f) else smoothStepFraction(0.1f, 0.55f, p)
                 if (!reduceMotion) {
                     // Grows out of the corner nearest the item, and travels
                     // with it.

@@ -87,6 +87,36 @@ sealed interface AppRoute {
  *   Release pages above that number were opened from this route and sit over
  *   it; those at or below it were open before it and sit under it.
  */
+fun AppRoute.isSettingsSheetContentRoute(): Boolean = when (this) {
+    AppRoute.Settings,
+    is AppRoute.SettingsSection,
+    is AppRoute.SettingsChoice,
+    AppRoute.AccountScrobbling,
+    AppRoute.Sources,
+    AppRoute.ListenTogether,
+    AppRoute.WearOs,
+    AppRoute.Equalizer,
+    AppRoute.SoundFx,
+    AppRoute.EqualizerPresets,
+    AppRoute.EqualizerHeadphones,
+    AppRoute.JamesDsp,
+    is AppRoute.JamesDspModule,
+    AppRoute.DriveBackup,
+    AppRoute.DriveDevices,
+    AppRoute.Discord,
+    AppRoute.Changelog -> true
+    AppRoute.Replay,
+    AppRoute.History,
+    AppRoute.Spotify,
+    AppRoute.Tidal,
+    AppRoute.Downloads,
+    is AppRoute.LibraryShowAll,
+    is AppRoute.ArtistShelf,
+    AppRoute.Moods,
+    AppRoute.Flow -> false
+}
+
+/** A pushed route paired with its stable navigation ID and interleaved detail depth. */
 data class RouteEntry(val id: Long, val route: AppRoute, val detailDepth: Int)
 
 /**
@@ -105,9 +135,12 @@ data class RouteEntry(val id: Long, val route: AppRoute, val detailDepth: Int)
  */
 @Stable
 class AppNavigator(
-    private val detailDepth: () -> Int,
-    private val popDetail: () -> Boolean,
-    private val clearDetails: () -> Unit,
+    private val detailDepth: () -> Int = { 0 },
+    private val popDetail: () -> Boolean = { false },
+    private val clearDetails: () -> Unit = {},
+    private val onPushRedirect: ((AppRoute) -> Boolean)? = null,
+    private val onPushAllRedirect: ((Array<out AppRoute>) -> Boolean)? = null,
+    private val onResetRedirect: ((Array<out AppRoute>) -> Boolean)? = null,
 ) {
     private val stack = mutableStateListOf<RouteEntry>()
 
@@ -130,6 +163,7 @@ class AppNavigator(
 
     /** Opens [route] over whatever is on screen. Already on screen, it stays put. */
     fun push(route: AppRoute) {
+        if (onPushRedirect?.invoke(route) == true) return
         val depth = detailDepth()
         if (visibleRoute(depth) == route) return
         stack += RouteEntry(nextId++, route, depth)
@@ -141,7 +175,9 @@ class AppNavigator(
      * and starts from whichever of them is.
      */
     fun pushAll(vararg routes: AppRoute) {
-        if (routes.isEmpty() || visibleRoute() == routes.last()) return
+        if (routes.isEmpty()) return
+        if (onPushAllRedirect?.invoke(routes) == true) return
+        if (visibleRoute() == routes.last()) return
         routes.forEach(::push)
     }
 
@@ -162,13 +198,19 @@ class AppNavigator(
      * the root tab with nothing pushed.
      */
     fun previousDestination(detailIds: List<String>, fallbackTabIndex: Int): AppDestination? {
+        // An artist shelf is part of the artist's screen. The gesture preview and
+        // the committed pop must both address that same release slot.
+        fun RouteEntry.destination(): AppDestination = when (val page = route) {
+            is AppRoute.ArtistShelf -> AppDestination.Release(page.browseId)
+            else -> AppDestination.Route(this)
+        }
         val top = stack.lastOrNull()
         val depth = detailIds.size
         return when {
             depth > (top?.detailDepth ?: 0) -> {
                 val nextDepth = depth - 1
                 when {
-                    top != null && nextDepth <= top.detailDepth -> AppDestination.Route(top)
+                    top != null && nextDepth <= top.detailDepth -> top.destination()
                     nextDepth > 0 -> AppDestination.Release(detailIds[nextDepth - 1])
                     else -> AppDestination.Tab(fallbackTabIndex)
                 }
@@ -176,7 +218,7 @@ class AppNavigator(
             top != null -> {
                 val prevRoute = stack.getOrNull(stack.lastIndex - 1)
                 when {
-                    prevRoute != null && depth <= prevRoute.detailDepth -> AppDestination.Route(prevRoute)
+                    prevRoute != null && depth <= prevRoute.detailDepth -> prevRoute.destination()
                     depth > 0 -> AppDestination.Release(detailIds.last())
                     else -> AppDestination.Tab(fallbackTabIndex)
                 }
@@ -193,6 +235,7 @@ class AppNavigator(
 
     /** Clears everything, then opens [routes] from the bare tab. */
     fun reset(vararg routes: AppRoute) {
+        if (onResetRedirect?.invoke(routes) == true) return
         clear()
         routes.forEach(::push)
     }

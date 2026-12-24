@@ -1,12 +1,17 @@
 package com.music.bitchord.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.music.bitchord.ui.utils.RestingSheetSettle
 import kotlin.coroutines.cancellation.CancellationException
@@ -14,20 +19,34 @@ import kotlin.math.abs
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -37,6 +56,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.music.bitchord.SNAPSHOT_RELEASE_DELAY_MS
 import com.music.bitchord.data.model.Song
@@ -66,6 +87,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingSheetHost(
+    song: Song,
     motion: PlayerSheetMotion,
     dock: PlayerDock,
     /** The dock the player's content may fly along; null under reduced motion. */
@@ -197,76 +219,286 @@ fun NowPlayingSheetHost(
             if (!reduceMotion) motion.attachWindow(sheetWindow)
             onDispose { }
         }
+        var openScreenOrigin by remember { mutableStateOf<Offset?>(null) }
+        var hostSize by remember { mutableStateOf(Size.Zero) }
+        // The folded and full-width mini-players can trade places while the sheet is up.
+        // Resolve the return target once at dismissal and keep the opening rect as a
+        // fallback if the new pill hasn't been placed yet.
+        val openingPill = remember(activeDock, hostSize) { activeDock?.miniSurfaceOnScreen() }
+        val returning by remember(motion) {
+            derivedStateOf { motion.closing || (!motion.holding && motion.rawSheetOffset() > 0.5f) }
+        }
+        val pillScreen = remember(activeDock, hostSize, returning) {
+            activeDock?.miniSurfaceOnScreen() ?: openingPill
+        }
+        val pillCornerPx = with(sheetDensity) { (activeDock?.miniSurfaceCorner() ?: 28.dp).toPx() }
+        val surfaceDragCornerPx = with(sheetDensity) { 32.dp.toPx() }
+        val hasPillTarget = !reduceMotion && pillScreen != null
+        SideEffect { dock.surfaceMorphActive = hasPillTarget }
+        DisposableEffect(dock) {
+            onDispose { dock.surfaceMorphActive = false }
+        }
+        val surfaceBaseColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
         Box(
             Modifier
-                // Where the app is holding the player, if it is — see
-                // [PlayerSheetMotion.contentOffsetPx]. Placement only.
-                .offset { IntOffset(0, motion.contentOffsetPx()) }
-                // The dim behind the player, from the window's top to
-                // its bottom whatever the player's offset, and as deep
-                // as the player is open.
-                .drawBehind {
-                    val open = dock.openFraction()
-                    // Not at all under a portrait player that is fully up:
-                    // its own background is opaque, and a full-screen
-                    // blend behind it is paid on every frame the window
-                    // draws for nothing anyone can see.
-                    if (!reduceMotion && open > 0f && !(open >= 1f && dock.attached)) {
-                        val top = motion.position().takeUnless { it.isNaN() } ?: 0f
-                        drawRect(
-                            color = Color.Black.copy(alpha = PLAYER_SCRIM_ALPHA * open),
-                            topLeft = Offset(0f, -top.toInt().toFloat()),
-                            size = Size(size.width, size.height),
-                        )
-                    }
+                .onGloballyPositioned { coords ->
+                    val rawY = motion.rawSheetOffset()
+                    openScreenOrigin = coords.localToScreen(Offset.Zero) - Offset(0f, rawY)
+                    hostSize = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                    motion.laidOut = true
                 }
-                .guardSheetFromContentTouches(sheetState)
-                .nestedScroll(restingSettle.connection)
-                // The sheet fills the window, so its height is the
-                // whole of its travel: hidden sits that far down.
                 .onSizeChanged {
                     dock.sheetTravel = it.height.toFloat()
+                    hostSize = Size(it.width.toFloat(), it.height.toFloat())
                     motion.laidOut = true
                 },
         ) {
-            // The still the ⋯ menu below blurs under its panel — taken
-            // by the tap that opens it (see onOpenMenu), not the player
-            // live, which re-rendered all of it under the panel on every
-            // frame anything in it moved (see [SnapshotBackdrop]). Let
-            // go once the menu has played its way out. Drawn in this
-            // sheet's own window, as the menu has to be to sit above
-            // the player. Not under "reduce dynamic blur": the panel
-            // is opaque then.
-            val menuOpenOn = menuItem()
-            val playerMenuUp = menuOpenOn != null
-            LaunchedEffect(playerMenuUp, reduceDynamicBlur) {
-                if (!playerMenuUp || reduceDynamicBlur) {
-                    delay(SNAPSHOT_RELEASE_DELAY_MS)
-                    playerBackdrop.release()
-                }
-            }
-            val live = liveCanvas()
             Box(
-                when {
-                    reduceDynamicBlur -> Modifier
-                    live -> Modifier.layerBackdrop(livePlayerBackdrop)
-                    else -> Modifier.snapshotBackdropSource(playerBackdrop)
-                },
+                Modifier
+                    // When surface-morphing, cancel M3's own vertical sheet offset both
+                    // during programmatic holds AND during active downward drags so the player
+                    // warps continuously back toward the mini-player pill instead of sliding off-screen.
+                    .offset {
+                        if (hasPillTarget) {
+                            val rawY = motion.rawSheetOffset()
+                            motion.sampleExternalOffset(rawY)
+                            IntOffset(0, -rawY.roundToIntCompat())
+                        } else {
+                            IntOffset(0, motion.contentOffsetPx())
+                        }
+                    }
+                    // The dim behind the player, from the window's top to
+                    // its bottom whatever the player's offset, and as deep
+                    // as the player is open.
+                    .drawBehind {
+                        val open = dock.openFraction()
+                        if (!reduceMotion && open > 0f && !(open >= 1f && (hasPillTarget || dock.attached))) {
+                            val top = if (hasPillTarget) 0f else (motion.position().takeUnless { it.isNaN() } ?: 0f)
+                            drawRect(
+                                color = Color.Black.copy(alpha = PLAYER_SCRIM_ALPHA * open),
+                                topLeft = Offset(0f, -top.toInt().toFloat()),
+                                size = Size(size.width, size.height),
+                            )
+                        }
+                    }
+                    .guardSheetFromContentTouches(sheetState)
+                    .nestedScroll(restingSettle.connection),
             ) {
-                CompositionLocalProvider(LocalPlayerDock provides activeDock) {
-                    player()
+                // The still the ⋯ menu below blurs under its panel — taken
+                // by the tap that opens it (see onOpenMenu), not the player
+                // live, which re-rendered all of it under the panel on every
+                // frame anything in it moved (see [SnapshotBackdrop]). Let
+                // go once the menu has played its way out. Drawn in this
+                // sheet's own window, as the menu has to be to sit above
+                // the player. Not under "reduce dynamic blur": the panel
+                // is opaque then.
+                val menuOpenOn = menuItem()
+                val playerMenuUp = menuOpenOn != null
+                LaunchedEffect(playerMenuUp, reduceDynamicBlur) {
+                    if (!playerMenuUp || reduceDynamicBlur) {
+                        delay((SNAPSHOT_RELEASE_DELAY_MS / motion.pace).toLong())
+                        playerBackdrop.release()
+                    }
                 }
-            }
-            IosMenuPopover(
-                item = menuOpenOn,
-                anchor = menuAnchor(),
-                onDismiss = onMenuDismiss,
-                backdrop = if (live) livePlayerBackdrop else playerBackdrop,
-            ) { song ->
-                menuBody(song)
+                val live = liveCanvas()
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val w = size.width.takeIf { it > 0f } ?: hostSize.width
+                            val h = size.height.takeIf { it > 0f } ?: hostSize.height
+                            val origin = openScreenOrigin
+                            if (!reduceMotion && pillScreen != null && w > 0f && h > 0f && origin != null) {
+                                val open = dock.openFraction()
+                                val interactiveDrag = !motion.holding && open < 0.999f
+                                if (motion.holding || interactiveDrag) {
+                                    val pillLocal = pillScreen.translate(-origin)
+                                    val pose = computePlayerMorphPose(
+                                        openFraction = open,
+                                        isClosing = motion.closing,
+                                        closingStartTopPx = motion.morphDismissStartTop,
+                                        sheetWidthPx = w,
+                                        sheetHeightPx = h,
+                                        pillRect = pillLocal,
+                                        pillCornerPx = pillCornerPx,
+                                        isDismissing = motion.closing || interactiveDrag,
+                                    )
+                                    if (pose.scaleX < 0.999f || pose.unscaledCornerPx > 0.5f || pose.offsetY > 0.5f || pose.surfaceAlpha < 0.999f) {
+                                        transformOrigin = TransformOrigin(0f, 0f)
+                                        translationX = pose.offsetX
+                                        translationY = pose.offsetY
+                                        scaleX = pose.scaleX
+                                        scaleY = pose.scaleX
+                                        shape = MornyePlayerMorphShape(
+                                            widthPx = w,
+                                            heightPx = pose.unscaledClipHeightPx,
+                                            cornerRadiusPx = pose.unscaledCornerPx,
+                                        )
+                                        clip = true
+                                        alpha = if (dock.flyingCoverActive) {
+                                            // Let the controls recede behind the travelling cover.
+                                            (open / 0.7f).coerceAtMost(1f)
+                                        } else pose.surfaceAlpha
+                                    }
+                                }
+                            } else {
+                                val dragTop = motion.rawSheetOffset().coerceAtLeast(0f)
+                                val dragCorner = minOf(dragTop, surfaceDragCornerPx)
+                                if (dragCorner > 0.5f) {
+                                    shape = MornyePlayerMorphShape(
+                                        widthPx = w,
+                                        heightPx = h,
+                                        cornerRadiusPx = dragCorner,
+                                    )
+                                    clip = true
+                                }
+                            }
+                        }
+                        .drawBehind {
+                            if (hasPillTarget && dock.openFraction() < 0.99f) {
+                                drawRect(surfaceBaseColor)
+                            }
+                        }
+                        .graphicsLayer {
+                            if (hasPillTarget) {
+                                val open = dock.openFraction()
+                                if (open < 0.99f) {
+                                    alpha = playerMorphContentAlpha(open)
+                                }
+                            }
+                        }
+                        .then(
+                            when {
+                                reduceDynamicBlur -> Modifier
+                                live -> Modifier.layerBackdrop(livePlayerBackdrop)
+                                else -> Modifier.snapshotBackdropSource(playerBackdrop)
+                            },
+                        ),
+                ) {
+                    CompositionLocalProvider(LocalPlayerDock provides activeDock) {
+                        player()
+                    }
+                }
+                if (hasPillTarget) {
+                    // A sibling of the clipped sheet, so its scale and fade cannot
+                    // crop the artwork or apply the same movement twice.
+                    val outline = remember { Path() }
+                    Canvas(Modifier.matchParentSize()) {
+                        val alpha = dock.coverFlightAlpha
+                        if (alpha <= 0f) return@Canvas
+                        val painter = dock.coverPainter ?: return@Canvas
+                        val thumbnail = dock.miniArtOnScreen() ?: return@Canvas
+                        val full = dock.playerArtBounds() ?: return@Canvas
+                        val origin = openScreenOrigin ?: return@Canvas
+                        val open = dock.openFraction()
+                        val bounds = playerCoverBounds(thumbnail, origin, full, open)
+                        if (bounds.isEmpty) return@Canvas
+                        val radius = lerp(dock.miniArtCorner().toPx(), dock.playerArtCorner.toPx(), open)
+                        outline.reset()
+                        outline.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
+                        val crop = playerCoverCrop(painter.intrinsicSize, bounds)
+                        clipPath(outline) {
+                            translate(crop.left, crop.top) {
+                                with(painter) { draw(crop.size, alpha = alpha) }
+                            }
+                        }
+                    }
+                }
+                IosMenuPopover(
+                    item = menuOpenOn,
+                    anchor = menuAnchor(),
+                    onDismiss = onMenuDismiss,
+                    backdrop = if (live) livePlayerBackdrop else playerBackdrop,
+                ) { song ->
+                    menuBody(song)
+                }
             }
         }
     }
+}
+
+internal fun playerCoverBounds(thumbnail: Rect, origin: Offset, full: Rect, open: Float): Rect =
+    androidx.compose.ui.geometry.lerp(thumbnail.translate(-origin), full, open.coerceIn(0f, 1f))
+
+/** Match ContentScale.Crop even when a wide video lands in a square thumbnail. */
+internal fun playerCoverCrop(image: Size, bounds: Rect): Rect {
+    if (image == Size.Unspecified || image.isEmpty()) return bounds
+    val scale = maxOf(bounds.width / image.width, bounds.height / image.height)
+    val size = image * scale
+    return Rect(bounds.center - Offset(size.width / 2f, size.height / 2f), size)
+}
+
+private fun Float.roundToIntCompat(): Int = kotlin.math.round(this).toInt()
+
+private data class MornyePlayerMorphShape(
+    val widthPx: Float,
+    val heightPx: Float,
+    val cornerRadiusPx: Float,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = widthPx.coerceAtLeast(1f)
+        val h = heightPx.coerceAtLeast(1f)
+        val r = cornerRadiusPx.coerceIn(0f, minOf(w, h) / 2f)
+        return Outline.Rounded(RoundRect(0f, 0f, w, h, CornerRadius(r)))
+    }
+}
+
+internal data class PlayerMorphPose(
+    val offsetX: Float,
+    val offsetY: Float,
+    val scaleX: Float,
+    val unscaledClipHeightPx: Float,
+    val unscaledCornerPx: Float,
+    val surfaceAlpha: Float,
+)
+
+// Keep the player identifiable down to the last part of the trip. Only crossfade
+// its controls when the clip is close to the size of the mini-player.
+internal fun playerMorphContentAlpha(open: Float): Float =
+    ((open - 0.04f) / 0.20f).coerceIn(0f, 1f)
+
+internal fun computePlayerMorphPose(
+    openFraction: Float,
+    isClosing: Boolean,
+    closingStartTopPx: Float,
+    sheetWidthPx: Float,
+    sheetHeightPx: Float,
+    pillRect: Rect,
+    pillCornerPx: Float,
+    isDismissing: Boolean = isClosing,
+): PlayerMorphPose {
+    val open = openFraction.coerceIn(0f, 1f)
+    val safeW = sheetWidthPx.coerceAtLeast(1f)
+    val safeH = sheetHeightPx.coerceAtLeast(1f)
+    val currentRect = Rect(
+        left = lerp(pillRect.left, 0f, open),
+        top = lerp(pillRect.top, 0f, open),
+        right = lerp(pillRect.right, safeW, open),
+        bottom = lerp(pillRect.bottom, safeH, open),
+    )
+    val cornerPx = if (isDismissing && (!isClosing || closingStartTopPx > 0.5f)) {
+        maxOf(lerp(pillCornerPx, 0f, open), minOf((1f - open) * safeH, pillCornerPx))
+    } else {
+        lerp(pillCornerPx, 0f, open)
+    }
+    // Symmetric reverse of opening: keep the full card opaque (1.0) down until open <= 0.22
+    // so it warps solidly into the mini-player pill instead of fading into a ghost rectangle mid-screen.
+    val surfaceAlpha = if (isDismissing) {
+        (open / 0.22f).coerceIn(0f, 1f)
+    } else {
+        (open / 0.20f).coerceIn(0f, 1f)
+    }
+    val sx = (currentRect.width / safeW).coerceIn(0.05f, 1.05f)
+    val clipH = (currentRect.height / sx).coerceAtLeast(1f)
+    val unscaledCorner = (cornerPx / sx).coerceAtLeast(0f)
+    return PlayerMorphPose(
+        offsetX = currentRect.left,
+        offsetY = currentRect.top,
+        scaleX = sx,
+        unscaledClipHeightPx = clipH,
+        unscaledCornerPx = unscaledCorner,
+        surfaceAlpha = surfaceAlpha,
+    )
 }
 
 /** M3's own scrim strength, which the player's dim stands in for. */

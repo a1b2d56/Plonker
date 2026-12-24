@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.icons.OpalineIcons
+import com.music.bitchord.ui.motion.rememberMornyeIconPopScale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -113,6 +114,10 @@ private fun LayoutCoordinates.centreInRoot(): Offset =
 @Composable
 internal fun LikeGlyph(liked: Boolean, onToggleLike: () -> Unit) {
     val motion = LocalPlayerLikeMotion.current
+    val popScale = rememberMornyeIconPopScale(
+        triggerKey = liked,
+        popScale = if (liked) 1.25f else 0.88f,
+    )
     TitleGlyph(
         icon = if (liked) OpalineIcons.FavoritesFill else OpalineIcons.Favorites,
         contentDescription = stringResource(
@@ -124,6 +129,7 @@ internal fun LikeGlyph(liked: Boolean, onToggleLike: () -> Unit) {
         },
         tint = if (liked) LikedHeartRed else LocalPlayerInk.current,
         haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+        popScale = popScale,
         modifier = Modifier.likeButtonAnchor(motion),
     )
 }
@@ -254,7 +260,7 @@ private class HeartFlight(val from: Offset, val to: Offset, val fromScale: Float
     val pop = Animatable(0.8f)
 
     suspend fun run() = coroutineScope {
-        launch { pop.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { pop.animateTo(1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)) }
         progress.animateTo(1f, tween(durationMillis = FLIGHT_MS, easing = LinearEasing))
     }
 }

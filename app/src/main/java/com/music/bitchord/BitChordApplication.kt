@@ -161,11 +161,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
-        val restoredSession = authStore.activeSession
-        if (restoredSession != null && authStore.activeAccountId == null) {
-            authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
-        }
-        authStore.cookie = restoredSession?.cookie
+        val restoredSession = authStore.restoreActiveSession()
         Innertube.cookie = restoredSession?.cookie
         // Which account that cookie actually acts as. Read here rather than on
         // demand so the answer is usually in hand before the first request needs
@@ -264,6 +260,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // full image cache is thousands of file deletes, and doing that on the
         // main thread held the first frame back by however long the disk took.
         thread(name = "startup-cleanup", isDaemon = true) {
+            runCatching { SpotifyToken.discardLegacyCache(this) }
             if (clearImageCache) {
                 runCatching {
                     SingletonImageLoader.get(this).let { loader ->

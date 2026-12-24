@@ -100,8 +100,7 @@ fun YtMusicLoginScreen(
                 }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
+                protectSignInContent()
                 webChromeClient = QuietWebChromeClient()
                 configureWebView(this)
 

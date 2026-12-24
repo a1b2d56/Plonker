@@ -76,7 +76,6 @@ fun CastDialog(
     AudioPopupCard(
         hazeState = hazeState,
         title = stringResource(R.string.cast_dialog_title),
-        subtitle = stringResource(R.string.cast_dialog_subtitle),
         doneLabel = stringResource(R.string.done),
         onDismiss = onDismiss,
         modifier = modifier,

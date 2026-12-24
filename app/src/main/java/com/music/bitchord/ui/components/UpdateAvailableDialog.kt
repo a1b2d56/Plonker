@@ -2,6 +2,7 @@ package com.music.bitchord.ui.components
 
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibilityScope
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -102,16 +103,20 @@ fun UpdateAvailableDialog(
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val state by AppUpdateChecker.download.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(ALERT_CORNER)
+    val resolvedHazeState = LocalEffectiveDialogHazeState.current ?: hazeState
+    val inMornyeOverlay = LocalMornyeDialogOwned.current
+    val mornyeCardModifier = LocalMornyeDialogCardModifier.current
 
-    val effectiveScope = animatedScope ?: LocalIosModalScope.current
-    val animModifier = if (effectiveScope != null) {
+    val effectiveScope = if (inMornyeOverlay) null else animatedScope ?: LocalIosModalScope.current
+    val animModifier = if (inMornyeOverlay) {
+        mornyeCardModifier
+    } else if (effectiveScope != null) {
         with(effectiveScope) {
             Modifier.animateEnterExit(
-                enter = IosMotion.modalCardEnter(reduceAnimation),
-                exit = IosMotion.modalCardExit(reduceAnimation),
+                enter = IosMotion.modalCardEnter(rememberReduceMotion()),
+                exit = IosMotion.modalCardExit(rememberReduceMotion()),
             )
         }
     } else Modifier
@@ -119,7 +124,7 @@ fun UpdateAvailableDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SCRIM_COLOR)
+            .then(if (inMornyeOverlay) Modifier else Modifier.background(SCRIM_COLOR))
             // Tapping the scrim reads the same as Remind Me Later — nothing
             // about this update is mandatory, so backing out of it should be as
             // easy as getting into it. Mid-download it only closes the sheet;
@@ -141,7 +146,7 @@ fun UpdateAvailableDialog(
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(
-                            state = hazeState,
+                            state = resolvedHazeState,
                             style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                         )
                     },
@@ -336,7 +341,7 @@ fun UpdateAvailableDialog(
 @Composable
 internal fun AlertAction(
     label: String,
-    emphasised: Boolean,
+    emphasised: Boolean = false,
     onClick: () -> Unit,
     enabled: Boolean = true,
     destructive: Boolean = false,

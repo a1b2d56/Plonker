@@ -1,18 +1,36 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+
+internal enum class PlayerCoverKind {
+    Sleeve, Banner, Video;
+
+    fun flightAlpha(open: Float): Float = when (this) {
+        Sleeve -> 1f
+        // A banner dissolves as the page itself begins to fade.
+        Banner -> ((0.7f - open) / 0.2f).coerceIn(0f, 1f)
+        // Transfer the video to its still while their edges still coincide.
+        Video -> ((1f - open) / 0.08f).coerceIn(0f, 1f)
+    }
+}
 
 /**
  * The mini player the expanded player docks into, for a host that has one.
@@ -36,9 +54,49 @@ class PlayerDock {
      * on every scroll that folds it, and working out a screen position for each
      * of those frames would be paid for by a player that isn't open.
      */
-    private var miniArt: LayoutCoordinates? = null
+    private var miniArt: LayoutCoordinates? by mutableStateOf(null)
     private var miniArtCorner: Dp = 8.dp
     private val activeMiniArts = mutableListOf<Pair<LayoutCoordinates, Dp>>()
+
+    private var miniSurface: LayoutCoordinates? = null
+    private var miniSurfaceCorner: Dp = 28.dp
+    private val activeMiniSurfaces = mutableListOf<Pair<LayoutCoordinates, Dp>>()
+
+    var surfaceMorphActive by mutableStateOf(false)
+    internal var playerHost: LayoutCoordinates? by mutableStateOf(null)
+    internal var playerArt: LayoutCoordinates? by mutableStateOf(null)
+    var playerArtCorner by mutableStateOf(8.dp)
+        internal set
+    internal var coverKind by mutableStateOf(PlayerCoverKind.Sleeve)
+
+    // Reuse the two Coil results. The thumbnail is already available on a cold
+    // open, including when the larger image is still loading or unavailable.
+    internal var artwork: PlayerArtwork? by mutableStateOf(null)
+    internal var remoteArt: String? by mutableStateOf(null)
+    private var thumbnail by mutableStateOf<Pair<String, Painter>?>(null)
+
+    fun reportThumbnail(url: String?, painter: Painter?) {
+        thumbnail = if (url != null && painter != null) url to painter else null
+    }
+
+    val coverPainter: Painter?
+        get() = artwork?.painter ?: thumbnail?.takeIf { it.first == remoteArt }?.second
+
+    val flyingCoverActive by derivedStateOf {
+        surfaceMorphActive && attached && openFraction().let { it > 0f && it < 1f } &&
+            coverPainter != null && miniArt?.isAttached == true &&
+            playerHost?.isAttached == true && playerArt?.isAttached == true
+    }
+
+    val coverFlightAlpha: Float
+        get() = if (flyingCoverActive) coverKind.flightAlpha(openFraction()) else 0f
+
+    /** Measured inside the moving surface so its scale and clip are excluded. */
+    fun playerArtBounds(): Rect? {
+        val host = playerHost?.takeIf { it.isAttached } ?: return null
+        val art = playerArt?.takeIf { it.isAttached } ?: return null
+        return host.localBoundingBoxOf(art, clipBounds = false)
+    }
 
     /**
      * How far the player sheet sits below fully open, in pixels. Set by the
@@ -50,11 +108,7 @@ class PlayerDock {
     /** How far the sheet travels from fully open to gone, in pixels. */
     var sheetTravel by mutableFloatStateOf(0f)
 
-    /**
-     * Whether the player on screen takes part. Only its portrait shape does —
-     * a landscape player has no sleeve that could become a cover, and keeps
-     * the plain slide.
-     */
+    /** Set on first placement in the player's window. */
     var attached by mutableStateOf(false)
         internal set
 
@@ -93,7 +147,7 @@ class PlayerDock {
      * position plus its laid-out size: the glass bar draws its player scaled,
      * and the artwork landed on a cover a fifth bigger than the one on screen.
      */
-    internal fun miniArtOnScreen(): Rect? {
+    fun miniArtOnScreen(): Rect? {
         val coordinates = miniArt?.takeIf { it.isAttached }
             ?: activeMiniArts.lastOrNull { it.first.isAttached }?.let {
                 miniArt = it.first
@@ -108,7 +162,55 @@ class PlayerDock {
         )
     }
 
-    internal fun miniArtCorner(): Dp = miniArtCorner
+    fun miniArtCorner(): Dp = miniArtCorner
+
+    /** Reported by the mini player's floating capsule surface whenever placed. */
+    fun reportMiniSurface(coordinates: LayoutCoordinates, corner: Dp) {
+        activeMiniSurfaces.removeAll { it.first === coordinates }
+        activeMiniSurfaces.add(coordinates to corner)
+        miniSurface = coordinates
+        miniSurfaceCorner = corner
+    }
+
+    /** Removed when the floating capsule leaves composition. */
+    fun releaseMiniSurface(coordinates: LayoutCoordinates) {
+        activeMiniSurfaces.removeAll { it.first === coordinates }
+        if (miniSurface === coordinates) {
+            val fallback = activeMiniSurfaces.lastOrNull { it.first.isAttached }
+            miniSurface = fallback?.first
+            if (fallback != null) miniSurfaceCorner = fallback.second
+        }
+    }
+
+    fun hasMiniSurface(): Boolean {
+        val current = miniSurface
+        if (current != null && current.isAttached) return true
+        val fallback = activeMiniSurfaces.lastOrNull { it.first.isAttached }
+        if (fallback != null) {
+            miniSurface = fallback.first
+            miniSurfaceCorner = fallback.second
+            return true
+        }
+        return false
+    }
+
+    fun miniSurfaceOnScreen(): Rect? {
+        val coordinates = miniSurface?.takeIf { it.isAttached }
+            ?: activeMiniSurfaces.lastOrNull { it.first.isAttached }?.let {
+                miniSurface = it.first
+                miniSurfaceCorner = it.second
+                it.first
+            }
+            ?: return null
+        val size = coordinates.size.toSize()
+        if (size.width <= 0f || size.height <= 0f) return null
+        return Rect(
+            coordinates.localToScreen(Offset.Zero),
+            coordinates.localToScreen(Offset(size.width, size.height)),
+        )
+    }
+
+    fun miniSurfaceCorner(): Dp = miniSurfaceCorner
 
     /** The sheet's offset this frame, or null with no sheet laid out. */
     internal fun offset(): Float? = sheetOffset?.invoke()?.takeUnless { it.isNaN() }
@@ -139,7 +241,31 @@ class PlayerDock {
     // and every one of those invalidated the page's whole window behind the
     // player: a full redraw, liquid glass and all, for a cover that hadn't
     // changed.
-    private val coversMiniArtState = derivedStateOf { attached && hasMiniArt() && openFraction() > 0f }
+    private val coversMiniArtState = derivedStateOf {
+        (!surfaceMorphActive || flyingCoverActive) && attached && hasMiniArt() && openFraction() > 0f
+    }
+}
+
+/** Only the visible sleeve or video owns the full-size end of the transition. */
+@Composable
+internal fun Modifier.playerCoverAnchor(
+    dock: PlayerDock?,
+    kind: PlayerCoverKind,
+    corner: () -> Dp,
+): Modifier {
+    if (dock == null) return this
+    val placed = remember(dock) { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(dock) {
+        onDispose {
+            if (dock.playerArt === placed[0]) dock.playerArt = null
+        }
+    }
+    return onPlaced {
+        placed[0] = it
+        dock.playerArt = it
+        dock.playerArtCorner = corner()
+        dock.coverKind = kind
+    }
 }
 
 /** The [PlayerDock] around the player, if its host has a mini player to dock into. */

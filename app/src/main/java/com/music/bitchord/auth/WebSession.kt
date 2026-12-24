@@ -43,7 +43,9 @@ data class CapturedSession(
     val clientVersion: String?,
     /** Whether the page reported itself signed in at all. */
     val loggedIn: Boolean,
-)
+) {
+    override fun toString() = "CapturedSession(redacted)"
+}
 
 /**
  * The WebView's own cookie jar, which is not the app's.

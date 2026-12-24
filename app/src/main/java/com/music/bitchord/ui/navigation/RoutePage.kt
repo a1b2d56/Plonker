@@ -1,11 +1,13 @@
 package com.music.bitchord.ui.navigation
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -27,10 +29,12 @@ import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.components.DownloadManagerPage
+import com.music.bitchord.ui.components.LibraryFastScrollerBox
 import com.music.bitchord.ui.replay.ReplayScreen
 import com.music.bitchord.ui.replay.ReplayState
 import com.music.bitchord.ui.replay.ReplayStoryPage
 import com.music.bitchord.ui.screens.AccountAndScrobblingScreen
+import com.music.bitchord.ui.screens.DiscordDialog
 import com.music.bitchord.ui.screens.DiscordScreen
 import com.music.bitchord.ui.screens.AutoEqPage
 import com.music.bitchord.ui.screens.EqualizerPresetPage
@@ -178,20 +182,29 @@ fun RoutePage(
             )
         } else if (pageRoute is AppRoute.LibraryShowAll) {
             pageRoute.shelf.let { shelf ->
-                LibraryGridPage(
-                    shelf = shelf,
+                LibraryFastScrollerBox(
                     gridState = libraryShowAllGridState,
-                    onItemClick = onLibraryItemClick,
-                    onItemLongPress = onBrowseLongPress,
-                    // Only the Playlists shelf can grow one — see
-                    // [PlaylistShelf].
-                    onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                        createPlaylist
-                    } else {
-                        null
-                    },
-                    contentPadding = listPadding,
-                )
+                    contentDescription = shelf.title,
+                    scrollbarModifier = androidx.compose.ui.Modifier.padding(
+                        top = listPadding.calculateTopPadding(),
+                        bottom = listPadding.calculateBottomPadding(),
+                    ),
+                ) {
+                    LibraryGridPage(
+                        shelf = shelf,
+                        gridState = libraryShowAllGridState,
+                        onItemClick = onLibraryItemClick,
+                        onItemLongPress = onBrowseLongPress,
+                        // Only the Playlists shelf can grow one — see
+                        // [PlaylistShelf].
+                        onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                            createPlaylist
+                        } else {
+                            null
+                        },
+                        contentPadding = listPadding,
+                    )
+                }
             }
         } else if (pageRoute == AppRoute.Moods) {
             MoodGridPage(
@@ -221,7 +234,9 @@ fun RoutePage(
                 },
                 onShare = shareReplay,
                 contentPadding = listPadding,
-                listState = replayListState,
+                // The app resets the top-level list when Replay leaves the stack.
+                // Keep this slot's scroll position until the return morph finishes.
+                listState = remember { replayListState },
                 landingPage = replayLandingPage,
             )
         } else if (pageRoute == AppRoute.Spotify) {
@@ -279,6 +294,7 @@ fun RoutePage(
                 onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                 onOpenLastfmLogin = { showLastfmLogin = true },
                 onOpenDiscord = { navigator.push(AppRoute.Discord) },
+                onDisconnectDiscord = { discordDialog = DiscordDialog.DISCONNECT },
                 onOpenSpotify = { navigator.push(AppRoute.Spotify) },
                 onOpenTidal = { navigator.push(AppRoute.Tidal) },
                 contentPadding = listPadding,

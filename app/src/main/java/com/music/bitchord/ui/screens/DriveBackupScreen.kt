@@ -241,7 +241,6 @@ fun DriveBackupScreen(
                 account == null -> SettingsRow(
                     icon = SfIcons.Person,
                     title = stringResource(R.string.drive_connect),
-                    subtitle = stringResource(R.string.drive_connect_subtitle),
                     onClick = { signIn(afterConnect) },
                 )
                 settings.needsSignIn -> SettingsRow(
@@ -280,7 +279,6 @@ fun DriveBackupScreen(
                     SettingsRow(
                         icon = SfIcons.Phone,
                         title = settings.identity.deviceName,
-                        subtitle = stringResource(R.string.drive_this_phone_subtitle),
                         value = stringResource(R.string.drive_rename),
                         enabled = !running,
                         onClick = {
@@ -306,7 +304,6 @@ fun DriveBackupScreen(
             SettingsRow(
                 icon = SfIcons.SignalCellularAlt,
                 title = stringResource(R.string.drive_over_cellular),
-                subtitle = stringResource(R.string.drive_over_cellular_subtitle),
                 enabled = ready,
                 trailing = {
                     IosSwitch(
@@ -357,16 +354,11 @@ fun DriveBackupScreen(
         }
 
         // ---- Restore --------------------------------------------------------
-        SettingsGroup(
-            header = stringResource(R.string.drive_restore_header),
-            footer = stringResource(R.string.drive_backup_footer),
-        ) {
+        SettingsGroup(footer = stringResource(R.string.drive_backup_footer)) {
             SettingsRow(
                 icon = SfIcons.FileDownload,
                 title = stringResource(R.string.drive_restore_as_title),
-                subtitle = stringResource(
-                    if (connected) R.string.drive_restore_as_subtitle else R.string.drive_restore_connect_first,
-                ),
+                subtitle = if (connected) null else stringResource(R.string.drive_restore_connect_first),
                 enabled = connected && !settings.needsSignIn && !running,
                 onClick = onOpenDevices,
             )

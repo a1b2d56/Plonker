@@ -188,6 +188,7 @@ fun LibraryReplayEntry(
             onCardClick = onOpenReplay,
             modifier = Modifier.padding(vertical = 6.dp),
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+            isZoomOrigin = true,
         )
     }
 }

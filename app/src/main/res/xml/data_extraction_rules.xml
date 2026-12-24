@@ -4,17 +4,17 @@
    backup_rules.xml for why these files are excluded.
 -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="sharedpref" path="bitchord_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_auth_plain.xml" />
         <exclude domain="sharedpref" path="bitchord_sources.xml" />
         <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
-        <!-- The addon token and its key alias; *_secure is encrypted, the
-             unsuffixed name is the plain file it replaces and its fallback. -->
+        <!-- The addon token and its key alias, including the legacy store. -->
         <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
         <!-- Spotify access tokens and this install's Spotify device id. -->
         <exclude domain="sharedpref" path="bitchord_spotify_tokens.xml" />
+        <exclude domain="sharedpref" path="bitchord_spotify_tokens_secure.xml" />
         <!-- Playback queues are local session state; do not resurrect them after reinstall. -->
         <exclude domain="sharedpref" path="bitchord_last_played.xml" />
         <exclude domain="sharedpref" path="bitchord_bounded_context.xml" />
@@ -42,12 +42,12 @@
         <exclude domain="sharedpref" path="bitchord_auth_plain.xml" />
         <exclude domain="sharedpref" path="bitchord_sources.xml" />
         <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
-        <!-- The addon token and its key alias; *_secure is encrypted, the
-             unsuffixed name is the plain file it replaces and its fallback. -->
+        <!-- The addon token and its key alias, including the legacy store. -->
         <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
         <!-- Spotify access tokens and this install's Spotify device id. -->
         <exclude domain="sharedpref" path="bitchord_spotify_tokens.xml" />
+        <exclude domain="sharedpref" path="bitchord_spotify_tokens_secure.xml" />
         <!-- Playback queues are local session state; do not resurrect them after reinstall. -->
         <exclude domain="sharedpref" path="bitchord_last_played.xml" />
         <exclude domain="sharedpref" path="bitchord_bounded_context.xml" />

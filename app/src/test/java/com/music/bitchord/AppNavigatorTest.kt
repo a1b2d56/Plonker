@@ -131,6 +131,17 @@ class AppNavigatorTest {
     }
 
     @Test
+    fun backPreviewReturnsToArtistSlotWhenAlbumWasOpenedFromShowAll() {
+        releases += "artist"
+        navigator.push(AppRoute.ArtistShelf("artist", HomeShelf("Albums", emptyList())))
+        releases += "album"
+        assertEquals(AppDestination.Release("artist"), navigator.previousDestination(releases, 0))
+        assertTrue(navigator.pop())
+        assertTrue(navigator.visibleRoute() is AppRoute.ArtistShelf)
+        assertEquals("artist", releases.single())
+    }
+
+    @Test
     fun previousDestinationTracksInterleavedRoutesAndDetails() {
         assertNull(navigator.previousDestination(releases, fallbackTabIndex = 0))
 

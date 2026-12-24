@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -11,6 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 
 /** How far a pressed tile or pill gives under the finger. */
 const val TILE_PRESS_SCALE = 0.96f
@@ -23,12 +25,19 @@ const val WIDE_PRESS_SCALE = 0.98f
  * on the card spring. Held at 1 under Reduce animation (see [LocalUiMotion]).
  */
 @Composable
-fun animatePressScale(pressed: Boolean, pressedScale: Float = TILE_PRESS_SCALE): State<Float> =
-    animateFloatAsState(
-        targetValue = if (pressed && LocalUiMotion.current) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = CardSpring.DAMPING, stiffness = CardSpring.STIFFNESS),
+fun animatePressScale(pressed: Boolean, pressedScale: Float = TILE_PRESS_SCALE): State<Float> {
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
+    return animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) pressedScale else 1f,
+        animationSpec = if (pressed) {
+            MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion)
+        },
         label = "pressScale",
     )
+}
 
 /** Applies a press scale [State] inside a `graphicsLayer` so animation ticks stay out of composition. */
 @Composable
@@ -67,16 +76,16 @@ fun Modifier.pressBounce(
  * How far a bare glyph gives under the finger. More than a tile's: a glyph has
  * no surface of its own to show the press on, so its size is all that says it.
  */
-const val GLYPH_PRESS_SCALE = 0.86f
+const val GLYPH_PRESS_SCALE = 0.92f
 
 /** The glyph spring, shared with whatever swaps one glyph for another. */
-const val GLYPH_SPRING_DAMPING = 0.6f
+const val GLYPH_SPRING_DAMPING = 1f
 const val GLYPH_SPRING_STIFFNESS = 500f
 
 /**
- * [pressBounce] for the player's glyphs: a deeper give, and a spring loose
- * enough to overshoot once on the way back, so a tap reads as a tap even
- * though the finger covers most of it.
+ * [pressBounce] for the player's glyphs: a little more give than tiles.
+ * The release uses the same smooth return as the larger controls,
+ * keeping the glyph centred.
  */
 @Composable
 fun Modifier.glyphPressBounce(
@@ -84,9 +93,15 @@ fun Modifier.glyphPressBounce(
     pressedScale: Float = GLYPH_PRESS_SCALE,
 ): Modifier {
     val pressed by interaction.collectIsPressedAsState()
+    val reduceMotion = rememberReduceMotion()
+    val pace = rememberMotionPace()
     val scale = animateFloatAsState(
-        targetValue = if (pressed && LocalUiMotion.current) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = GLYPH_SPRING_DAMPING, stiffness = GLYPH_SPRING_STIFFNESS),
+        targetValue = if (pressed && !reduceMotion) pressedScale else 1f,
+        animationSpec = if (pressed) {
+            MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion)
+        } else {
+            MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion)
+        },
         label = "glyphPressScale",
     )
     return pressScaleLayer(scale)

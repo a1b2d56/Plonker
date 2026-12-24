@@ -1,9 +1,21 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.pressBounce
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.unit.IntOffset
 import com.music.bitchord.ui.components.stableRowKeys
 import com.music.bitchord.ui.components.trackRowMotion
+import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -91,6 +103,8 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.SongRow
+import com.music.bitchord.ui.components.cardZoomSource
+import com.music.bitchord.ui.components.cardZoomTapTarget
 import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.components.thumbnailBorder
@@ -272,6 +286,7 @@ internal fun LazyListScope.localFolderItems(
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
     onSongSwipe: (Song) -> Unit,
+    itemRevealModifier: Modifier = Modifier,
 ) {
     val tabs = folder.tabs
     item(key = "folder-tabs") {
@@ -336,22 +351,24 @@ internal fun LazyListScope.localFolderItems(
         LocalFolderTab.SONGS -> if (grid) {
             gridRows(songs.indices.toList(), columns, key = { "song-${songs[it].videoId}-$it" }) { index ->
                 val song = songs[index]
-                SongGridCard(
-                    song = song,
-                    selected = song.videoId in state.selectedIds,
-                    isCurrent = isCurrentRow(song),
-                    isPlaying = isCurrentRow(song) && isPlaying,
-                    palette = palette,
-                    onClick = { songClick(index) },
-                    onLongPress = { songHold(song) },
-                )
+                Box(itemRevealModifier) {
+                    SongGridCard(
+                        song = song,
+                        selected = song.videoId in state.selectedIds,
+                        isCurrent = isCurrentRow(song),
+                        isPlaying = isCurrentRow(song) && isPlaying,
+                        palette = palette,
+                        onClick = { songClick(index) },
+                        onLongPress = { songHold(song) },
+                    )
+                }
             }
         } else {
             // Keyed on the row, not its index, so deleting a selection slides
             // the rest up: see [stableRowKeys].
             val rowKeys = stableRowKeys(songs.map { it.videoId })
             itemsIndexed(songs, key = { index, _ -> "song-${rowKeys[index]}" }) { index, song ->
-                Column(trackRowMotion()) {
+                Column(trackRowMotion().then(itemRevealModifier)) {
                     SongRow(
                         song = song,
                         selected = song.videoId in state.selectedIds,
@@ -470,9 +487,19 @@ private fun <T> LazyListScope.gridRows(
 ) {
     val rows = items.chunked(columns.coerceAtLeast(1))
     items(rows.size, key = { "grid-$it-${key(rows[it].first())}" }) { row ->
+        val pace = rememberMotionPace()
+        val reduceMotion = rememberReduceMotion()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateItem(
+                    fadeInSpec = null,
+                    fadeOutSpec = null,
+                    placementSpec = MornyeMotion.glassMorphSpring<IntOffset>(
+                        pace = pace,
+                        reduceMotion = reduceMotion,
+                    ),
+                )
                 .padding(horizontal = PAGE_GUTTER)
                 .padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
@@ -623,12 +650,19 @@ private fun ArtistGridCard(
     Column(
         modifier = Modifier
             .pressBounce(press)
+            .cardZoomTapTarget(group.browseId)
             .clip(CARD_SHAPE)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = press)
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ArtistAvatar(group, Modifier.fillMaxWidth(0.88f).aspectRatio(1f))
+        ArtistAvatar(
+            group,
+            Modifier
+                .fillMaxWidth(0.88f)
+                .aspectRatio(1f)
+                .cardZoomSource(key = group.browseId, cornerRadius = 0.dp, circular = true, observeTap = false),
+        )
         Spacer(Modifier.height(8.dp))
         Text(
             text = group.title,
@@ -699,6 +733,7 @@ private fun AlbumGridCard(
     Column(
         modifier = Modifier
             .pressBounce(press)
+            .cardZoomTapTarget(group.browseId)
             .clip(CARD_SHAPE)
             .background(selectionFill(selected))
             .longPressMenuClickable(
@@ -712,6 +747,7 @@ private fun AlbumGridCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .cardZoomSource(key = group.browseId, cornerRadius = 12.dp, observeTap = false)
                 .clip(CARD_SHAPE)
                 .thumbnailBorder(CARD_SHAPE),
         ) {
@@ -812,12 +848,34 @@ private fun GroupLabels(title: String, subtitle: String, palette: ArtworkPalette
 /** A chevron, since the row opens a page — or a tick while it is part of the selection. */
 @Composable
 private fun TrailingGlyph(selected: Boolean, palette: ArtworkPalette) {
-    Icon(
-        imageVector = if (selected) Icons.Rounded.CheckCircle else BitChordIcons.ChevronRight,
-        contentDescription = if (selected) stringResource(R.string.selected) else null,
-        tint = if (selected) MaterialTheme.colorScheme.primary else palette.onBackgroundVariant,
-        modifier = Modifier.size(if (selected) 22.dp else 16.dp),
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
+    val tint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else palette.onBackgroundVariant,
+        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
+        label = "trailingGlyphTint",
     )
+    AnimatedContent(
+        targetState = selected,
+        transitionSpec = {
+            (scaleIn(
+                animationSpec = MornyeMotion.snappySpring(pace = pace, reduceMotion = reduceMotion),
+                initialScale = 0.6f,
+            ) + fadeIn(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion))) togetherWith
+                (scaleOut(
+                    animationSpec = MornyeMotion.fastLeavingSpec(pace = pace, reduceMotion = reduceMotion),
+                    targetScale = 0.6f,
+                ) + fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)))
+        },
+        label = "trailingGlyph",
+    ) { isSelected ->
+        Icon(
+            imageVector = if (isSelected) Icons.Rounded.CheckCircle else BitChordIcons.ChevronRight,
+            contentDescription = if (isSelected) stringResource(R.string.selected) else null,
+            tint = tint,
+            modifier = Modifier.size(if (isSelected) 22.dp else 16.dp),
+        )
+    }
 }
 
 /**
@@ -833,6 +891,8 @@ internal fun LocalFolderSelectionBar(
     songs: List<Song>,
     modifier: Modifier = Modifier,
 ) {
+    val pace = rememberMotionPace()
+    val reduceMotion = rememberReduceMotion()
     val count = state.selectedIds.size
     val allSelected = songs.isNotEmpty() && songs.all { it.videoId in state.selectedIds }
     fun chosen() = songs.filter { it.videoId in state.selectedIds }.also { state.clear() }
@@ -844,6 +904,9 @@ internal fun LocalFolderSelectionBar(
             .height(48.dp)
             .shadow(10.dp, shape)
             .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+            .animateContentSize(
+                animationSpec = MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion),
+            )
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
