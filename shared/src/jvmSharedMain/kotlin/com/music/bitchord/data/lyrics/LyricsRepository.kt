@@ -36,14 +36,9 @@ import java.util.concurrent.ConcurrentHashMap
  *  - [LrcLib], [Musixmatch], [KuGou] — line-synced only, but between them
  *    almost always up, and [KuGou] carries a lot that the others don't.
  *
- * Every enabled source is asked *at the same time*, but their answers are
- * taken in [order]: the loop awaits them one at a time in that sequence, so a
- * lower-priority source finishing first never preempts one still pending
- * ahead of it. Asked one after another instead, a miss on each source would
- * cost its own round trip before the next was even tried, and a track with no
- * lyrics anywhere would spend the best part of a minute finding that out with
- * eight of them. Run together, a miss costs whatever the slowest one needed
- * to still be waited on took.
+ * The main providers race in parallel. The additional catalogues start together
+ * when the first of them is reached, and Genius stays lazy. Answers are
+ * taken in [order] so a fast response cannot jump ahead of a preferred source.
  *
  * A word-timed answer wins outright. Failing that, a line-timed one is taken
  * from the highest-priority source that had it — better a whole line lighting
@@ -54,7 +49,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Everything above matches a *name*, and a name is ambiguous in a way that
  * matters: a single and its album cut share a title, an artist and very nearly
  * a length, and routinely differ in the words. An ISRC names one recording and
- * settles it. Two sources accept one — [BiniLyrics] and [LyricsPlus] — and
+ * settles it. Several sources accept one, including [LastWaveLyrics], and
  * [BiniLyrics] is also the one that hands them out, reporting the ISRC of
  * whatever its own search matched.
  *
@@ -72,6 +67,11 @@ import java.util.concurrent.ConcurrentHashMap
  * use to help the sources they left on.
  */
 object LyricsRepository {
+
+    private const val CATALOGUE_TIMEOUT_MS = 8_000L
+    private val extraCatalogues = setOf(
+        LyricsSource.LASTWAVE,
+    )
 
     /** Lyrics, and which source they turned out to come from. */
     data class Result(val source: LyricsSource, val lines: List<LyricLine>)
@@ -229,12 +229,13 @@ object LyricsRepository {
         // Genius is a plain text web scraper. To preserve bandwidth and avoid rate-limiting,
         // it starts lazily and is only contacted if all higher-priority synced sources miss.
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
-            val startMode = if (source == LyricsSource.GENIUS) CoroutineStart.LAZY else CoroutineStart.DEFAULT
+            val deferred = source == LyricsSource.GENIUS || source in extraCatalogues
+            val startMode = if (deferred) CoroutineStart.LAZY else CoroutineStart.DEFAULT
             source to async(Dispatchers.IO, start = startMode) {
                 onSourceStarted?.invoke(source)
                 try {
                     val identity = if (source.usesIdentity()) resolveIdentity() else NO_IDENTITY
-                    val found = fetchSource(
+                    suspend fun lookup() = fetchSource(
                         source,
                         videoId,
                         searchTitle,
@@ -244,7 +245,12 @@ object LyricsRepository {
                         identity.isrc,
                         identity.hit,
                         documents::get,
-                    )?.let { result(source, it) }
+                    )
+                    // Bound the whole search, including any track details lookup.
+                    val lines = if (source in extraCatalogues) {
+                        withTimeoutOrNull(CATALOGUE_TIMEOUT_MS) { lookup() }
+                    } else lookup()
+                    val found = lines?.let { result(source, it) }
                     onSourceResult?.invoke(source, found)
                     found
                 } catch (cancelled: CancellationException) {
@@ -257,8 +263,17 @@ object LyricsRepository {
             }
         }
 
+        val extra = racing.filter { it.first in extraCatalogues }
         val found = try {
-            pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
+            val choices = racing.map { (source, job) ->
+                source to suspend {
+                    // An earlier match costs no extra requests. On a miss the new
+                    // catalogues share one wait, even if every one of them is slow.
+                    if (source == extra.firstOrNull()?.first) extra.forEach { it.second.start() }
+                    job.await()
+                }
+            }
+            pick(choices, prioritizeSyllableSync)
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
@@ -349,6 +364,7 @@ object LyricsRepository {
             LyricsSource.NETEASE -> NetEase.lyrics(title, artist, durationMs)
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
+            LyricsSource.LASTWAVE -> LastWaveLyrics.lyrics(title, artist, durationMs, album, isrc, videoId)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
         }
         return found
@@ -377,6 +393,7 @@ object LyricsRepository {
     private fun LyricsSource.usesIdentity(): Boolean =
         this == LyricsSource.LRC_RED ||
             this == LyricsSource.LYRICS_PLUS ||
+            this == LyricsSource.LASTWAVE ||
             this == LyricsSource.BINI_LYRICS
 
     private data class TrackIdentity(val isrc: String?, val hit: BiniLyrics.Hit?)

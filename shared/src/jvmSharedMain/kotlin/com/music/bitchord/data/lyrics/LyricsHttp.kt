@@ -1,9 +1,16 @@
 package com.music.bitchord.data.lyrics
 
 import com.music.bitchord.data.Http
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * Shared plumbing for the lyric providers.
@@ -50,6 +57,30 @@ internal fun lyricsGet(url: String): String? = runCatching {
         if (response.isSuccessful) response.body.string() else null
     }
 }.getOrNull()
+
+/** The catalogue race cancels losing calls, including an in-flight second lookup. */
+internal suspend fun catalogueGet(url: HttpUrl): String? = suspendCancellableCoroutine { continuation ->
+    val request = Request.Builder()
+        .url(url)
+        .header("User-Agent", "Plonker (https://github.com/a1b2d56/Plonker)")
+        .header("Accept", "application/json, text/plain")
+        .build()
+    val call = client.newCall(request)
+    continuation.invokeOnCancellation { call.cancel() }
+    call.enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
+
+        override fun onResponse(call: Call, response: Response) {
+            val text = runCatching {
+                response.use {
+                    if (!it.isSuccessful || it.body.source().request(2L * 1024 * 1024 + 1)) null
+                    else it.body.string()
+                }
+            }.getOrNull()
+            continuation.resume(text)
+        }
+    })
+}
 
 /** Body of an authenticated provider GET without service-specific browser headers. */
 internal fun lyricsGetBearer(url: String, bearer: String): String? = runCatching {
