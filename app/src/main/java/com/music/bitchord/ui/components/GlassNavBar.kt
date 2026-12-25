@@ -7,11 +7,6 @@
  */
 package com.music.bitchord.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +21,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -45,7 +41,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -163,10 +161,9 @@ fun GlassNavBar(
             .fillMaxWidth(),
         tabBarContentModifier = glassSurface,
         continuousAccessory = if (song != null && currentSong != null) {
-            { accessoryModifier, isInline, foldFraction ->
+            { accessoryModifier, _, foldFraction ->
                 GlassNowPlaying(
                     song = currentSong,
-                    isInline = isInline,
                     foldFraction = foldFraction,
                     isPlaying = isPlaying,
                     isLoading = isLoading,
@@ -261,24 +258,17 @@ fun GlassNavBar(
     }
 }
 
-/**
- * The now playing controls docked into [GlassNavBar] as its accessory.
- *
- * Two densities of the same row rather than two components, so the shared
- * element carrying it between the bar's states has one thing to interpolate:
- * [isInline] drops the skip button and draws the play button smaller. The
- * artwork and the type are the same at both, as they are in Apple's accessory,
- * which only changes width between its two placements.
- *
- * The content is [MiniPlayer]'s — same artwork, same transport, same haptics —
- * and not Echo's, which reaches into a player connection this app doesn't have.
- * The press response is Echo's, and belongs to the glass rather than the row:
- * a surface you can push on is the whole point of the material.
- */
+// Finish releasing the skip slot as the tabs finish shrinking. Driving it from
+// the bar fold keeps an interrupted scroll on the same path in both directions.
+internal fun miniPlayerSkipReveal(fold: Float): Float {
+    val t = (fold / 0.56f).coerceIn(0f, 1f)
+    return 1f - t * t * (3f - 2f * t)
+}
+
+/** A single dock for both the expanded and inline mini-player. */
 @Composable
 private fun GlassNowPlaying(
     song: Song,
-    isInline: Boolean,
     foldFraction: Float,
     isPlaying: Boolean,
     isLoading: Boolean,
@@ -349,11 +339,12 @@ private fun GlassNowPlaying(
                 ),
         ) {
             val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)
-            val artWidth by animateDpAsState(
-                targetValue = if (showsPicture && !VideoThumbnails.square && !isInline) ACCESSORY_ART_SIZE * (16f / 9f) else ACCESSORY_ART_SIZE,
+            val expandedArtWidth by animateDpAsState(
+                targetValue = if (showsPicture && !VideoThumbnails.square) ACCESSORY_ART_SIZE * (16f / 9f) else ACCESSORY_ART_SIZE,
                 animationSpec = MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion),
                 label = "glassMiniArtWidth",
             )
+            val artWidth = lerp(expandedArtWidth, ACCESSORY_ART_SIZE, foldFraction)
             val remoteArt = rememberRemoteArtworkUrl(song)
             val artModel = remember(remoteArt) { remoteArt?.artworkAt(ROW_ART_PX) ?: remoteArt }
             Box(
@@ -401,7 +392,7 @@ private fun GlassNowPlaying(
                     CircularProgressIndicator(
                         color = contentColor,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(if (isInline) 18.dp else 20.dp),
+                        modifier = Modifier.size(lerp(20.dp, 18.dp, foldFraction)),
                     )
                 }
             } else {
@@ -422,23 +413,26 @@ private fun GlassNowPlaying(
                     )
                 }
             }
-            AnimatedVisibility(
-                visible = !isInline,
-                enter = fadeIn(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)) +
-                    expandHorizontally(MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion)),
-                exit = fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)) +
-                    shrinkHorizontally(MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion)),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            val reveal = miniPlayerSkipReveal(foldFraction)
+            if (reveal > 0f) {
+                val canSkip = !controlsLocked && reveal >= 0.5f
+                Row(
+                    modifier = Modifier
+                        .width((glyphSlot + 4.dp) * reveal)
+                        .clipToBounds()
+                        .graphicsLayer { alpha = reveal }
+                        .wrapContentWidth(unbounded = true),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Spacer(Modifier.width(4.dp))
                     IconButton(
                         onClick = {
                             haptics.play(Haptic.SkipNext)
                             onNext()
                         },
-                        enabled = !controlsLocked,
+                        enabled = canSkip,
                         modifier = Modifier
-                            .mornyeGlassPress(MORNYE_GLASS_SCALE, enabled = !controlsLocked)
+                            .mornyeGlassPress(MORNYE_GLASS_SCALE, enabled = canSkip)
                             .size(glyphSlot),
                     ) {
                         MiniPlayerNextGlyph(

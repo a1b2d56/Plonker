@@ -7,6 +7,7 @@ import com.music.bitchord.ui.components.floatingtabbar.computeFoldAmount
 import com.music.bitchord.ui.components.floatingtabbar.computeFoldCapsuleStretch
 import com.music.bitchord.ui.components.floatingtabbar.computeFoldTabContentOpacity
 import com.music.bitchord.ui.components.floatingtabbar.computeFoldTargets
+import com.music.bitchord.ui.components.miniPlayerSkipReveal
 import com.music.bitchord.ui.components.smoothStepFraction
 import com.music.bitchord.ui.utils.rubberBand
 import org.junit.Assert.assertEquals
@@ -14,6 +15,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MornyePillAndMenuMorphTest {
+
+    @Test
+    fun skipSlotFollowsTheBarAndFinishesBeforeTheCompactLayout() {
+        assertEquals(1f, miniPlayerSkipReveal(-0.1f), 0f)
+        assertEquals(0.5f, miniPlayerSkipReveal(0.28f), 0.001f)
+        assertEquals(0f, miniPlayerSkipReveal(0.56f), 0f)
+        assertEquals(0f, miniPlayerSkipReveal(1f), 0f)
+        val widths = (0..100).map { miniPlayerSkipReveal(it / 100f) }
+        assertTrue(widths.zipWithNext().all { (a, b) -> b <= a && a - b < 0.03f })
+    }
 
     @Test
     fun `list edge resistance is symmetric and capped relative to the viewport`() {
