@@ -71,6 +71,7 @@ object LyricsRepository {
     private const val CATALOGUE_TIMEOUT_MS = 8_000L
     private val extraCatalogues = setOf(
         LyricsSource.LASTWAVE,
+        LyricsSource.ZARZ_LRC,
     )
 
     /** Lyrics, and which source they turned out to come from. */
@@ -365,6 +366,7 @@ object LyricsRepository {
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.LASTWAVE -> LastWaveLyrics.lyrics(title, artist, durationMs, album, isrc, videoId)
+            LyricsSource.ZARZ_LRC -> CatalogueLyrics.zarz(title, artist, durationMs)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
         }
         return found

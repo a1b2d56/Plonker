@@ -23,6 +23,7 @@ class ProviderLyricsTest {
     fun `the imported providers are exposed`() {
         assertTrue(LyricsSource.offered.containsAll(listOf(
             LyricsSource.LASTWAVE,
+            LyricsSource.ZARZ_LRC,
             LyricsSource.NETEASE,
             LyricsSource.BETTER_LYRICS_PORTATO,
             LyricsSource.PAXSENIX_SPOTIFY,

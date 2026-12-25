@@ -134,6 +134,11 @@ enum class LyricsSource(
         detail = "Word timing with duets and backing vocals",
         wordSynced = true,
     ),
+    ZARZ_LRC(
+        label = "Zarz-LRC",
+        detail = "Apple Music lyrics with syllable timing",
+        wordSynced = true,
+    ),
     GENIUS(
         label = "Genius",
         detail = "Plain text fallback, massive web catalogue",
