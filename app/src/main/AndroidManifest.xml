@@ -48,13 +48,14 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <!--
-      Never requested: the manifest merger adds it on behalf of any library whose
-      manifest declares no minSdk (it reads that as targetSdk < 4). The watch
-      installer's ADB library is one; nothing in the app reads phone state.
+      libadb declares minSdk 1, so the merger adds READ_PHONE_STATE implicitly.
+      Keep the removal even though there is no explicit library declaration
+      for the merger's unused-rule check to find.
     -->
     <uses-permission
         android:name="android.permission.READ_PHONE_STATE"
-        tools:node="remove" />
+        tools:node="remove"
+        tools:ignore_warning="true" />
 
     <queries>
         <intent>

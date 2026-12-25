@@ -4,7 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class CredentialBackupPolicyTest {
 
@@ -13,18 +15,19 @@ class CredentialBackupPolicyTest {
         if (File(root, "app/src/main").exists()) File(root, "app") else root
     }
 
-    private fun read(path: String): String = File(moduleDir, path).readText()
+    private fun xml(path: String): Element =
+        DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+            .newDocumentBuilder().parse(File(moduleDir, "src/main/$path")).documentElement
 
-    private fun rules(name: String): String = read("src/main/res/xml/$name")
-
-    /** One section of data_extraction_rules.xml, so each is checked on its own. */
-    private fun extractionSection(tag: String): String {
-        val all = rules("data_extraction_rules.xml")
-        val start = all.indexOf("<$tag>")
-        val end = all.indexOf("</$tag>")
-        assertTrue("<$tag> missing from data_extraction_rules", start >= 0 && end > start)
-        return all.substring(start, end)
+    private fun Element.elements(tag: String): List<Element> {
+        val nodes = getElementsByTagName(tag)
+        return (0 until nodes.length).map { nodes.item(it) as Element }
     }
+
+    private fun Element.excludedPreferences() = elements("exclude")
+        .filter { it.getAttribute("domain") == "sharedpref" }
+        .map { it.getAttribute("path") }
+        .toSet()
 
     /** Every credential or Keystore-bound store, and the party identity. */
     private val excluded = listOf(
@@ -35,26 +38,31 @@ class CredentialBackupPolicyTest {
         "bitchord_addon_auth.xml",
         "bitchord_addon_auth_secure.xml",
         "bitchord_spotify_tokens.xml",
+        "bitchord_spotify_tokens_secure.xml",
         "bitchord_listen_together.xml",
         "bitchord_party_secret.xml",
         "bitchord_drive_backup.xml",
     )
 
-    private fun assertExcludes(where: String, rules: String) {
+    private fun assertExcludes(rules: Element) {
+        val paths = rules.excludedPreferences()
         excluded.forEach { name ->
-            assertTrue("$name missing from $where", rules.contains("path=\"$name\""))
+            assertTrue("$name missing from ${rules.tagName}", name in paths)
         }
     }
 
     @Test
     fun `credentials and the party identity stay out of auto backup`() {
-        assertExcludes("backup_rules", rules("backup_rules.xml"))
+        assertExcludes(xml("res/xml/backup_rules.xml"))
     }
 
     @Test
     fun `credentials and the party identity stay out of cloud backup and device transfer`() {
-        assertExcludes("cloud-backup", extractionSection("cloud-backup"))
-        assertExcludes("device-transfer", extractionSection("device-transfer"))
+        val rules = xml("res/xml/data_extraction_rules.xml")
+        val cloud = rules.elements("cloud-backup").single()
+        assertEquals("true", cloud.getAttribute("disableIfNoEncryptionCapabilities"))
+        assertExcludes(cloud)
+        assertExcludes(rules.elements("device-transfer").single())
     }
 
     @Test
@@ -64,14 +72,16 @@ class CredentialBackupPolicyTest {
         // back up, and excluding it would cost everyone their settings on a
         // new phone.
         listOf("backup_rules.xml", "data_extraction_rules.xml").forEach { file ->
-            assertFalse("bitchord_settings.xml must stay in $file", rules(file).contains("bitchord_settings.xml"))
+            val paths = xml("res/xml/$file").excludedPreferences()
+            assertFalse("bitchord_settings.xml must stay in $file", "bitchord_settings.xml" in paths)
         }
     }
 
     @Test
     fun `the phone state permission a library drags in is removed`() {
-        val manifest = read("src/main/AndroidManifest.xml")
-        val declaration = Regex("""<uses-permission\s+android:name="android\.permission\.READ_PHONE_STATE"\s+tools:node="remove"\s*/>""")
-        assertEquals(1, declaration.findAll(manifest).count())
+        val phoneState = xml("AndroidManifest.xml").elements("uses-permission").single {
+            it.getAttributeNS("http://schemas.android.com/apk/res/android", "name") == "android.permission.READ_PHONE_STATE"
+        }
+        assertEquals("remove", phoneState.getAttributeNS("http://schemas.android.com/tools", "node"))
     }
 }
