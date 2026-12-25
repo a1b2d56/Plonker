@@ -66,7 +66,27 @@ internal object CatalogueLyrics {
         return parsePayload(get(url) ?: return null)
     }
 
-    /** Prefer the timestamped syllables over embedded line or plain text versions. */
+    suspend fun deezer(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        get: suspend (HttpUrl) -> String? = ::catalogueGet,
+    ): List<LyricLine>? {
+        if (title.isBlank() || artist.isBlank()) return null
+        val search = "https://api.deezer.com/2.0/search/track".toHttpUrl().newBuilder()
+            .addQueryParameter("q", "$artist $title")
+            .addQueryParameter("limit", "10")
+            .build()
+        val track = get(search).jsonObject()?.rows("data")
+            ?.filter { matches(title, artist, it.field("title"), (it["artist"] as? JsonObject)?.field("name")) }
+            ?.closest(durationMs) { it.field("duration")?.toLongOrNull()?.times(1000L) } ?: return null
+        val id = track.field("id")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val url = "https://lyrics.paxsenix.org/deezer/lyrics".toHttpUrl().newBuilder()
+            .addQueryParameter("id", id.toString()).build()
+        return parsePayload(get(url) ?: return null)
+    }
+
+    /** Both proxies use timestamped syllables, but Deezer can also return a single LRC string. */
     internal fun parsePayload(raw: String): List<LyricLine>? {
         val root = raw.jsonObject() ?: return if (raw.trimStart().startsWith('"')) {
             ProviderLyrics.parse(raw)

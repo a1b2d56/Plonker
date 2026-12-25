@@ -24,6 +24,7 @@ class ProviderLyricsTest {
         assertTrue(LyricsSource.offered.containsAll(listOf(
             LyricsSource.LASTWAVE,
             LyricsSource.ZARZ_LRC,
+            LyricsSource.DEEZER,
             LyricsSource.NETEASE,
             LyricsSource.BETTER_LYRICS_PORTATO,
             LyricsSource.PAXSENIX_SPOTIFY,

@@ -139,6 +139,11 @@ enum class LyricsSource(
         detail = "Apple Music lyrics with syllable timing",
         wordSynced = true,
     ),
+    DEEZER(
+        label = "Deezer",
+        detail = "Deezer lyrics through PaxSenix",
+        wordSynced = true,
+    ),
     GENIUS(
         label = "Genius",
         detail = "Plain text fallback, massive web catalogue",

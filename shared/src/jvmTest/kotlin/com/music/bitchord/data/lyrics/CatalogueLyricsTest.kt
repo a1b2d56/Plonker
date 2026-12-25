@@ -32,4 +32,29 @@ class CatalogueLyricsTest {
         assertEquals(2, word.syllables.size)
         assertNull(CatalogueLyrics.parsePayload("""{"error":"missing","plain":"Invalid"}"""))
     }
+
+    @Test
+    fun deezerUsesSecondsAndRejectsOtherEdits() = runBlocking {
+        val result = CatalogueLyrics.deezer("Sample", "Example", 180_000L) { url ->
+            when (url.host) {
+                "api.deezer.com" -> """
+                    {"data":[
+                      {"id":4,"title":"Sample (Live)","artist":{"name":"Example"},"duration":180},
+                      {"id":5,"title":"Sample","artist":{"name":"Example"},"duration":181}
+                    ]}
+                """
+                "lyrics.paxsenix.org" -> {
+                    assertEquals("5", url.queryParameter("id"))
+                    """{"lyrics_text":"[00:01.20]Sample"}"""
+                }
+                else -> error("Unexpected lookup")
+            }
+        }
+        assertEquals(1200L, result!!.first().timeMs)
+        val mismatch = CatalogueLyrics.deezer("Sample", "Example", 180_000L) { url ->
+            assertEquals("api.deezer.com", url.host)
+            """{"data":[{"id":2,"title":"Sample","artist":{"name":"Example"},"duration":75}]}"""
+        }
+        assertNull(mismatch)
+    }
 }

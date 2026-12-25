@@ -72,6 +72,7 @@ object LyricsRepository {
     private val extraCatalogues = setOf(
         LyricsSource.LASTWAVE,
         LyricsSource.ZARZ_LRC,
+        LyricsSource.DEEZER,
     )
 
     /** Lyrics, and which source they turned out to come from. */
@@ -367,6 +368,7 @@ object LyricsRepository {
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.LASTWAVE -> LastWaveLyrics.lyrics(title, artist, durationMs, album, isrc, videoId)
             LyricsSource.ZARZ_LRC -> CatalogueLyrics.zarz(title, artist, durationMs)
+            LyricsSource.DEEZER -> CatalogueLyrics.deezer(title, artist, durationMs)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
         }
         return found
