@@ -1,15 +1,4 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
-buildscript {
-    repositories {
-        google()
-    }
-    dependencies {
-        // AGP 8.10.1's bundled D8/R8 predates Kotlin 2.4 metadata support and
-        // the D8 register allocation fix for NowPlayingScreen (8.11.32).
-        // https://developer.android.com/build/kotlin-support
-        classpath("com.android.tools:r8:9.6.3")
-    }
-}
 /*
  * The version of the phone app, TV app and bundled watch app, in
  * one place. The watch has to move with the phone: it is installed and updated
@@ -44,9 +33,8 @@ extra["bitchordVersionName"] = "1.4"
 extra["bitchordBetaSuffix"] = ""
 
 plugins {
-    id("com.android.application") version "8.10.1" apply false
-    id("com.android.library") version "8.10.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
+    id("com.android.application") version "9.5.3" apply false
+    id("com.android.kotlin.multiplatform.library") version "9.5.3" apply false
     id("org.jetbrains.kotlin.multiplatform") version "2.4.21" apply false
     id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false

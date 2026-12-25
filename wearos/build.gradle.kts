@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -46,7 +45,7 @@ android {
 
     sourceSets {
         // The phone <-> watch protocol, shared with :app. See WearProtocol.
-        getByName("main") { java.srcDir("protocol") }
+        getByName("main") { kotlin.directories += "protocol" }
     }
 
     flavorDimensions += "env"
@@ -134,8 +133,6 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        // Media3's custom DataSource and session APIs are all marked unstable.
-        optIn.add("androidx.media3.common.util.UnstableApi")
     }
 }
 

@@ -31,14 +31,20 @@ val CMP_DESKTOP =
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
-    id("com.android.library")
+    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
-    androidTarget {
+    android {
+        namespace = "com.music.bitchord.sharedui"
+        compileSdk = 37
+        minSdk = 31
+        // Package the common Compose drawables as Android assets.
+        androidResources.enable = true
+        withHostTest {}
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
@@ -99,14 +105,6 @@ kotlin {
             implementation("androidx.appcompat:appcompat:1.7.0")
             implementation("androidx.palette:palette-ktx:1.0.0")
         }
-    }
-}
-
-android {
-    namespace = "com.music.bitchord.sharedui"
-    compileSdk = 37
-    defaultConfig {
-        minSdk = 31
     }
 }
 

@@ -2,12 +2,16 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
-    id("com.android.library")
+    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
-    androidTarget {
+    android {
+        namespace = "com.music.bitchord.shared"
+        compileSdk = 37
+        minSdk = 31
+        withHostTest {}
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
@@ -60,13 +64,5 @@ kotlin {
         jvmTest.dependencies {
             implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
         }
-    }
-}
-
-android {
-    namespace = "com.music.bitchord.shared"
-    compileSdk = 37
-    defaultConfig {
-        minSdk = 31
     }
 }

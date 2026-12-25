@@ -3,7 +3,6 @@ import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
@@ -58,6 +57,7 @@ val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
 android {
     namespace = "com.music.bitchord"
     compileSdk = 37
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         // Its own id, so the TV app is a separate install from the phone app
@@ -113,12 +113,16 @@ android {
      */
     sourceSets {
         getByName("main") {
-            java.srcDir("../app/src/main/java")
-            res.srcDir("../app/src/main/res")
-            assets.srcDir("../app/src/main/assets")
-            jniLibs.srcDir("../app/src/main/jniLibs")
+            java.directories += "../app/src/main/java"
+            kotlin.directories += "../app/src/main/java"
+            res.directories += "../app/src/main/res"
+            assets.directories += "../app/src/main/assets"
+            jniLibs.directories += "../app/src/main/jniLibs"
         }
-        getByName("debug") { java.srcDir("../app/src/debug/java") }
+        getByName("debug") {
+            java.directories += "../app/src/debug/java"
+            kotlin.directories += "../app/src/debug/java"
+        }
         // Created later by the "dev" flavor below, so picked up when it appears.
         configureEach { if (name == "dev") manifest.srcFile("src/dev/AndroidManifest.xml") }
     }
@@ -233,6 +237,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
     testOptions {
         unitTests {
