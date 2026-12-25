@@ -189,6 +189,8 @@ import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.playback.PlayerDeepLink
+import com.music.bitchord.widget.WidgetLink
+import com.music.bitchord.widget.WidgetPage
 import com.music.bitchord.playback.QueueBuilder
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.PlayRequests
@@ -390,6 +392,7 @@ class MainActivity : AppCompatActivity() {
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
         PlayerDeepLink.consume(intent)
+        WidgetLink.consume(intent)
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
@@ -514,6 +517,7 @@ class MainActivity : AppCompatActivity() {
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
         PlayerDeepLink.consume(intent)
+        WidgetLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
     }
@@ -1779,6 +1783,16 @@ private fun BitChordApp(
      * still connecting the first time this runs, and returning empty-handed
      * without spending the request is what lets the second run serve it.
      */
+    val widgetRequest by WidgetLink.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(widgetRequest) {
+        val target = widgetRequest ?: return@LaunchedEffect
+        dismissPlayer()
+        when (target) {
+            WidgetPage.DOWNLOADS -> navigator.push(AppRoute.Downloads)
+        }
+        WidgetLink.handled(target)
+    }
+
     val linkRequest by MusicLink.pending.collectAsStateWithLifecycle()
     LaunchedEffect(linkRequest, controller) {
         val request = linkRequest ?: return@LaunchedEffect

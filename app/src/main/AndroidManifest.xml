@@ -572,6 +572,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.DownloadsWidget"
+            android:exported="false"
+            android:label="@string/widget_downloads_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_downloads" />
+        </receiver>
+
+        <receiver
             android:name=".widget.LyricsWidget"
             android:exported="false"
             android:label="@string/widget_lyrics_label">

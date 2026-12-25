@@ -1812,6 +1812,9 @@
     <string name="widget_repeat_all">Repeat all</string>
     <string name="widget_repeat_one">Repeat one</string>
     <string name="widget_progress">Playback progress</string>
+    <string name="widget_downloads_label">Download queue</string>
+    <string name="widget_downloads_description">Active track, queue progress and download counts.</string>
+    <string name="widget_queue_preview">2 waiting · 1 done</string>
     <string name="widget_lyrics_label">Live lyrics</string>
     <string name="widget_lyrics_description">Current and next lines, synced to playback.</string>
     <string name="widget_lyrics_none">No synced lyrics</string>

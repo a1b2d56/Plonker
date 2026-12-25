@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_panel"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="10dp">
+
+    <TextView
+        android:id="@+id/queue_heading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_semibold"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/downloads"
+        android:textColor="#B3FFFFFF"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/queue_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_semibold"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_preview_title"
+        android:textColor="#FFFFFFFF"
+        android:textSize="17sp"
+        android:layout_marginTop="4dp" />
+
+    <TextView
+        android:id="@+id/queue_artist"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_regular"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_preview_artist"
+        android:textColor="#BBFFFFFF"
+        android:textSize="12sp"
+        android:layout_marginTop="1dp" />
+
+    <ProgressBar
+        android:id="@+id/queue_progress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginTop="8dp"
+        android:contentDescription="@string/downloads"
+        android:indeterminate="false"
+        android:max="100"
+        android:progress="45"
+        android:progressDrawable="@drawable/widget_progress_track" />
+
+    <TextView
+        android:id="@+id/queue_counts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_regular"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_queue_preview"
+        android:textColor="#CDFFFFFF"
+        android:textSize="12sp"
+        android:layout_marginTop="5dp" />
+</LinearLayout>
