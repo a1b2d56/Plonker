@@ -103,7 +103,6 @@ fun SingSheet(onDismiss: () -> Unit, accent: Color = MaterialTheme.colorScheme.p
             value = level,
             valueLabel = "${singVocalPercent(level)}%",
             onValueChange = { AppSettings.setSingLevel(it) },
-            activeColor = accent,
             inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
             modifier = Modifier.fillMaxWidth(),
         )

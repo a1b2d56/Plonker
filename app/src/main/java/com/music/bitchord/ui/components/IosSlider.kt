@@ -65,9 +65,7 @@ fun IosSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
-    activeColor: Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
-        Color(0xFF0A84FF)
-    } else Color(0xFF007AFF),
+    activeColor: Color = Color.White,
     inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
     thumbColor: Color = Color.White,
     trackHeight: Dp = 6.dp,
@@ -79,10 +77,11 @@ fun IosSlider(
     val haptics = rememberHaptics()
     val pace = rememberMotionPace()
     val reduceMotion = rememberReduceMotion()
+    val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     var held by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         targetValue = if (enabled && held) 1f else 0f,
-        animationSpec = MornyeMotion.fastSpring(pace, reduceMotion, PROGRESS_VISIBILITY_THRESHOLD),
+        animationSpec = MornyeMotion.controlSpec(if (held) 150 else 220, pace, reduceMotion),
         label = "sliderLift",
     )
 
@@ -101,7 +100,7 @@ fun IosSlider(
         fontSize = 13.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
-        color = activeDot,
+        color = Color.Black,
     )
 
     Slider(
@@ -174,6 +173,7 @@ fun IosSlider(
                         endY = base.height,
                     )
                     val tip = Path()
+                    val railOutline = Stroke(1.5.dp.toPx())
                     val labelConstraints = Constraints(
                         maxWidth = (size.width + 2 * inset - 16.dp.toPx()).roundToInt().coerceAtLeast(1),
                     )
@@ -188,10 +188,14 @@ fun IosSlider(
                         drawRoundRect(
                             inactiveColor, Offset(-inset, y), Size(size.width + 2 * inset, thickness), radius,
                         )
-                        drawRoundRect(
-                            activeColor, Offset(if (rtl) x else -inset, y),
-                            Size(size.width * fraction + inset, thickness), radius,
-                        )
+                        val fillOrigin = Offset(if (rtl) x else -inset, y)
+                        val fillSize = Size(size.width * fraction + inset, thickness)
+                        if (lightSurface) {
+                            drawRoundRect(
+                                Color.Black.copy(alpha = 0.32f), fillOrigin, fillSize, radius, style = railOutline,
+                            )
+                        }
+                        drawRoundRect(activeColor, fillOrigin, fillSize, radius)
                         if (steps > 0) {
                             drawSliderTicks(
                                 divisions = steps + 1, // Compose counts interior stops.
@@ -212,7 +216,7 @@ fun IosSlider(
                                 valueLabel, style = labelStyle, constraints = labelConstraints,
                                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                             )
-                            drawSliderLabel(text, x, inset, base.height * growth / 2f, activeColor, amount, tip)
+                            drawSliderLabel(text, x, inset, base.height * growth / 2f, amount, tip)
                         }
                     }
                 },
@@ -241,7 +245,6 @@ private fun DrawScope.drawSliderLabel(
     x: Float,
     inset: Float,
     thumbRadius: Float,
-    color: Color,
     alpha: Float,
     tip: Path,
 ) {
@@ -256,8 +259,15 @@ private fun DrawScope.drawSliderLabel(
     tip.lineTo(x, bottom + point)
     tip.lineTo(x + point, bottom - 1.dp.toPx())
     tip.close()
-    drawPath(tip, color, alpha = alpha)
-    drawRoundRect(color, Offset(left, top), Size(width, height), CornerRadius(height / 2f), alpha = alpha)
+    val origin = Offset(left, top)
+    val labelSize = Size(width, height)
+    val radius = CornerRadius(height / 2f)
+    // Keep the bubble and pointer distinct even against a white settings card.
+    val rim = Stroke(1.5.dp.toPx())
+    drawPath(tip, Color.Black, alpha = 0.24f * alpha, style = rim)
+    drawRoundRect(Color.Black, origin, labelSize, radius, alpha = 0.24f * alpha, style = rim)
+    drawPath(tip, Color.White, alpha = alpha)
+    drawRoundRect(Color.White, origin, labelSize, radius, alpha = alpha)
     drawText(
         text,
         topLeft = Offset(left + (width - text.size.width) / 2f, top + (height - text.size.height) / 2f),

@@ -1326,7 +1326,6 @@ private fun PlaybackSpeedPicker(palette: ArtworkPalette, onBack: () -> Unit) {
                 },
                 valueRange = 0.5f..2.0f,
                 steps = 29,
-                activeColor = palette.accent,
                 inactiveColor = colors.secondaryLabel.copy(alpha = 0.25f),
             )
         }

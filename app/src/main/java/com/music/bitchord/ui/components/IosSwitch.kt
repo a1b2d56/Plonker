@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
@@ -25,13 +24,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -40,12 +41,13 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.motion.MornyeMotion
+import com.music.bitchord.ui.motion.PROGRESS_VISIBILITY_THRESHOLD
 import com.music.bitchord.ui.motion.rememberMotionPace
 import com.music.bitchord.ui.motion.rememberReduceMotion
+import kotlinx.coroutines.delay
 
 /**
- * The iOS 26 switch: a wide green capsule and a white pill of a thumb, which
- * stretches a little toward where it is going while pressed.
+ * The white thumb glides on a tap and lifts under a sustained touch or drag.
  *
  * Plain drawing only — a track, a thumb, a shadow. Every settings page has a
  * column of these, and anything heavier per switch is paid that many times
@@ -87,30 +89,44 @@ fun IosSwitch(
     // The finger and the release animation own the same position. A drag can
     // interrupt a tap, and the release always starts from the last visible frame.
     var fraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+    var velocity by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(checked, dragging, gesture, pace, reduceMotion) {
         val target = if (checked) 1f else 0f
-        if (dragging || fraction == target) return@LaunchedEffect
+        if (dragging) return@LaunchedEffect
+        if (fraction == target || reduceMotion) {
+            fraction = target
+            velocity = 0f
+            return@LaunchedEffect
+        }
         animate(
             initialValue = fraction,
             targetValue = target,
-            animationSpec = MornyeMotion.controlSpec(245, pace, reduceMotion),
-        ) { value, _ -> if (!dragging) fraction = value }
+            initialVelocity = MornyeMotion.SNAPPY.settleVelocity(target - fraction, velocity, pace),
+            animationSpec = MornyeMotion.snappySpring(
+                pace = pace,
+                visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD,
+            ),
+        ) { value, speed ->
+            if (!dragging) {
+                fraction = value.coerceIn(0f, 1f)
+                velocity = speed
+            }
+        }
+        velocity = 0f
+    }
+    var lifted by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed, dragging, enabled, reduceMotion) {
+        // A tap should just change sides. Wait for a real hold before lifting.
+        if (pressed && !dragging && enabled && !reduceMotion && !lifted) delay(200)
+        lifted = (pressed || dragging) && enabled && !reduceMotion
     }
     val pressedScale = animateFloatAsState(
-        targetValue = if ((pressed || dragging) && !reduceMotion) 1.06f else 1f,
-        animationSpec = MornyeMotion.controlSpec(180, pace, reduceMotion),
-        label = "iosSwitchStretch",
+        targetValue = if (lifted && !reduceMotion) 1.18f else 1f,
+        animationSpec = MornyeMotion.controlSpec(if (lifted) 150 else 250, pace, reduceMotion),
+        label = "iosSwitchLift",
     )
-    val effectiveChecked = if (dragging) fraction >= 0.5f else checked
-    val track by animateColorAsState(
-        targetValue = when {
-            effectiveChecked && dark -> Color(0xFF30D158)
-            effectiveChecked -> Color(0xFF34C759)
-            else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
-        },
-        animationSpec = MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion),
-        label = "iosSwitchTrack",
-    )
+    val active = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+    val inactive = Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val travelPx = with(LocalDensity.current) { (TrackWidth - ThumbWidth - ThumbPadding * 2).toPx() }
     val currentChecked by rememberUpdatedState(checked)
@@ -121,7 +137,7 @@ fun IosSwitch(
     // Skips the first run, so a switch scrolling into view stays quiet.
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(checked) {
-        if (settled) haptics.play(if (checked) Haptic.ToggleOn else Haptic.ToggleOff)
+        if (settled) haptics.play(Haptic.Tick)
         settled = true
     }
 
@@ -134,32 +150,32 @@ fun IosSwitch(
                         .minimumInteractiveComponentSize()
                         .pointerInput(enabled, travelPx) {
                             if (!enabled || travelPx <= 0f) return@pointerInput
-                            var passedHalf = false
+                            val tracker = VelocityTracker()
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     gesture++
                                     dragging = true
-                                    passedHalf = fraction >= 0.5f
+                                    velocity = 0f
+                                    tracker.resetTracking()
                                 },
                                 onDragCancel = {
+                                    velocity = 0f
                                     dragging = false
                                 },
                                 onDragEnd = {
                                     val targetChecked = fraction >= 0.5f
+                                    val speed = tracker.calculateVelocity().x / travelPx
+                                    velocity = if (currentLtr) speed else -speed
                                     dragging = false
                                     if (targetChecked != currentChecked) {
                                         currentOnCheckedChange?.invoke(targetChecked)
                                     }
                                 },
                                 onHorizontalDrag = { change, dragAmount ->
+                                    tracker.addPosition(change.uptimeMillis, change.position)
                                     change.consume()
                                     val signedDelta = if (currentLtr) dragAmount else -dragAmount
                                     fraction = (fraction + signedDelta / travelPx).coerceIn(0f, 1f)
-                                    val nowHalf = fraction >= 0.5f
-                                    if (nowHalf != passedHalf) {
-                                        passedHalf = nowHalf
-                                        haptics.play(Haptic.Tick)
-                                    }
                                 },
                             )
                         }
@@ -176,8 +192,10 @@ fun IosSwitch(
                 },
             )
             .size(TrackWidth, TrackHeight)
-            .clip(CircleShape)
-            .background(track),
+            .drawBehind {
+                // Match the visible thumb, even while a drag reverses direction.
+                drawRoundRect(lerp(inactive, active, fraction), cornerRadius = CornerRadius(size.height / 2f))
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
@@ -186,9 +204,8 @@ fun IosSwitch(
                     val travel = (TrackWidth - ThumbWidth - ThumbPadding * 2).toPx()
                     val x = ThumbPadding.toPx() + travel * fraction
                     translationX = if (ltr) x else -x
-                    // Anchor continuously instead of flipping the pivot at the halfway point.
-                    transformOrigin = TransformOrigin(if (ltr) fraction else 1f - fraction, 0.5f)
                     scaleX = pressedScale.value
+                    scaleY = pressedScale.value
                 }
                 .size(ThumbWidth, ThumbHeight)
                 .shadow(2.dp, CircleShape)
@@ -197,8 +214,8 @@ fun IosSwitch(
     }
 }
 
-private val TrackWidth = 64.dp
+private val TrackWidth = 63.dp
 private val TrackHeight = 28.dp
-private val ThumbWidth = 40.dp
+private val ThumbWidth = 37.dp
 private val ThumbHeight = 24.dp
 private val ThumbPadding = 2.dp
