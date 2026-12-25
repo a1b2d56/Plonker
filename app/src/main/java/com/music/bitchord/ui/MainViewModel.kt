@@ -1695,6 +1695,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
+        // Supply names for online pins from the active library. No widget-specific network requests.
+        viewModelScope.launch {
+            combine(_library, _playlists, _signedIn, AppSettings.pinnedPlaylists) { library, owned, signedIn, pins ->
+                val page = (library as? UiState.Success)?.data
+                buildMap<String, String> {
+                    if (signedIn && pins.isNotEmpty()) {
+                        page?.shelves?.forEach { shelf ->
+                            shelf.items.forEach { item ->
+                                val id = item.browseId
+                                if (id != null && id in pins) put(id, item.title)
+                            }
+                        }
+                        owned.forEach { if (it.browseId in pins) put(it.browseId, it.title) }
+                    }
+                }
+            }.collect { com.music.bitchord.widget.LibraryWidget.onlineTitles.value = it }
+        }
         loadHome()
         // Explore waits for its tab (see [onExploreShown]): its category list
         // and the dozen-odd artwork browses after it went out at launch with

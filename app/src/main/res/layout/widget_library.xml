@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_panel"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingHorizontal="9dp"
+    android:paddingVertical="7dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@font/sf_pro_display_semibold"
+            android:maxLines="1"
+            android:paddingStart="5dp"
+            android:paddingEnd="1dp"
+            android:text="@string/library"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
+
+        <ImageView
+            android:id="@+id/library_liked"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_transport_button"
+            android:contentDescription="@string/auto_liked"
+            android:padding="8dp"
+            android:src="@drawable/ic_heart_filled"
+            android:tint="#FFFFFFFF" />
+
+        <ImageView
+            android:id="@+id/library_history"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_transport_button"
+            android:contentDescription="@string/history"
+            android:padding="8dp"
+            android:src="@drawable/ic_auto_tab_recent"
+            android:tint="#FFFFFFFF" />
+
+        <ImageView
+            android:id="@+id/library_downloads"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_transport_button"
+            android:contentDescription="@string/widget_downloads_label"
+            android:padding="8dp"
+            android:src="@drawable/ic_widget_downloads"
+            android:tint="#FFFFFFFF" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/library_row_1"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/library_tile_1"
+            style="@style/WidgetPlaylistTile"
+            android:text="@string/widget_playlist_preview" />
+
+        <TextView
+            android:id="@+id/library_tile_2"
+            style="@style/WidgetPlaylistTile"
+            android:text="@string/playlists" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/library_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/library_tile_3"
+            style="@style/WidgetPlaylistTile"
+            android:text="@string/downloaded_songs" />
+
+        <TextView
+            android:id="@+id/library_tile_4"
+            style="@style/WidgetPlaylistTile"
+            android:text="@string/local_music" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/library_row_3"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/library_tile_5"
+            style="@style/WidgetPlaylistTile"
+            android:text="@string/library" />
+
+        <TextView
+            android:id="@+id/library_tile_6"
+            style="@style/WidgetPlaylistTile"
+            android:text="@string/history" />
+    </LinearLayout>
+</LinearLayout>

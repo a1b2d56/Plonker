@@ -393,6 +393,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.LibraryWidget"
+            android:exported="false"
+            android:label="@string/widget_library_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_library" />
+        </receiver>
+
+        <receiver
             android:name=".widget.DownloadsWidget"
             android:exported="false"
             android:label="@string/widget_downloads_label">

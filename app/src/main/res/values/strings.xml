@@ -1812,6 +1812,9 @@
     <string name="widget_repeat_all">Repeat all</string>
     <string name="widget_repeat_one">Repeat one</string>
     <string name="widget_progress">Playback progress</string>
+    <string name="widget_library_label">Library shortcuts</string>
+    <string name="widget_library_description">Pinned playlists, liked songs and listening history.</string>
+    <string name="widget_playlist_preview">Pinned playlist</string>
     <string name="widget_downloads_label">Download queue</string>
     <string name="widget_downloads_description">Active track, queue progress and download counts.</string>
     <string name="widget_queue_preview">2 waiting · 1 done</string>

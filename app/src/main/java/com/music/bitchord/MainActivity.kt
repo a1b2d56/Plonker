@@ -1787,8 +1787,29 @@ private fun BitChordApp(
     LaunchedEffect(widgetRequest) {
         val target = widgetRequest ?: return@LaunchedEffect
         dismissPlayer()
-        when (target) {
+        fun openLibrary() {
+            viewModel.clearDetail()
+            navigator.clear()
+            selectedTab = TAB_LIBRARY
+        }
+        when (target.page) {
             WidgetPage.DOWNLOADS -> navigator.push(AppRoute.Downloads)
+            WidgetPage.LIBRARY -> openLibrary()
+            WidgetPage.HISTORY -> navigator.push(AppRoute.History)
+            WidgetPage.LIKED -> viewModel.openDetail(
+                if (signedIn) "VLLM" else OfflinePlaylists.PREFIX + OfflinePlaylists.LIKED_ID,
+                context.getString(R.string.auto_liked),
+                type = BrowseType.PLAYLIST,
+            )
+            WidgetPage.SAVED -> viewModel.openDetail("local:downloads", context.getString(R.string.downloaded_songs))
+            WidgetPage.LOCAL -> viewModel.openDetail("local:all", context.getString(R.string.local_music))
+            WidgetPage.PLAYLIST -> {
+                // Resolve against the current library. A removed shortcut cannot open an arbitrary page.
+                val id = target.playlistId
+                val title = id?.let { com.music.bitchord.widget.LibraryWidget.titleOf(it, signedIn) }
+                if (id == null || title == null) openLibrary()
+                else viewModel.openDetail(id, title, type = BrowseType.PLAYLIST)
+            }
         }
         WidgetLink.handled(target)
     }

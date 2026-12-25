@@ -214,6 +214,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // What's already saved to Downloads, so the song menu can say so
         // without a media-store query per row.
         Downloads.init(this)
+        com.music.bitchord.widget.LibraryWidget.feed.connect(this)
         com.music.bitchord.widget.DownloadsWidget.feed.connect(this)
         com.music.bitchord.widget.LyricsWidget.feed.connect(this)
         // The saved Liked list, drawn before the network answers. Only names
