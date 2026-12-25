@@ -57,4 +57,32 @@ class CatalogueLyricsTest {
         }
         assertNull(mismatch)
     }
+
+    @Test
+    fun qqMusicChecksSuggestedVersionsAndDecodesTimedText() = runBlocking {
+        val result = CatalogueLyrics.qqMusic("Sample", "Example", 210_000L) { url ->
+            assertEquals("c.y.qq.com", url.host)
+            when (url.pathSegments.last()) {
+                "smartbox_new.fcg" -> """
+                    {"code":0,"data":{"song":{"itemlist":[
+                      {"mid":"a","id":1,"name":"Sample","singer":"Example"},
+                      {"mid":"b","id":2,"name":"Sample","singer":"Example/Guest"}
+                    ]}}}
+                """
+                "fcg_play_single_song.fcg" -> if (url.queryParameter("songmid") == "a") {
+                    """{"code":0,"data":[{"interval":150}]}"""
+                } else {
+                    """{"code":0,"data":[{"interval":210}]}"""
+                }
+                "fcg_query_lyric_new.fcg" -> {
+                    assertEquals("b", url.queryParameter("songmid"))
+                    val encoded = java.util.Base64.getEncoder().encodeToString("[00:02.00]Sample".toByteArray())
+                    """{"code":0,"retcode":0,"lyric":"$encoded"}"""
+                }
+                else -> error("Unexpected lookup")
+            }
+        }
+        assertEquals("Sample", result!!.first().text)
+        assertEquals(2000L, result.first().timeMs)
+    }
 }

@@ -64,6 +64,7 @@ internal suspend fun catalogueGet(url: HttpUrl): String? = suspendCancellableCor
         .url(url)
         .header("User-Agent", "Plonker (https://github.com/a1b2d56/Plonker)")
         .header("Accept", "application/json, text/plain")
+        .apply { if (url.host == "c.y.qq.com") header("Referer", "https://y.qq.com/") }
         .build()
     val call = client.newCall(request)
     continuation.invokeOnCancellation { call.cancel() }

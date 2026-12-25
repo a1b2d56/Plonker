@@ -1,15 +1,19 @@
 package com.music.bitchord.data.lyrics
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import java.util.Base64
 import kotlin.math.abs
 
 /** Catalogue ids are resolved from public track metadata. No playback account is needed. */
 internal object CatalogueLyrics {
+    private const val QQ = "https://c.y.qq.com"
     private const val TOLERANCE_MS = 8_000L
     private val artistSeparator = Regex("""(?i)[,;/]|\s+(?:&|feat\.?|ft\.?|featuring)\s+""")
 
@@ -105,5 +109,50 @@ internal object CatalogueLyrics {
         }
         return listOf("ttmlContent", "elrc", "lrc", "lyrics", "lyric", "lyrics_text", "plain_lyrics", "plain")
             .firstNotNullOfOrNull { key -> root.field(key)?.let(ProviderLyrics::parse) }
+    }
+
+    suspend fun qqMusic(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        get: suspend (HttpUrl) -> String? = ::catalogueGet,
+    ): List<LyricLine>? {
+        if (title.isBlank() || artist.isBlank()) return null
+        val search = "$QQ/splcloud/fcgi-bin/smartbox_new.fcg".toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("key", "$title $artist")
+            .build()
+        val result = get(search).jsonObject()?.takeIf { it.field("code") == "0" } ?: return null
+        val data = result["data"] as? JsonObject ?: return null
+        val songs = (data["song"] as? JsonObject)?.rows("itemlist") ?: return null
+        // Suggestions omit duration. Check only the best few plausible versions.
+        val candidates = songs.filter { matches(title, artist, it.field("name"), it.field("singer")) }
+        for (song in candidates.take(3)) {
+            currentCoroutineContext().ensureActive()
+            val mid = song.field("mid") ?: continue
+            if (durationMs > 0) {
+                val info = "$QQ/v8/fcg-bin/fcg_play_single_song.fcg".toHttpUrl().newBuilder()
+                    .addQueryParameter("format", "json").addQueryParameter("songmid", mid).build()
+                val seconds = get(info).jsonObject()?.rows("data")?.firstOrNull()?.field("interval")?.toLongOrNull()
+                if (seconds != null && seconds > 0 && abs(seconds * 1000 - durationMs) > TOLERANCE_MS) continue
+            }
+            val url = "$QQ/lyric/fcgi-bin/fcg_query_lyric_new.fcg".toHttpUrl().newBuilder()
+                .addQueryParameter("format", "json")
+                .addQueryParameter("inCharset", "utf8")
+                .addQueryParameter("outCharset", "utf-8")
+                .addQueryParameter("platform", "yqq.json")
+                .addQueryParameter("needNewCode", "0")
+                .addQueryParameter("songmid", mid)
+                .apply { song.field("id")?.let { addQueryParameter("songid", it) } }
+                .build()
+            val response = get(url).jsonObject() ?: return null
+            if (response.field("code") != "0" || response.field("retcode")?.let { it != "0" } == true) return null
+            val lyric = response.field("lyric") ?: return null
+            val lrc = if (lyric.startsWith('[')) lyric else runCatching {
+                Base64.getDecoder().decode(lyric.filterNot(Char::isWhitespace)).toString(Charsets.UTF_8)
+            }.getOrNull() ?: return null
+            return LrcLib.parseLrc(lrc).takeIf { lines -> lines.any { it.text.isNotBlank() } }
+        }
+        return null
     }
 }

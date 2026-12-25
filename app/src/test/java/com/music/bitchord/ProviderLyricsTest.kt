@@ -25,6 +25,7 @@ class ProviderLyricsTest {
             LyricsSource.LASTWAVE,
             LyricsSource.ZARZ_LRC,
             LyricsSource.DEEZER,
+            LyricsSource.QQ_MUSIC,
             LyricsSource.NETEASE,
             LyricsSource.BETTER_LYRICS_PORTATO,
             LyricsSource.PAXSENIX_SPOTIFY,

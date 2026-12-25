@@ -144,6 +144,11 @@ enum class LyricsSource(
         detail = "Deezer lyrics through PaxSenix",
         wordSynced = true,
     ),
+    QQ_MUSIC(
+        label = "QQ Music",
+        detail = "Line timing directly from QQ Music",
+        wordSynced = false,
+    ),
     GENIUS(
         label = "Genius",
         detail = "Plain text fallback, massive web catalogue",

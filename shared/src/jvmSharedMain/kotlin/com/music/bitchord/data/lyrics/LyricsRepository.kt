@@ -73,6 +73,7 @@ object LyricsRepository {
         LyricsSource.LASTWAVE,
         LyricsSource.ZARZ_LRC,
         LyricsSource.DEEZER,
+        LyricsSource.QQ_MUSIC,
     )
 
     /** Lyrics, and which source they turned out to come from. */
@@ -369,6 +370,7 @@ object LyricsRepository {
             LyricsSource.LASTWAVE -> LastWaveLyrics.lyrics(title, artist, durationMs, album, isrc, videoId)
             LyricsSource.ZARZ_LRC -> CatalogueLyrics.zarz(title, artist, durationMs)
             LyricsSource.DEEZER -> CatalogueLyrics.deezer(title, artist, durationMs)
+            LyricsSource.QQ_MUSIC -> CatalogueLyrics.qqMusic(title, artist, durationMs)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
         }
         return found
