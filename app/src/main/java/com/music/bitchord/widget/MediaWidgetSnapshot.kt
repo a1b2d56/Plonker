@@ -1,6 +1,7 @@
 package com.music.bitchord.widget
 
 import android.content.Context
+import androidx.media3.common.Player
 
 /**
  * Everything a home-screen widget needs to know about playback.
@@ -12,7 +13,7 @@ import android.content.Context
  * connecting one means starting [PlaybackService][com.music.bitchord.playback.PlaybackService]
  * just to find out what to draw. So the service writes here whenever the answer
  * changes ([publishWidgetState][com.music.bitchord.playback.PlaybackService]) and
- * the widget only ever reads a file.
+ * a cold widget can read it without binding to the player.
  */
 internal data class MediaWidgetSnapshot(
     val mediaId: String?,
@@ -44,6 +45,11 @@ internal data class MediaWidgetSnapshot(
     val canLike: Boolean = false,
     /** Whether shuffle is on. Drawn by the 4×1 widget's Shuffle. */
     val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val nextTitle: String? = null,
+    val nextArtist: String? = null,
+    /** Progress in thousandths. Unknown or live durations have no progress bar. */
+    val progress: Int? = null,
 ) {
     /** Whether there is a track to draw at all. */
     val hasTrack: Boolean get() = mediaId != null
@@ -60,7 +66,27 @@ internal data class MediaWidgetSnapshot(
             hasNext = false,
         )
 
+        const val PROGRESS_MAX = 1000
+
+        fun progressOf(positionMs: Long, durationMs: Long): Int? {
+            if (durationMs <= 0L) return null
+            return (positionMs.coerceIn(0L, durationMs).toDouble() / durationMs * PROGRESS_MAX).toInt()
+        }
+
+        // The service is the only writer, on the player thread. A render after a
+        // resize should see the latest tick without waking the tile or writing to disk.
+        @Volatile private var live: MediaWidgetSnapshot? = null
+
+        fun advance(mediaId: String, positionMs: Long, durationMs: Long): MediaWidgetSnapshot? {
+            val current = live ?: return null
+            if (current.mediaId != mediaId) return null
+            val progress = progressOf(positionMs, durationMs)
+            if (current.progress == progress) return null
+            return current.copy(progress = progress).also { live = it }
+        }
+
         fun save(context: Context, snapshot: MediaWidgetSnapshot) {
+            live = snapshot
             prefs(context).edit()
                 .putString(KEY_MEDIA_ID, snapshot.mediaId)
                 .putString(KEY_TITLE, snapshot.title)
@@ -72,11 +98,16 @@ internal data class MediaWidgetSnapshot(
                 .putBoolean(KEY_LIKED, snapshot.isLiked)
                 .putBoolean(KEY_CAN_LIKE, snapshot.canLike)
                 .putBoolean(KEY_SHUFFLE, snapshot.shuffleEnabled)
+                .putInt(KEY_REPEAT_MODE, snapshot.repeatMode)
+                .putString(KEY_NEXT_TITLE, snapshot.nextTitle)
+                .putString(KEY_NEXT_ARTIST, snapshot.nextArtist)
+                .putInt(KEY_PROGRESS, snapshot.progress ?: -1)
                 .apply()
         }
 
         /** The last state published by the live playback service. */
         fun load(context: Context): MediaWidgetSnapshot {
+            live?.let { return it }
             val prefs = prefs(context)
             val mediaId = prefs.getString(KEY_MEDIA_ID, null)
             if (mediaId != null) {
@@ -91,6 +122,10 @@ internal data class MediaWidgetSnapshot(
                     isLiked = prefs.getBoolean(KEY_LIKED, false),
                     canLike = prefs.getBoolean(KEY_CAN_LIKE, false),
                     shuffleEnabled = prefs.getBoolean(KEY_SHUFFLE, false),
+                    repeatMode = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF),
+                    nextTitle = prefs.getString(KEY_NEXT_TITLE, null),
+                    nextArtist = prefs.getString(KEY_NEXT_ARTIST, null),
+                    progress = prefs.getInt(KEY_PROGRESS, -1).takeIf { it in 0..PROGRESS_MAX },
                 )
             }
             return EMPTY
@@ -110,5 +145,9 @@ internal data class MediaWidgetSnapshot(
         private const val KEY_LIKED = "liked"
         private const val KEY_CAN_LIKE = "can_like"
         private const val KEY_SHUFFLE = "shuffle"
+        private const val KEY_REPEAT_MODE = "repeat_mode"
+        private const val KEY_NEXT_TITLE = "next_title"
+        private const val KEY_NEXT_ARTIST = "next_artist"
+        private const val KEY_PROGRESS = "progress"
     }
 }

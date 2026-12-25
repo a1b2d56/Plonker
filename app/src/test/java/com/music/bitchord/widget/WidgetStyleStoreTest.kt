@@ -12,6 +12,7 @@ class WidgetStyleStoreTest {
         assertEquals(WidgetStyle.CLASSIC, WidgetStyle.fromId("unknown"))
         assertEquals(WidgetStyle.TURNTABLE, WidgetStyle.fromId("turntable"))
         assertEquals(WidgetStyle.CONTROLS, WidgetStyle.fromId("controls"))
+        assertEquals(WidgetStyle.UP_NEXT, WidgetStyle.fromId("up_next"))
         assertEquals(WidgetStyle.entries.size, WidgetStyle.entries.map { it.id }.toSet().size)
     }
 }

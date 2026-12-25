@@ -182,8 +182,15 @@ internal object MediaWidgetArt {
      * this hard it has none, so sampling it up is invisible. Null key or a
      * failed cover gives the placeholder gradient, uncached.
      */
-    suspend fun pill(context: Context, artworkUrl: String?, widthPx: Int, heightPx: Int, key: String?): Bitmap {
-        key?.let { peekPill(it, widthPx, heightPx) }?.let { return it }
+    suspend fun pill(
+        context: Context,
+        artworkUrl: String?,
+        widthPx: Int,
+        heightPx: Int,
+        key: String?,
+        cornerRadiusPx: Float = heightPx / 2f,
+    ): Bitmap {
+        key?.let { peekPill(it, widthPx, heightPx, cornerRadiusPx) }?.let { return it }
         val cover = if (key == null || isCoolingOff(key)) null else loadArtwork(context, artworkUrl, ROW_ART_PX)
         val failed = cover == null && !artworkUrl.isNullOrBlank()
         if (failed && key != null) failures[key] = SystemClock.elapsedRealtime()
@@ -232,17 +239,18 @@ internal object MediaWidgetArt {
 
         // A little of the wallpaper through it too, so the capsule sits on
         // the home screen rather than being pasted over it.
-        val rounded = composed.withRoundedCorners(heightPx / 2f, PILL_ALPHA)
+        val rounded = composed.withRoundedCorners(cornerRadiusPx, PILL_ALPHA)
         composed.recycle()
-        if (!failed && key != null) composites.put(pillKey(key, widthPx, heightPx), rounded)
+        if (!failed && key != null) composites.put(pillKey(key, widthPx, heightPx, cornerRadiusPx), rounded)
         return rounded
     }
 
     /** [pill]'s result if it has already been drawn. @see peek */
-    fun peekPill(key: String, widthPx: Int, heightPx: Int): Bitmap? =
-        composites[pillKey(key, widthPx, heightPx)]?.takeIf { !it.isRecycled }
+    fun peekPill(key: String, widthPx: Int, heightPx: Int, cornerRadiusPx: Float = heightPx / 2f): Bitmap? =
+        composites[pillKey(key, widthPx, heightPx, cornerRadiusPx)]?.takeIf { !it.isRecycled }
 
-    private fun pillKey(key: String, widthPx: Int, heightPx: Int) = "pill|$key|$widthPx|$heightPx"
+    private fun pillKey(key: String, widthPx: Int, heightPx: Int, radius: Float) =
+        "pill|$key|$widthPx|$heightPx|$radius"
 
     /** Drops every remembered composite — the last widget has just been removed. */
     fun clear() {

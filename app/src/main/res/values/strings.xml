@@ -1803,4 +1803,13 @@
     <string name="widget_style_classic">Classic</string>
     <string name="widget_style_turntable">Turntable</string>
     <string name="widget_style_controls">Controls</string>
+    <string name="widget_style_up_next">Up next</string>
+    <string name="widget_preview_next">Next song</string>
+    <string name="widget_up_next">Up next · %1$s</string>
+    <string name="widget_up_next_artist">Up next · %1$s · %2$s</string>
+    <string name="widget_queue_end">End of queue</string>
+    <string name="widget_repeat_off">Repeat off</string>
+    <string name="widget_repeat_all">Repeat all</string>
+    <string name="widget_repeat_one">Repeat one</string>
+    <string name="widget_progress">Playback progress</string>
 </resources>

@@ -485,7 +485,21 @@ class PlaybackService : MediaLibraryService() {
     private val playbackListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             val activePlayer = this@PlaybackService.player ?: return
-            if (player === activePlayer) pipeline.updateAudioEffectSession(activePlayer)
+            if (player !== activePlayer) return
+            pipeline.updateAudioEffectSession(activePlayer)
+            // A queue edit (including AutoPlay) can change the next song without a
+            // transition. Wait for the whole batch so repeat and queue agree.
+            val queueChanged = events.containsAny(
+                Player.EVENT_TIMELINE_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+            )
+            val alreadyPublished = events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+            )
+            if (queueChanged && !alreadyPublished && player.currentMediaItem != null) {
+                publishWidgetState()
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -586,6 +600,7 @@ class PlaybackService : MediaLibraryService() {
                 // The watch extrapolates its progress ring from the last
                 // position it was given, the same way Discord does.
                 WearBridge.republish(this@PlaybackService, exoPlayer)
+                MediaWidget.updateProgress(this@PlaybackService, mediaSession?.player ?: exoPlayer)
             }
         }
 
@@ -687,7 +702,6 @@ class PlaybackService : MediaLibraryService() {
             val previous = lastRepeatMode
             lastRepeatMode = repeatMode
             speakers.onLocalRepeatChanged(repeatMode)
-            player?.let { WearBridge.republish(this@PlaybackService, it) }
             // Repeat-one makes the "next" track this one again.
             player?.let { loudness.active().nextMediaId = it.nextMediaIdOrNull() }
             // Repeat-all loops the queue as it stands; AutoPlay's tracks are the
@@ -1935,6 +1949,13 @@ class PlaybackService : MediaLibraryService() {
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
         val reported: Player = mediaSession?.player ?: exoPlayer
+        // Media3's nextMediaItemIndex answers a manual skip, which ignores repeat-one.
+        val next = if (reported.repeatMode == Player.REPEAT_MODE_ONE) {
+            song
+        } else {
+            exoPlayer.nextMediaItemIndex.takeIf { it in 0 until exoPlayer.mediaItemCount }
+                ?.let { exoPlayer.getMediaItemAt(it).toSong() }
+        }
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
             title = song.title,
@@ -1949,6 +1970,10 @@ class PlaybackService : MediaLibraryService() {
             isLiked = liked,
             canLike = canLike(exoPlayer.currentMediaItem),
             shuffleEnabled = QueueShuffle.enabled.value,
+            repeatMode = reported.repeatMode,
+            nextTitle = next?.title,
+            nextArtist = next?.artist,
+            progress = MediaWidgetSnapshot.progressOf(reported.currentPosition, reported.duration),
         )
         MediaWidgetSnapshot.save(this, snapshot)
         MediaWidget.refresh(this)
@@ -1994,6 +2019,8 @@ class PlaybackService : MediaLibraryService() {
                     // pending and nothing is already looking.
                     recovery.lookForBetterCopy(player)
                 }
+                val reported = mediaSession?.player ?: player
+                if (reported?.isPlaying == true) MediaWidget.updateProgress(this@PlaybackService, reported)
                 delay(PROGRESS_SAMPLE_MS)
             }
         }

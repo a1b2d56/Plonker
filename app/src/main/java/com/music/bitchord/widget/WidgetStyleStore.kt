@@ -7,6 +7,7 @@ enum class WidgetStyle(val id: String, val labelRes: Int) {
     CLASSIC("classic", R.string.widget_style_classic),
     TURNTABLE("turntable", R.string.widget_style_turntable),
     CONTROLS("controls", R.string.widget_style_controls),
+    UP_NEXT("up_next", R.string.widget_style_up_next),
     ;
 
     companion object {

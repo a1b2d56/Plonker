@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import androidx.media3.common.Player
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
 import com.music.bitchord.playback.PlayerDeepLink
@@ -70,6 +72,7 @@ abstract class MediaWidget : AppWidgetProvider() {
         for (id in ids) {
             lastArt.remove(id)
             lastDisc.remove(id)
+            progressWidgets.remove(id)
             WidgetStyleStore.remove(context, id)
         }
     }
@@ -121,6 +124,29 @@ abstract class MediaWidget : AppWidgetProvider() {
          * or a three-cell one is promoted to a layout it has no room for.
          */
         const val WIDE_LAYOUT_MIN_DP = 215
+
+        private val progressWidgets = ConcurrentHashMap.newKeySet<Int>()
+
+        /** Reuse the service's playback sample. No new timer, disk write or bitmap parcel. */
+        internal fun updateProgress(context: Context, player: Player) {
+            if (progressWidgets.isEmpty()) return
+            val mediaId = player.currentMediaItem?.mediaId ?: return
+            val snapshot = MediaWidgetSnapshot.advance(mediaId, player.currentPosition, player.duration) ?: return
+            val app = context.applicationContext
+            scope.launch {
+                if (app.getSystemService(PowerManager::class.java)?.isInteractive == false) return@launch
+                val ids = progressWidgets.toTypedArray().toIntArray()
+                if (ids.isEmpty() || MediaWidgetSnapshot.load(app) !== snapshot) return@launch
+                val delta = RemoteViews(app.packageName, R.layout.widget_media_up_next)
+                delta.bindProgress(snapshot.progress)
+                runCatching { AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(ids, delta) }
+            }
+        }
+
+        private fun RemoteViews.bindProgress(progress: Int?) {
+            setViewVisibility(R.id.widget_progress, if (progress == null) View.INVISIBLE else View.VISIBLE)
+            setProgressBar(R.id.widget_progress, MediaWidgetSnapshot.PROGRESS_MAX, progress ?: 0, false)
+        }
 
         /**
          * Redraws every placed widget of any kind, the 4×1 included.
@@ -193,6 +219,7 @@ abstract class MediaWidget : AppWidgetProvider() {
         ) {
             val size = measure(context, manager, id, fallbackWidthDp)
             val style = WidgetStyleStore.get(context, id)
+            if (style == WidgetStyle.UP_NEXT) progressWidgets.add(id) else progressWidgets.remove(id)
             // A newer song, button press or style change may have finished rendering first.
             fun currentSnapshot(): MediaWidgetSnapshot? = MediaWidgetSnapshot.load(context).takeIf {
                 it.artworkUrl == snapshot.artworkUrl && WidgetStyleStore.get(context, id) == style
@@ -216,9 +243,10 @@ abstract class MediaWidget : AppWidgetProvider() {
                 manager.push(id, buildViews(context, current, size.wide, style, art, null))
             } else {
                 val discPx = (minOf(size.widthPx, size.heightPx) * 0.52f).roundToInt().coerceAtLeast(1)
-                val cachedBg = MediaWidgetArt.peekPill(key, size.widthPx, size.heightPx)
-                val cachedDisc = MediaWidgetArt.peekCircle(key, discPx)
-                if (cachedBg == null || cachedDisc == null) {
+                val showDisc = style != WidgetStyle.UP_NEXT || size.wide
+                val cachedBg = MediaWidgetArt.peekPill(key, size.widthPx, size.heightPx, size.cornerRadiusPx)
+                val cachedDisc = if (showDisc) MediaWidgetArt.peekCircle(key, discPx) else null
+                if (cachedBg == null || (showDisc && cachedDisc == null)) {
                     manager.push(id, buildViews(context, snapshot, size.wide, style, lastArt[id], lastDisc[id]))
                 }
                 val art = cachedBg ?: MediaWidgetArt.pill(
@@ -227,8 +255,9 @@ abstract class MediaWidget : AppWidgetProvider() {
                     widthPx = size.widthPx,
                     heightPx = size.heightPx,
                     key = key,
+                    cornerRadiusPx = size.cornerRadiusPx,
                 )
-                val disc = cachedDisc ?: MediaWidgetArt.circle(
+                val disc = if (!showDisc) null else cachedDisc ?: MediaWidgetArt.circle(
                     context = context,
                     artworkUrl = snapshot.artworkUrl,
                     sizePx = discPx,
@@ -256,10 +285,13 @@ abstract class MediaWidget : AppWidgetProvider() {
                 WidgetStyle.CLASSIC -> if (wide) R.layout.widget_media_wide else R.layout.widget_media_compact
                 WidgetStyle.TURNTABLE -> R.layout.widget_media_turntable
                 WidgetStyle.CONTROLS -> R.layout.widget_media_controls
+                WidgetStyle.UP_NEXT -> R.layout.widget_media_up_next
             }
+            val upNext = style == WidgetStyle.UP_NEXT
+            val extraControls = style == WidgetStyle.CONTROLS || (upNext && wide)
             val views = RemoteViews(context.packageName, layout)
             art?.let { views.setImageViewBitmap(R.id.widget_art, it) }
-            if (style != WidgetStyle.CLASSIC) {
+            if (style != WidgetStyle.CLASSIC && (!upNext || wide)) {
                 if (disc != null) {
                     views.setImageViewBitmap(R.id.widget_disc, disc)
                 } else {
@@ -275,7 +307,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                     context.getString(R.string.widget_nothing_played)
                 },
             )
-            if ((style == WidgetStyle.CLASSIC && wide) || style == WidgetStyle.CONTROLS) {
+            if ((style == WidgetStyle.CLASSIC && wide) || style == WidgetStyle.CONTROLS || upNext) {
                 views.setTextViewText(R.id.widget_artist, snapshot.artist)
                 views.setViewVisibility(
                     R.id.widget_artist,
@@ -294,7 +326,10 @@ abstract class MediaWidget : AppWidgetProvider() {
                 ),
             )
 
-            if (style == WidgetStyle.CONTROLS) {
+            if (upNext) {
+                views.bindUpNext(context, snapshot, wide)
+            }
+            if (extraControls) {
                 views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.GONE)
                 views.setImageViewResource(
                     R.id.widget_like,
@@ -319,6 +354,12 @@ abstract class MediaWidget : AppWidgetProvider() {
             if (preview) return views
             val open = openPlayer(context)
             views.setOnClickPendingIntent(R.id.widget_root, open)
+            if (upNext && snapshot.hasTrack) {
+                views.setOnClickPendingIntent(
+                    R.id.widget_repeat,
+                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_REPEAT),
+                )
+            }
 
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
@@ -342,7 +383,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                     R.id.widget_next,
                     MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
                 )
-                if (style == WidgetStyle.CONTROLS) {
+                if (extraControls) {
                     views.setImageAlpha(R.id.widget_like, ALPHA_ENABLED)
                     views.setImageAlpha(R.id.widget_shuffle, ALPHA_ENABLED)
                     views.setOnClickPendingIntent(
@@ -359,7 +400,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                     views.setImageAlpha(button, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(button, open)
                 }
-                if (style == WidgetStyle.CONTROLS) {
+                if (extraControls) {
                     views.setImageAlpha(R.id.widget_like, ALPHA_DISABLED)
                     views.setImageAlpha(R.id.widget_shuffle, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(R.id.widget_like, open)
@@ -367,6 +408,41 @@ abstract class MediaWidget : AppWidgetProvider() {
                 }
             }
             return views
+        }
+
+        private fun RemoteViews.bindUpNext(context: Context, snapshot: MediaWidgetSnapshot, wide: Boolean) {
+            // On the smallest launcher grid give the title and transport the full width.
+            setViewVisibility(R.id.widget_disc, if (wide) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_shuffle, if (wide) View.VISIBLE else View.GONE)
+            if (!wide) setViewVisibility(R.id.widget_like, View.GONE)
+            setViewVisibility(R.id.widget_repeat, if (snapshot.hasTrack) View.VISIBLE else View.GONE)
+            val mode = snapshot.repeatMode
+            setImageViewResource(
+                R.id.widget_repeat,
+                if (mode == Player.REPEAT_MODE_ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat,
+            )
+            setInt(
+                R.id.widget_repeat, "setBackgroundResource",
+                if (mode == Player.REPEAT_MODE_OFF) R.drawable.widget_transport_button else R.drawable.widget_toggle_on,
+            )
+            val description = when (mode) {
+                Player.REPEAT_MODE_ONE -> R.string.widget_repeat_one
+                Player.REPEAT_MODE_ALL -> R.string.widget_repeat_all
+                else -> R.string.widget_repeat_off
+            }
+            setContentDescription(R.id.widget_repeat, context.getString(description))
+            bindProgress(snapshot.progress)
+            val title = snapshot.nextTitle
+            val label = when {
+                !snapshot.hasTrack -> null
+                title.isNullOrBlank() -> context.getString(R.string.widget_queue_end)
+                wide && !snapshot.nextArtist.isNullOrBlank() -> context.getString(
+                    R.string.widget_up_next_artist, title, snapshot.nextArtist,
+                )
+                else -> context.getString(R.string.widget_up_next, title)
+            }
+            setViewVisibility(R.id.widget_up_next, if (label == null) View.GONE else View.VISIBLE)
+            setTextViewText(R.id.widget_up_next, label)
         }
 
         /**

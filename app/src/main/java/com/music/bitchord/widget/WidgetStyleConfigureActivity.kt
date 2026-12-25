@@ -72,6 +72,8 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
             canLike = true,
             hasPrevious = true,
             hasNext = true,
+            nextTitle = getString(R.string.widget_preview_next),
+            progress = 420,
         )
         val manager = AppWidgetManager.getInstance(this)
         val providerClass = runCatching {
@@ -120,6 +122,7 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
                         widthPx = wPx,
                         heightPx = hPx,
                         key = key,
+                        cornerRadiusPx = cornerPx,
                     )
                     discArt = MediaWidgetArt.circle(
                         context = this@WidgetStyleConfigureActivity,
