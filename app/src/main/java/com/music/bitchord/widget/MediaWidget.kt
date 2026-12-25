@@ -462,7 +462,7 @@ abstract class MediaWidget : AppWidgetProvider() {
          * is the half of the relay that runs whenever the app was already alive.
          * An explicit component with no action always delivers.
          */
-        private fun openPlayer(context: Context): PendingIntent {
+        internal fun openPlayer(context: Context): PendingIntent {
             val intent = Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true)

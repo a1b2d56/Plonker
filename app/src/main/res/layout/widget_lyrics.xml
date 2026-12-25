@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_panel"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="10dp">
+
+    <TextView
+        android:id="@+id/lyric_heading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_semibold"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_preview_title"
+        android:textColor="#AAFFFFFF"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/lyric_current"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_semibold"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:text="@string/widget_lyrics_current_preview"
+        android:textColor="#FFFFFFFF"
+        android:textSize="17sp"
+        android:layout_marginTop="5dp" />
+
+    <TextView
+        android:id="@+id/lyric_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/sf_pro_display_regular"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_lyrics_next_preview"
+        android:textColor="#B3FFFFFF"
+        android:textSize="14sp"
+        android:layout_marginTop="4dp" />
+</LinearLayout>

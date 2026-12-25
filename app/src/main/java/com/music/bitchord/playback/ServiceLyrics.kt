@@ -8,6 +8,8 @@ import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.widget.LyricsWidget
+import com.music.bitchord.widget.widgetLyricFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,12 +67,17 @@ internal class ServiceLyrics(
     private var colorOsFromPlayer: ColorOsLyrics.Token? = null
 
     init {
-        if (colorOs != null) {
-            // What the player screen shows, a source picked there by hand
-            // included, is what the lock screen shows too.
-            scope.launch(Dispatchers.Main) {
-                OriginOsMusicCard.playerLyrics.collect { takePlayerLyrics(it) }
+        // A manual source change should reach a paused widget immediately.
+        scope.launch(Dispatchers.Main) {
+            OriginOsMusicCard.playerLyrics.collect {
+                takePlayerLyrics(it)
+                updateWidget()
             }
+        }
+        scope.launch(Dispatchers.Main) {
+            AppSettings.lyricsOffsetMs.drop(1).collect { updateWidget() }
+        }
+        if (colorOs != null) {
             // The lyrics are kept either way, so the switch only has to have
             // the session read its metadata again, with or without them.
             scope.launch(Dispatchers.Main) {
@@ -121,8 +128,11 @@ internal class ServiceLyrics(
     }
 
     fun load() {
+        serviceLyricsJob?.cancel()
+        serviceLyricsJob = null
         val currentSong = player()?.currentMediaItem?.toSong() ?: run {
             serviceLyrics = null
+            LyricsWidget.show(null)
             stopTicker()
             colorOs?.clear()
             return
@@ -142,7 +152,7 @@ internal class ServiceLyrics(
         val colorOsToken = colorOs?.select(currentSong)
         takePlayerLyrics(OriginOsMusicCard.playerLyrics.value)
 
-        serviceLyricsJob?.cancel()
+        updateWidget(loading = true)
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
             val localUri = currentSong.localUri
             var lines: List<LyricLine>? = null
@@ -165,6 +175,7 @@ internal class ServiceLyrics(
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
                 serviceLyricsFor = currentSong.videoId
+                serviceLyricsJob = null
                 if (colorOs != null && colorOsToken != null && colorOsFromPlayer != colorOsToken &&
                     colorOs.accept(colorOsToken, lines?.let { ColorOsLyrics.lrcOf(it) })
                 ) {
@@ -187,6 +198,7 @@ internal class ServiceLyrics(
     }
 
     fun startTicker() {
+        if (!AppSettings.syncedLyrics.value) return
         if (OriginOsMusicCard.isSupportedDevice() && originLyricsTickerJob?.isActive != true) {
             originLyricsTickerJob = scope.launch(Dispatchers.Main) {
                 while (isActive) {
@@ -216,6 +228,7 @@ internal class ServiceLyrics(
     }
 
     fun update() {
+        updateWidget()
         val exoPlayer = player() ?: return
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         // Between a track change and its own lookup, the last track's lines
@@ -278,8 +291,24 @@ internal class ServiceLyrics(
         if (colorOs.accept(token, ColorOsLyrics.lrcOf(shown.lines))) onColorOsLyricsChanged()
     }
 
+    private fun updateWidget(loading: Boolean = serviceLyricsJob?.isActive == true) {
+        val active = player() ?: return LyricsWidget.show(null)
+        val item = active.currentMediaItem ?: return LyricsWidget.show(null)
+        val picked = OriginOsMusicCard.playerLyrics.value?.takeIf { it.trackKey == item.mediaId }
+        val lines = picked?.lines ?: serviceLyrics?.takeIf { serviceLyricsFor == item.mediaId }
+        val position = (loopPositionMs() ?: active.currentPosition) - AppSettings.lyricsOffsetMs.value
+        LyricsWidget.show(
+            widgetLyricFrame(
+                item.mediaMetadata.title?.toString().orEmpty(),
+                item.mediaMetadata.artist?.toString().orEmpty(),
+                lines, position.coerceAtLeast(0), AppSettings.syncedLyrics.value, loading,
+            ),
+        )
+    }
+
     /** The service is going. */
     fun release() {
+        LyricsWidget.show(null)
         originLyricsTickerJob?.cancel()
         originLyricsTickerJob = null
         currentOriginOsExtras = null

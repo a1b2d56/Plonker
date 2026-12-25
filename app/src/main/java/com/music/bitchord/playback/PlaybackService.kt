@@ -2339,10 +2339,9 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.lyricsSources,
                 AppSettings.lyricsSourceOrder,
                 AppSettings.prioritizeSyllableSync,
-            ) { synced, sources, order, prio ->
-                synced to sources
-            }.distinctUntilChanged().collect {
+            ) { _, _, _, _ -> Unit }.collect {
                 lyrics.load()
+                if (player?.isPlaying == true) lyrics.startTicker()
             }
         }
         scope.launch {
