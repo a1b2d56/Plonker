@@ -113,7 +113,7 @@ fun ListenBrainzTokenAlert(
                 onValueChange = onTokenInputChange,
                 placeholder = stringResource(R.string.api_token),
                 isPassword = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardOptions = credentialKeyboardOptions(),
                 keyboardActions = KeyboardActions(onDone = { onSave() }),
             )
         }
@@ -229,7 +229,7 @@ fun DiscordTokenAlert(
                 placeholder = stringResource(R.string.token),
                 enabled = !loading,
                 isPassword = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardOptions = credentialKeyboardOptions(),
                 keyboardActions = KeyboardActions(onDone = { if (tokenInput.isNotBlank()) onSave() }),
             )
         }
@@ -331,6 +331,14 @@ data class EditorField(
     val placeholder: String,
     val keyboardType: KeyboardType = KeyboardType.Text,
     val isPassword: Boolean = false,
+) {
+    override fun toString() = "EditorField(redacted)"
+}
+
+internal fun credentialKeyboardOptions(action: ImeAction = ImeAction.Done) = KeyboardOptions(
+    keyboardType = KeyboardType.Password,
+    autoCorrectEnabled = false,
+    imeAction = action,
 )
 
 /**
@@ -402,16 +410,18 @@ fun ServerEditorAlert(
             }
             fields.forEachIndexed { index, field ->
                 if (index > 0) Spacer(Modifier.height(8.dp))
+                val action = if (index == fields.lastIndex) ImeAction.Done else ImeAction.Next
                 PillTextField(
                     value = field.value,
                     onValueChange = field.onChange,
                     placeholder = field.placeholder,
                     enabled = !testing,
                     isPassword = field.isPassword,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = field.keyboardType,
-                        imeAction = if (index == fields.lastIndex) ImeAction.Done else ImeAction.Next,
-                    ),
+                    keyboardOptions = if (field.isPassword) {
+                        credentialKeyboardOptions(action)
+                    } else {
+                        KeyboardOptions(keyboardType = field.keyboardType, imeAction = action)
+                    },
                     keyboardActions = KeyboardActions(
                         onDone = { if (canSubmit && !testing) onSave() },
                     ),
@@ -465,7 +475,9 @@ data class FieldConfig(
     val placeholder: String,
     val keyboardType: KeyboardType = KeyboardType.Text,
     val isPassword: Boolean = false,
-)
+) {
+    override fun toString() = "FieldConfig(redacted)"
+}
 
 /**
  * A server editor that owns its own state: field values, the last test

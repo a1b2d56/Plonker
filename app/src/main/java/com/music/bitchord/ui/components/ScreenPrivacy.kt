@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -10,6 +11,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 internal class ScreenPrivacy(private val window: Window) {
     private var sensitiveScreens = 0
     private var blockAll = false
+    private var originalTouchFilter = false
+    private var originalCaptureMode = View.IMPORTANT_FOR_CONTENT_CAPTURE_AUTO
 
     fun setBlockAll(block: Boolean) {
         blockAll = block
@@ -17,13 +20,30 @@ internal class ScreenPrivacy(private val window: Window) {
     }
 
     fun enter() {
-        sensitiveScreens++
+        if (++sensitiveScreens != 1) return
         update()
+        val root = window.decorView
+        originalTouchFilter = root.filterTouchesWhenObscured
+        originalCaptureMode = root.importantForContentCapture
+        root.filterTouchesWhenObscured = true
+        root.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        hideOverlays(true)
     }
 
     fun leave() {
-        sensitiveScreens--
+        if (--sensitiveScreens != 0) return
+        window.decorView.filterTouchesWhenObscured = originalTouchFilter
+        window.decorView.importantForContentCapture = originalCaptureMode
+        hideOverlays(false)
         update()
+    }
+
+    private fun hideOverlays(hide: Boolean) {
+        try {
+            window.setHideOverlayWindows(hide)
+        } catch (_: SecurityException) {
+            // Retain the touch filter and secure flag on builds that deny this permission.
+        }
     }
 
     private fun update() {
