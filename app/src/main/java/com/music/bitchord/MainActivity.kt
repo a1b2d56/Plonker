@@ -408,7 +408,7 @@ class MainActivity : AppCompatActivity() {
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
             val reduceAnimationRoot by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
             val motionPaceRoot by AppSettings.motionPace.collectAsStateWithLifecycle()
-            val iosOverscrollFactory = rememberIosOverscrollFactory()
+            val iosOverscrollFactory = if (reduceAnimationRoot) null else rememberIosOverscrollFactory(motionPaceRoot)
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
             val composeView = LocalView.current
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {

@@ -70,7 +70,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -138,8 +137,9 @@ internal fun computeFoldCapsuleStretch(
     velocity: Float,
 ): FoldCapsuleStretch {
     val clamped = rawFold.coerceIn(0f, 1f)
-    val grown = clamped.toDouble().pow(0.6).toFloat() * (1f + abs(rawFold - clamped) * 2f)
-    val stretch = (abs(velocity) * 0.045f).coerceIn(0f, 0.28f)
+    val grown = clamped.toDouble().pow(0.6).toFloat()
+    // Taper the stretch to zero at full size, even if the fold is interrupted.
+    val stretch = minOf(abs(velocity) * 0.01f, 0.05f, (1f - grown) * 0.5f)
     return FoldCapsuleStretch(
         scaleX = grown * (1f + stretch),
         scaleY = grown * (1f - stretch * 0.6f),
@@ -273,6 +273,7 @@ fun FloatingTabBar(
             fold.animateTo(
                 targetValue = target,
                 animationSpec = MornyeMotion.glassMorphSpring<Float>(pace = pace),
+                initialVelocity = MornyeMotion.GLASS_MORPH.settleVelocity(target - fold.value, fold.velocity, pace),
             )
         }
     }
@@ -763,7 +764,7 @@ private fun FoldableExpandedTabs(
     val pace = rememberMotionPace()
     val reduceAnimation = rememberReduceMotion()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val selectionSpec: AnimationSpec<Float> = MornyeMotion.snappySpring(pace = pace, reduceMotion = reduceAnimation)
+    val selectionSpec: AnimationSpec<Float> = MornyeMotion.controlSpec(245, pace, reduceAnimation)
     val haptics = rememberHaptics()
 
     val coroutineScope = rememberCoroutineScope()
@@ -795,7 +796,6 @@ private fun FoldableExpandedTabs(
     } else {
         0f
     }
-    pill.stepDp = tabStepPx / density.density
     val currentTabStepPx by rememberUpdatedState(tabStepPx)
     val currentIsRtl by rememberUpdatedState(isRtl)
     val currentTabs by rememberUpdatedState(tabs)
@@ -804,11 +804,9 @@ private fun FoldableExpandedTabs(
     val contentPadding = sizes.tabBarContentPadding
     val padLeftPx = with(density) { contentPadding.calculateLeftPadding(layoutDirection).toPx() }
     val padTopPx = with(density) { contentPadding.calculateTopPadding().toPx() }
-    val padBottomPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
     val rowHeightPx = rowSize.height.toFloat()
     val restSize = Size(tabWidthPx, rowHeightPx)
-    val liftedHeightPx = rowHeightPx + padTopPx + padBottomPx +
-        with(density) { PILL_GROW_HEIGHT.toPx() }
+    val liftedHeightPx = rowHeightPx + with(density) { PILL_GROW_HEIGHT.toPx() }
     val liftedSize = if (rowHeightPx > 0f) {
         Size(liftedHeightPx * tabWidthPx / rowHeightPx, liftedHeightPx)
     } else {
@@ -863,12 +861,6 @@ private fun FoldableExpandedTabs(
                     .graphicsLayer {
                         val amount = computeFoldAmount(foldValue())
                         alpha = if (amount >= 1f) 0f else 1f
-                        val lift = maxOf(pill.liftX, pill.liftY).coerceIn(0f, 1.35f)
-                        if (lift > 0f && !reduceAnimation && amount < 0.05f) {
-                            transformOrigin = TransformOrigin.Center
-                            scaleX = 1f + 0.025f * lift
-                            scaleY = 1f + 0.06f * lift
-                        }
                     }
                     .shadow(
                         shape = shapes.tabBarShape,
@@ -895,14 +887,7 @@ private fun FoldableExpandedTabs(
             if (showPill && (!glassPill || pill.isFlat)) {
                 val pillPlacementModifier = Modifier.pillPlacement(
                     center = { pillCenterInRow(pill.position) },
-                    size = {
-                        val lifted = pill.liveSize(restSize, liftedSize)
-                        val lag = abs(pill.index.toFloat() - pill.position).coerceIn(0f, 1f)
-                        Size(
-                            lifted.width * (1f + lag * 0.14f),
-                            lifted.height * (1f - lag * 0.07f),
-                        )
-                    },
+                    size = { pill.liveSize(restSize, liftedSize) },
                 )
                 FlatSelectionPill(
                     color = colors.indicatorColor,
@@ -992,7 +977,7 @@ private fun FoldableExpandedTabs(
                 tabs.forEach { tab ->
                     val isSelected = tab.key == selectedTabKey
                     val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.08f else 1f,
+                        targetValue = if (isSelected) 1.035f else 1f,
                         animationSpec = selectionSpec,
                         label = "glassTabScale",
                     )
@@ -1280,7 +1265,7 @@ object FloatingTabBarDefaults {
 }
 
 /** The furthest, in tab steps, a held pill stretches past the first or last tab. */
-internal const val PILL_EDGE_OVERSHOOT = 0.12f
+internal const val PILL_EDGE_OVERSHOOT = 0.065f
 
 /**
  * Where a held selection pill stands, in tab steps, after the finger has

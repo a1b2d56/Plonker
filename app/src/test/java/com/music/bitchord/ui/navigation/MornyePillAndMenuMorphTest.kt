@@ -8,11 +8,24 @@ import com.music.bitchord.ui.components.floatingtabbar.computeFoldCapsuleStretch
 import com.music.bitchord.ui.components.floatingtabbar.computeFoldTabContentOpacity
 import com.music.bitchord.ui.components.floatingtabbar.computeFoldTargets
 import com.music.bitchord.ui.components.smoothStepFraction
+import com.music.bitchord.ui.utils.rubberBand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MornyePillAndMenuMorphTest {
+
+    @Test
+    fun `list edge resistance is symmetric and capped relative to the viewport`() {
+        assertEquals(0f, rubberBand(0f, 1000f), 0f)
+        var previous = 0f
+        for (distance in listOf(1f, 40f, 250f, 1000f, 10000f)) {
+            val offset = rubberBand(distance, 1000f)
+            assertTrue(offset > previous && offset < 140f)
+            assertEquals(-offset, rubberBand(-distance, 1000f), 0.001f)
+            previous = offset
+        }
+    }
 
     @Test
     fun `menu morph starts as circular drop at anchor and expands into rounded card`() {
@@ -175,6 +188,11 @@ class MornyePillAndMenuMorphTest {
 
         val stretched = computeFoldCapsuleStretch(rawFold = 0.8f, velocity = 4f)
         assertTrue(stretched.scaleX > stretched.scaleY)
+        for (i in 0..105) {
+            val fastFold = computeFoldCapsuleStretch(i / 100f, velocity = 20f)
+            assertTrue(fastFold.scaleX in 0f..1f)
+            assertTrue(fastFold.scaleY in 0f..1f)
+        }
         val settled = computeFoldCapsuleStretch(rawFold = 1f, velocity = 0f)
         assertEquals(1f, settled.scaleX, 0.001f)
         assertEquals(1f, settled.scaleY, 0.001f)
