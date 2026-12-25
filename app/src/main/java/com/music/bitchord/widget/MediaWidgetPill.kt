@@ -87,12 +87,12 @@ class MediaWidgetPill : AppWidgetProvider() {
          */
         private suspend fun render(context: Context, ids: IntArray) {
             val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
-            val snapshot = MediaWidgetSnapshot.load(context)
-            val key = snapshot.artworkUrl
             val resources = context.resources
             val discPx = resources.getDimensionPixelSize(R.dimen.widget_pill_art)
             val heightPx = resources.getDimensionPixelSize(R.dimen.widget_pill_height)
             for (id in ids) {
+                val snapshot = MediaWidgetSnapshot.load(context)
+                val key = snapshot.artworkUrl
                 val widthPx = widthPx(context, manager, id)
                 val cachedDisc = key?.let { MediaWidgetArt.peekCircle(it, discPx) }
                 val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx) }
@@ -108,11 +108,13 @@ class MediaWidgetPill : AppWidgetProvider() {
                     disc to (cachedBody ?: MediaWidgetArt.pill(context, snapshot.artworkUrl, widthPx, heightPx, key))
                 } ?: continue
                 val (disc, body) = drawn
+                val current = MediaWidgetSnapshot.load(context)
+                if (current.artworkUrl != key) continue
                 // A track with no cover, or one that failed, shows the
                 // placeholder disc rather than the previous track's picture.
                 lastDisc = disc
                 lastBody[id] = body
-                manager.push(id, views(context, snapshot, disc, body))
+                manager.push(id, views(context, current, disc, body))
             }
         }
 

@@ -167,10 +167,6 @@ abstract class MediaWidget : AppWidgetProvider() {
             deadline: Long?,
         ) {
             val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
-            val snapshot = MediaWidgetSnapshot.load(context)
-            // Keyed on the artwork rather than the track: two tracks off one
-            // album are one picture, so moving through an album redraws nothing.
-            val key = snapshot.artworkUrl ?: KEY_NO_ARTWORK
             for (id in ids) {
                 val budget = when (deadline) {
                     null -> RENDER_TIMEOUT_MS
@@ -180,6 +176,9 @@ abstract class MediaWidget : AppWidgetProvider() {
                 // showing, which is the same thing they would keep if their
                 // render had timed out.
                 if (budget <= 0L) return
+                // Another widget's artwork may have taken several seconds.
+                val snapshot = MediaWidgetSnapshot.load(context)
+                val key = snapshot.artworkUrl ?: KEY_NO_ARTWORK
                 withTimeoutOrNull(budget) { render(context, manager, id, snapshot, key, fallbackWidthDp) }
             }
         }
@@ -194,6 +193,10 @@ abstract class MediaWidget : AppWidgetProvider() {
         ) {
             val size = measure(context, manager, id, fallbackWidthDp)
             val style = WidgetStyleStore.get(context, id)
+            // A newer song, button press or style change may have finished rendering first.
+            fun currentSnapshot(): MediaWidgetSnapshot? = MediaWidgetSnapshot.load(context).takeIf {
+                it.artworkUrl == snapshot.artworkUrl && WidgetStyleStore.get(context, id) == style
+            }
             if (style == WidgetStyle.CLASSIC) {
                 val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
                 if (cached == null) {
@@ -208,8 +211,9 @@ abstract class MediaWidget : AppWidgetProvider() {
                     key = key,
                     cornerRadiusPx = size.cornerRadiusPx,
                 )
+                val current = currentSnapshot() ?: return
                 lastArt[id] = art
-                manager.push(id, buildViews(context, snapshot, size.wide, style, art, null))
+                manager.push(id, buildViews(context, current, size.wide, style, art, null))
             } else {
                 val discPx = (minOf(size.widthPx, size.heightPx) * 0.52f).roundToInt().coerceAtLeast(1)
                 val cachedBg = MediaWidgetArt.peekPill(key, size.widthPx, size.heightPx)
@@ -230,9 +234,10 @@ abstract class MediaWidget : AppWidgetProvider() {
                     sizePx = discPx,
                     key = key,
                 )
+                val current = currentSnapshot() ?: return
                 lastArt[id] = art
-                if (disc != null) lastDisc[id] = disc
-                manager.push(id, buildViews(context, snapshot, size.wide, style, art, disc))
+                if (disc == null) lastDisc.remove(id) else lastDisc[id] = disc
+                manager.push(id, buildViews(context, current, size.wide, style, art, disc))
             }
         }
 
@@ -245,6 +250,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             style: WidgetStyle,
             art: Bitmap?,
             disc: Bitmap?,
+            preview: Boolean = false,
         ): RemoteViews {
             val layout = when (style) {
                 WidgetStyle.CLASSIC -> if (wide) R.layout.widget_media_wide else R.layout.widget_media_compact
@@ -288,9 +294,6 @@ abstract class MediaWidget : AppWidgetProvider() {
                 ),
             )
 
-            val open = openPlayer(context)
-            views.setOnClickPendingIntent(R.id.widget_root, open)
-
             if (style == WidgetStyle.CONTROLS) {
                 views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.GONE)
                 views.setImageViewResource(
@@ -311,6 +314,11 @@ abstract class MediaWidget : AppWidgetProvider() {
                     context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
                 )
             }
+
+            // The entire preview card selects a style. Its buttons must never control playback.
+            if (preview) return views
+            val open = openPlayer(context)
+            views.setOnClickPendingIntent(R.id.widget_root, open)
 
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
@@ -410,7 +418,7 @@ abstract class MediaWidget : AppWidgetProvider() {
         )
 
         /**
-         * The size to draw this instance at, in bitmap pixels.
+         * Launcher size in dp, shared by the picker and the bitmap renderer.
          *
          * The options bundle reports a range, not a size: the smallest the host
          * will make the widget in one orientation and the largest in the other.
@@ -420,12 +428,12 @@ abstract class MediaWidget : AppWidgetProvider() {
          * `fitXY`, and a vertical stretch is the one that shows, because it slides
          * the baked blur out of line with the band drawn over it.
          */
-        private fun measure(
+        internal fun dimensionsDp(
             context: Context,
             manager: AppWidgetManager,
             id: Int,
             fallbackWidthDp: Int,
-        ): WidgetSize {
+        ): android.util.Size {
             val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
             val landscape =
                 context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -443,7 +451,18 @@ abstract class MediaWidget : AppWidgetProvider() {
                     AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
                 },
             )?.takeIf { it > 0 } ?: FALLBACK_HEIGHT_DP
+            return android.util.Size(widthDp, heightDp)
+        }
 
+        private fun measure(
+            context: Context,
+            manager: AppWidgetManager,
+            id: Int,
+            fallbackWidthDp: Int,
+        ): WidgetSize {
+            val dimensions = dimensionsDp(context, manager, id, fallbackWidthDp)
+            val widthDp = dimensions.width
+            val heightDp = dimensions.height
             val wide = widthDp >= WIDE_LAYOUT_MIN_DP
             val resources = context.resources
             val density = resources.displayMetrics.density

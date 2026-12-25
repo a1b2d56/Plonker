@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -61,13 +64,25 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
         }
 
         val initialStyle = WidgetStyleStore.get(this, appWidgetId)
-        val snapshot = MediaWidgetSnapshot.load(this)
+        val saved = MediaWidgetSnapshot.load(this)
+        val snapshot = if (saved.hasTrack) saved else MediaWidgetSnapshot.EMPTY.copy(
+            mediaId = "preview",
+            title = getString(R.string.widget_preview_title),
+            artist = getString(R.string.widget_preview_artist),
+            canLike = true,
+            hasPrevious = true,
+            hasNext = true,
+        )
+        val manager = AppWidgetManager.getInstance(this)
         val providerClass = runCatching {
-            AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.className
+            manager.getAppWidgetInfo(appWidgetId)?.provider?.className
         }.getOrNull()
-        val wide = providerClass == MediaWidgetWide::class.java.name
-        val previewWidthDp = if (wide) 280 else 156
-        val previewHeightDp = 128
+        val dimensions = MediaWidget.dimensionsDp(
+            this, manager, appWidgetId, if (providerClass == MediaWidgetWide::class.java.name) 280 else 156,
+        )
+        val wide = dimensions.width >= MediaWidget.WIDE_LAYOUT_MIN_DP
+        val previewWidthDp = dimensions.width.coerceIn(110, 340)
+        val previewHeightDp = dimensions.height.coerceIn(96, 180)
 
         setContent {
             val themeMode = AppSettings.themeMode.value
@@ -167,7 +182,11 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
                                     fontWeight = if (selected) FontWeight.W700 else FontWeight.W600,
                                 )
                                 AndroidView(
-                                    factory = { ctx -> FrameLayout(ctx) },
+                                    factory = { ctx ->
+                                        FrameLayout(ctx).apply {
+                                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                                        }
+                                    },
                                     update = { frame ->
                                         frame.removeAllViews()
                                         val remote = MediaWidget.buildViews(
@@ -177,12 +196,14 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
                                             style = style,
                                             art = art,
                                             disc = disc,
+                                            preview = true,
                                         )
                                         val view = remote.apply(frame.context, frame)
                                         frame.addView(view)
                                     },
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .align(Alignment.CenterHorizontally)
+                                        .width(previewWidthDp.dp)
                                         .height(previewHeightDp.dp)
                                         .clip(RoundedCornerShape(16.dp)),
                                 )
