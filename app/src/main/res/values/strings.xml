@@ -537,6 +537,7 @@
     <string name="reduce_animation">Reduce animation</string>
     <string name="reduce_animation_subtitle">Turns off player gradients, shimmers and animated covers</string>
     <string name="animation_speed">Animation speed</string>
+    <string name="predictive_back_gestures">Predictive back gestures</string>
     <string name="reduce_dynamic_blur">Reduce dynamic blur</string>
     <string name="reduce_dynamic_blur_subtitle">Uses solid fills instead of blur</string>
     <string name="reduce_dynamic_blur_battery_saver">On while Battery Saver is on</string>

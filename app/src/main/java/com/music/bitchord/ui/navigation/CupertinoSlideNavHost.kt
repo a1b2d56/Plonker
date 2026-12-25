@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -30,6 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,6 +48,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.CardZoomBounds
 import com.music.bitchord.ui.components.CardZoomPose
 import com.music.bitchord.ui.components.LocalCardZoomRegistry
@@ -72,7 +75,11 @@ internal const val CUPERTINO_UNDERLAY_DIM_ALPHA = 0.14f
 internal const val CUPERTINO_EDGE_SHADOW_ALPHA = 0.18f
 internal const val CUPERTINO_DRAG_COMMIT_FRACTION = 0.35f
 internal const val CUPERTINO_DRAG_FLING_DP_PER_SEC = 900f
-internal const val CUPERTINO_HORIZONTAL_PREDICTIVE_MAX = 0.85f
+
+private fun Modifier.backSlideCorners(enabled: Boolean, displacement: Float): Modifier =
+    if (enabled && displacement > 0f) {
+        clip(RoundedCornerShape(28.dp * horizontalBackCornerFraction(displacement)))
+    } else this
 
 internal fun decideTransitionKind(
     initialKey: String,
@@ -148,6 +155,7 @@ private class ActiveTransition<T>(
     val zoomBounds: CardZoomBounds?,
     val frozenSwipePose: CardZoomPose?,
     val progress: Animatable<Float, *>,
+    val predictiveSlide: Boolean = false,
 )
 
 private enum class InteractiveKind {
@@ -447,6 +455,7 @@ fun <T> CupertinoSlideNavHost(
                 // reverse zoom in that case, just like the toolbar Back button.
                 frozenSwipePose = pop.cardPose,
                 progress = anim,
+                predictiveSlide = pop.interaction == InteractiveKind.PREDICTIVE_BACK && pop.swipeProgress > 0f,
             )
             handoffPopTargetKey = pop.underlayKey
             pendingTransition = transition
@@ -460,7 +469,7 @@ fun <T> CupertinoSlideNavHost(
                 MornyeMotion.progressSpringSpec(MornyeMotion.STANDARD, latestPace, latestReduceMotion)
             }
             // Run on CupertinoSlideNavHost's own scope rather than PredictiveBackHandler/pointerInput's
-            // ephemeral coroutine so disabling predictiveBackEnabled on pop does not cancel the spring.
+            // ephemeral coroutine so leaving the destination does not cancel the spring.
             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 try {
                     anim.animateTo(
@@ -502,41 +511,47 @@ fun <T> CupertinoSlideNavHost(
                                 maxCornerRadiusPx = cardSwipeMaxCornerPx,
                             )
                         }
-                        state.topPresence = 1f - value
+                        if (interactivePop === pop) state.topPresence = 1f - value
                     }
                 } finally {
-                    interactivePop = null
-                    state.isTransitioning = false
-                    state.topPresence = 1f
+                    // A quick second swipe may already own the foreground.
+                    if (interactivePop === pop) {
+                        interactivePop = null
+                        state.isTransitioning = false
+                        state.topPresence = 1f
+                    }
                 }
             }
         }
     }
 
-    val gesturesEnabled = canPop && !disableGestures && pendingTransition == null && previousFor(current) != null
-    val predictiveBackEnabled = canPop && !disableGestures && previousFor(current) != null
+    val handlesBack = canPop && !disableGestures && previousFor(current) != null
+    val gesturesEnabled = handlesBack && pendingTransition == null
+    val latestHandlesBack by rememberUpdatedState(handlesBack)
 
-    PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
-        val pop = if (pendingTransition == null && !latestReduceMotion) startInteractivePop() else null
+    PredictiveBackHandler(enabled = handlesBack) { events ->
+        val pop = if (pendingTransition == null && !latestReduceMotion && AppSettings.predictiveBack.value) {
+            startInteractivePop()
+        } else null
         if (pop == null) {
             events.collect { }
-            if (canPop && !disableGestures) {
+            if (latestHandlesBack && keyOf(latestCurrent) == currentKey) {
                 latestOnCommitPop()
             }
             return@PredictiveBackHandler
         }
         pop.interaction = InteractiveKind.PREDICTIVE_BACK
-        interactivePop = pop
-        state.isTransitioning = true
+        var started = false
         var backCommitted = false
         try {
             events.collect { event ->
-                val maxPreview = if (pop.kind == CupertinoNavTransitionKind.CARD_ZOOM) {
-                    1f
-                } else {
-                    CUPERTINO_HORIZONTAL_PREDICTIVE_MAX
-                }
                 val raw = event.progress.coerceIn(0f, 1f)
+                if (!started) {
+                    if (raw == 0f || !latestHandlesBack || keyOf(latestCurrent) != pop.targetKey) return@collect
+                    started = true
+                    interactivePop = pop
+                    state.isTransitioning = true
+                }
                 val touchY = if (hostHeightPx > 1f) (event.touchY / hostHeightPx).coerceIn(0f, 1f) else 0.5f
                 val leftEdge = event.swipeEdge != BackEventCompat.EDGE_RIGHT
                 pop.swipeEdgeLeft = leftEdge
@@ -544,7 +559,7 @@ fun <T> CupertinoSlideNavHost(
                 pop.swipeProgress = if (pop.kind == CupertinoNavTransitionKind.CARD_ZOOM) {
                     raw
                 } else {
-                    raw * maxPreview
+                    raw * CUPERTINO_HORIZONTAL_PREDICTIVE_MAX
                 }
                 if (pop.kind == CupertinoNavTransitionKind.CARD_ZOOM) {
                     pop.cardPose = computePredictiveCardZoomBackPose(
@@ -558,9 +573,14 @@ fun <T> CupertinoSlideNavHost(
                 }
             }
             backCommitted = true
-            finishInteractiveHandoff(pop, commit = true)
+            if (interactivePop === pop) {
+                finishInteractiveHandoff(pop, commit = latestHandlesBack && keyOf(latestCurrent) == pop.targetKey)
+            } else if (!started && latestHandlesBack && keyOf(latestCurrent) == pop.targetKey) {
+                // A button press has no preview. Let normal navigation animate the pop.
+                latestOnCommitPop()
+            }
         } catch (ce: CancellationException) {
-            if (!backCommitted) {
+            if (!backCommitted && interactivePop === pop) {
                 finishInteractiveHandoff(pop, commit = false)
             }
             throw ce
@@ -714,7 +734,11 @@ fun <T> CupertinoSlideNavHost(
                                         ),
                                 )
                             }
-                            Box(Modifier.fillMaxSize().background(pageBackgroundColor)) {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .backSlideCorners(active.predictiveSlide, 1f - p)
+                                    .background(pageBackgroundColor),
+                            ) {
                                 overSlot()
                             }
                         }
@@ -835,7 +859,11 @@ fun <T> CupertinoSlideNavHost(
                                     ),
                             )
                         }
-                        Box(Modifier.fillMaxSize().background(pageBackgroundColor)) {
+                        Box(
+                            Modifier.fillMaxSize()
+                                .backSlideCorners(popState.interaction == InteractiveKind.PREDICTIVE_BACK, 1f - p)
+                                .background(pageBackgroundColor),
+                        ) {
                             targetSlot()
                         }
                     }

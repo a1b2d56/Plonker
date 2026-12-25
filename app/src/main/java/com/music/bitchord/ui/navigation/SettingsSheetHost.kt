@@ -171,6 +171,7 @@ fun SettingsSheetHost(
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var dragReturn by remember { mutableStateOf<Job?>(null) }
     var predictiveProgress by remember { mutableFloatStateOf(0f) }
+    var predictiveReturn by remember { mutableStateOf<Job?>(null) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     var pendingDismissVelocity by remember { mutableFloatStateOf(0f) }
     var isAnimatingOut by remember { mutableStateOf(false) }
@@ -220,6 +221,7 @@ fun SettingsSheetHost(
 
     LaunchedEffect(hasRoutes) {
         dragReturn?.cancel()
+        predictiveReturn?.cancel()
         if (hasRoutes) {
             isAnimatingOut = false
             predictiveProgress = 0f
@@ -309,12 +311,15 @@ fun SettingsSheetHost(
     PredictiveBackHandler(
         enabled = isVisibleInTree && !blockingRegistry.hasBlockingOverlay,
     ) { events ->
+        predictiveReturn?.cancel()
+        val preview = AppSettings.predictiveBack.value && !latestReduceMotion
+        val start = predictiveProgress
         var handled = false
         try {
             events.collect { event ->
                 val atRoot = settingsNavigator.entries.size <= 1 && retainedEntries.size <= 1
-                predictiveProgress = if (!latestReduceMotion && atRoot && latestHasRoutes) {
-                    event.progress.coerceIn(0f, 1f)
+                predictiveProgress = if (preview && atRoot && latestHasRoutes) {
+                    start + (1f - start) * event.progress.coerceIn(0f, 1f)
                 } else {
                     0f
                 }
@@ -334,17 +339,19 @@ fun SettingsSheetHost(
                 }
             }
         } catch (ce: CancellationException) {
-            if (!handled) {
-                val anim = Animatable(predictiveProgress)
-                anim.animateTo(
-                    targetValue = 0f,
-                    animationSpec = MornyeMotion.standardSpring(
-                        pace = latestPace,
-                        reduceMotion = latestReduceMotion,
-                        visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD,
-                    ),
-                ) {
-                    predictiveProgress = value
+            if (!handled && predictiveProgress > 0f) {
+                // The cancelled gesture can no longer run a suspending animation.
+                predictiveReturn = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    Animatable(predictiveProgress).animateTo(
+                        targetValue = 0f,
+                        animationSpec = MornyeMotion.fastSpring(
+                            pace = latestPace,
+                            reduceMotion = latestReduceMotion,
+                            visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD,
+                        ),
+                    ) {
+                        predictiveProgress = value
+                    }
                 }
             }
             throw ce

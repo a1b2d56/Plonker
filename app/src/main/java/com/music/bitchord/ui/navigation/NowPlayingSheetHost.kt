@@ -1,6 +1,6 @@
 package com.music.bitchord.ui.navigation
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +61,7 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.music.bitchord.SNAPSHOT_RELEASE_DELAY_MS
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.DacVolumeKeys
 import com.music.bitchord.ui.components.IosMenuPopover
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
@@ -207,7 +208,26 @@ fun NowPlayingSheetHost(
         // Composed ahead of the player, so the player's own handlers —
         // the lyrics and the queue putting themselves away first — are
         // newer and are asked before this one.
-        BackHandler(enabled = !reduceMotion) { motion.close() }
+        PredictiveBackHandler(enabled = !reduceMotion) { events ->
+            val menuWasOpen = menuItem() != null
+            val preview = AppSettings.predictiveBack.value && !menuWasOpen
+            val start = motion.backProgress
+            try {
+                events.collect { event ->
+                    if (preview) motion.previewBack(lerp(start, 1f, event.progress))
+                }
+            } catch (cancelled: CancellationException) {
+                motion.cancelBackPreview()
+                throw cancelled
+            }
+            // Button Back completes with no progress and takes the ordinary close path.
+            if (menuWasOpen || menuItem() != null) {
+                motion.cancelBackPreview()
+                onMenuDismiss()
+            } else {
+                motion.close()
+            }
+        }
         // Keeps a sheet still "settling" after a lyrics or queue
         // scroll from taking the next touch meant for that list.
         // See [PlayerSheetMotion.attachWindow].
@@ -226,13 +246,17 @@ fun NowPlayingSheetHost(
         // fallback if the new pill hasn't been placed yet.
         val openingPill = remember(activeDock, hostSize) { activeDock?.miniSurfaceOnScreen() }
         val returning by remember(motion) {
-            derivedStateOf { motion.closing || (!motion.holding && motion.rawSheetOffset() > 0.5f) }
+            derivedStateOf {
+                motion.closing || motion.backProgress > 0f ||
+                    (!motion.holding && motion.rawSheetOffset() > 0.5f)
+            }
         }
         val pillScreen = remember(activeDock, hostSize, returning) {
             activeDock?.miniSurfaceOnScreen() ?: openingPill
         }
         val pillCornerPx = with(sheetDensity) { (activeDock?.miniSurfaceCorner() ?: 28.dp).toPx() }
         val surfaceDragCornerPx = with(sheetDensity) { 32.dp.toPx() }
+        val backCornerPx = with(sheetDensity) { 28.dp.toPx() }
         val hasPillTarget = !reduceMotion && pillScreen != null
         SideEffect { dock.surfaceMorphActive = hasPillTarget }
         DisposableEffect(dock) {
@@ -260,24 +284,31 @@ fun NowPlayingSheetHost(
                     // during programmatic holds AND during active downward drags so the player
                     // warps continuously back toward the mini-player pill instead of sliding off-screen.
                     .offset {
-                        if (hasPillTarget) {
+                        val y = if (hasPillTarget) {
                             val rawY = motion.rawSheetOffset()
                             motion.sampleExternalOffset(rawY)
-                            IntOffset(0, -rawY.roundToIntCompat())
+                            -rawY.roundToIntCompat()
                         } else {
-                            IntOffset(0, motion.contentOffsetPx())
+                            motion.contentOffsetPx()
                         }
+                        // Move both the sheet and its sibling artwork canvas once.
+                        val drop = if (motion.backProgress > 0f) {
+                            playerBackDropPx(motion.backProgress, dock.sheetTravel, dock.openFraction())
+                        } else 0f
+                        IntOffset(0, y + drop.roundToIntCompat())
                     }
                     // The dim behind the player, from the window's top to
                     // its bottom whatever the player's offset, and as deep
                     // as the player is open.
                     .drawBehind {
                         val open = dock.openFraction()
-                        if (!reduceMotion && open > 0f && !(open >= 1f && (hasPillTarget || dock.attached))) {
+                        val back = motion.backProgress
+                        if (!reduceMotion && open > 0f && (back > 0f || open < 1f || !(hasPillTarget || dock.attached))) {
                             val top = if (hasPillTarget) 0f else (motion.position().takeUnless { it.isNaN() } ?: 0f)
+                            val drop = playerBackDropPx(back, dock.sheetTravel, open).roundToIntCompat()
                             drawRect(
-                                color = Color.Black.copy(alpha = PLAYER_SCRIM_ALPHA * open),
-                                topLeft = Offset(0f, -top.toInt().toFloat()),
+                                color = Color.Black.copy(alpha = PLAYER_SCRIM_ALPHA * playerBackScrim(open, back)),
+                                topLeft = Offset(0f, -top.toInt().toFloat() - drop),
                                 size = Size(size.width, size.height),
                             )
                         }
@@ -308,10 +339,11 @@ fun NowPlayingSheetHost(
                             val w = size.width.takeIf { it > 0f } ?: hostSize.width
                             val h = size.height.takeIf { it > 0f } ?: hostSize.height
                             val origin = openScreenOrigin
+                            val backCorner = playerBackCornerPx(motion.backProgress, backCornerPx)
                             if (!reduceMotion && pillScreen != null && w > 0f && h > 0f && origin != null) {
                                 val open = dock.openFraction()
                                 val interactiveDrag = !motion.holding && open < 0.999f
-                                if (motion.holding || interactiveDrag) {
+                                if (motion.holding || interactiveDrag || backCorner > 0f) {
                                     val pillLocal = pillScreen.translate(-origin)
                                     val pose = computePlayerMorphPose(
                                         openFraction = open,
@@ -322,6 +354,7 @@ fun NowPlayingSheetHost(
                                         pillRect = pillLocal,
                                         pillCornerPx = pillCornerPx,
                                         isDismissing = motion.closing || interactiveDrag,
+                                        expandedCornerPx = backCorner,
                                     )
                                     if (pose.scaleX < 0.999f || pose.unscaledCornerPx > 0.5f || pose.offsetY > 0.5f || pose.surfaceAlpha < 0.999f) {
                                         transformOrigin = TransformOrigin(0f, 0f)
@@ -343,7 +376,7 @@ fun NowPlayingSheetHost(
                                 }
                             } else {
                                 val dragTop = motion.rawSheetOffset().coerceAtLeast(0f)
-                                val dragCorner = minOf(dragTop, surfaceDragCornerPx)
+                                val dragCorner = maxOf(backCorner, minOf(dragTop, surfaceDragCornerPx))
                                 if (dragCorner > 0.5f) {
                                     shape = MornyePlayerMorphShape(
                                         widthPx = w,
@@ -466,6 +499,7 @@ internal fun computePlayerMorphPose(
     pillRect: Rect,
     pillCornerPx: Float,
     isDismissing: Boolean = isClosing,
+    expandedCornerPx: Float = 0f,
 ): PlayerMorphPose {
     val open = openFraction.coerceIn(0f, 1f)
     val safeW = sheetWidthPx.coerceAtLeast(1f)
@@ -479,7 +513,7 @@ internal fun computePlayerMorphPose(
     val cornerPx = if (isDismissing && (!isClosing || closingStartTopPx > 0.5f)) {
         maxOf(lerp(pillCornerPx, 0f, open), minOf((1f - open) * safeH, pillCornerPx))
     } else {
-        lerp(pillCornerPx, 0f, open)
+        lerp(pillCornerPx, expandedCornerPx, open)
     }
     // Symmetric reverse of opening: keep the full card opaque (1.0) down until open <= 0.22
     // so it warps solidly into the mini-player pill instead of fading into a ghost rectangle mid-screen.

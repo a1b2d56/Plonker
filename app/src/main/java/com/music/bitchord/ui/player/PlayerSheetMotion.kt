@@ -115,6 +115,37 @@ class PlayerSheetMotion(
 
     private var settle: Job? = null
 
+    // Back previews move the whole, full-width player. Only a committed back
+    // starts the normal dock morph, so cancelling never swaps out the cover.
+    var backProgress by mutableFloatStateOf(0f)
+        private set
+    private var backReturn: Job? = null
+
+    fun previewBack(progress: Float) {
+        if (!laidOut || holding || closing || reduceMotion || rawSheetOffset() > 0.5f) return
+        backReturn?.cancel()
+        backProgress = progress.coerceIn(0f, 1f)
+        GlassMotion.sheet.moved()
+    }
+
+    fun cancelBackPreview() {
+        if (closing || backProgress <= 0f) return
+        backReturn?.cancel()
+        // The predictive handler's coroutine is already cancelled here.
+        backReturn = scope.launch {
+            animate(
+                initialValue = backProgress,
+                targetValue = 0f,
+                animationSpec = MornyeMotion.fastSpring<Float>(pace, reduceMotion),
+            ) { value, _ ->
+                backProgress = value.coerceIn(0f, 1f)
+                GlassMotion.sheet.moved()
+            }
+            backProgress = 0f
+            if (!holding) GlassMotion.sheet.settled()
+        }
+    }
+
     /**
      * Whether the player is already on its way down. A second close — back
      * pressed twice, say — restarted the slide from a standstill where it
@@ -267,6 +298,7 @@ class PlayerSheetMotion(
     /** A close caught before it finished: the player is staying up after all. */
     private fun reopening() {
         closing = false
+        cancelBackPreview()
         morphDismissStartTop = 0f
         passTouchesThrough(false)
         window?.setWindowAnimations(windowAnimations)
@@ -275,6 +307,7 @@ class PlayerSheetMotion(
     /** From the sheet: whatever asked for it to hide, this is how it goes. */
     fun close() {
         if (!shown() || closing) return
+        backReturn?.cancel()
         closing = true
         quietWindow()
         passTouchesThrough(true)
@@ -354,6 +387,8 @@ class PlayerSheetMotion(
 
     /** From the host, once the sheet has left composition. */
     fun onSheetGone() {
+        backReturn?.cancel()
+        backProgress = 0f
         closing = false
         morphDismissStartTop = 0f
         sheetSampleAt = Float.NaN

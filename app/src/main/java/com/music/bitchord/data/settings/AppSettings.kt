@@ -575,6 +575,7 @@ object AppSettings {
 
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
+    val predictiveBack = MutableStateFlow(true)
 
     val MOTION_PACE_PRESETS = listOf(0.5f, 1.0f, 1.5f, 2.0f)
     const val DEFAULT_MOTION_PACE = 1.0f
@@ -1415,6 +1416,7 @@ object AppSettings {
         blockScreenshots.value = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
+        predictiveBack.value = prefs.getBoolean(KEY_PREDICTIVE_BACK, true)
         motionPace.value = normalizeMotionPace(prefs.getFloat(KEY_MOTION_PACE, DEFAULT_MOTION_PACE))
         bedsideDimmed.value = prefs.getBoolean(KEY_BEDSIDE_DIMMED, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
@@ -2342,6 +2344,11 @@ object AppSettings {
         val editor = prefs.edit().putBoolean(KEY_REDUCE_ANIMATION, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         editor.apply()
+    }
+
+    fun setPredictiveBack(value: Boolean) {
+        predictiveBack.value = value
+        prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, value).apply()
     }
 
     fun setMotionPace(value: Float) {
@@ -3462,6 +3469,7 @@ object AppSettings {
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_MOTION_PACE = "motion_pace"
+    private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_BEDSIDE_DIMMED = "bedside_dimmed"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"

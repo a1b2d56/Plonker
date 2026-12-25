@@ -65,6 +65,7 @@ internal fun AppearanceSettingsGroup(
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val predictiveBack by AppSettings.predictiveBack.collectAsStateWithLifecycle()
     val motionPace by AppSettings.motionPace.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlurSetting.collectAsStateWithLifecycle()
     val blurReducedBySystem by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -209,6 +210,22 @@ internal fun AppearanceSettingsGroup(
                         )
                     },
                     onClick = { AppSettings.setReduceAnimation(!reduceAnimation) },
+                )
+            }
+            val predictiveBackTitle = stringResource(R.string.predictive_back_gestures)
+            row(predictiveBackTitle, "motion", "swipe", "navigation", "transitions") {
+                SettingsRow(
+                    icon = SfIcons.ArrowBack,
+                    title = predictiveBackTitle,
+                    enabled = !reduceAnimation,
+                    trailing = {
+                        IosSwitch(
+                            checked = predictiveBack,
+                            onCheckedChange = AppSettings::setPredictiveBack,
+                            enabled = !reduceAnimation,
+                        )
+                    },
+                    onClick = { AppSettings.setPredictiveBack(!predictiveBack) },
                 )
             }
             val animationSpeedTitle = stringResource(R.string.animation_speed)
