@@ -5,6 +5,9 @@
 -->
 <data-extraction-rules>
     <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <exclude domain="file" path="crash-report.txt" />
+        <exclude domain="file" path="crash-report.txt.tmp" />
+        <exclude domain="file" path="crash-report.unseen" />
         <exclude domain="sharedpref" path="bitchord_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_auth_plain.xml" />
         <exclude domain="sharedpref" path="bitchord_sources.xml" />
@@ -38,6 +41,9 @@
         <exclude domain="file" path="listening-synced" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="crash-report.txt" />
+        <exclude domain="file" path="crash-report.txt.tmp" />
+        <exclude domain="file" path="crash-report.unseen" />
         <exclude domain="sharedpref" path="bitchord_auth.xml" />
         <exclude domain="sharedpref" path="bitchord_auth_plain.xml" />
         <exclude domain="sharedpref" path="bitchord_sources.xml" />

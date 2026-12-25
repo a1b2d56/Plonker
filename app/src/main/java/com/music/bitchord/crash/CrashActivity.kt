@@ -1,11 +1,13 @@
 package com.music.bitchord.crash
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -80,7 +82,11 @@ class CrashActivity : ComponentActivity() {
     /** Android 13 and later confirm a copy themselves; [announce] does it before that. */
     private fun copy(report: String, announce: Boolean) {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.crash_report), report))
+        val clip = ClipData.newPlainText(getString(R.string.crash_report), report)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        clipboard.setPrimaryClip(clip)
         if (announce) Toast.makeText(this, R.string.crash_copied, Toast.LENGTH_SHORT).show()
     }
 

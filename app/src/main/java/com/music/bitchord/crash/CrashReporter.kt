@@ -13,8 +13,6 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.system.exitProcess
@@ -103,8 +101,8 @@ object CrashReporter {
         // let it open, the next launch still offers the report.
         File(app.filesDir, UNSEEN_FILE).createNewFile()
         if (looping || !(startedActivities > 0 || opening())) return
-        // What Android would have logged, had it been handed the crash.
-        Log.e(TAG, "FATAL EXCEPTION: ${thread.name}", error)
+        // Keep our diagnostic output to the same fields as the report.
+        Log.e(TAG, text)
         app.startActivity(
             Intent(app, CrashActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
@@ -121,7 +119,6 @@ object CrashReporter {
     }
 
     private fun describe(context: Context, thread: Thread, error: Throwable): String {
-        val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         val time = OffsetDateTime.now().withNano(0).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         return buildString {
             append(context.getString(R.string.app_name)).append(' ').append(BuildConfig.VERSION_NAME)
@@ -131,12 +128,30 @@ object CrashReporter {
             append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
             append("ABI: ").append(Build.SUPPORTED_ABIS.joinToString()).append('\n')
             append("Time: ").append(time).append('\n')
-            append("Thread: ").append(thread.name).append("\n\n")
-            if (trace.length > MAX_TRACE_CHARS) {
-                append(trace, 0, MAX_TRACE_CHARS).append("\n… (cut)\n")
-            } else {
-                append(trace)
+            // Worker names can include the current request or file path.
+            val main = thread === android.os.Looper.getMainLooper().thread
+            append("Thread: ").append(if (main) "main" else "worker").append("\n\n")
+            append(diagnosticTrace(error))
+        }
+    }
+
+    /** Exception messages, suppressed notes and arbitrary Throwable.toString() output stay private. */
+    internal fun diagnosticTrace(error: Throwable): String = buildString {
+        val seen = java.util.IdentityHashMap<Throwable, Unit>()
+        var current: Throwable? = error
+        while (current != null && seen.size < 16 && seen.put(current, Unit) == null) {
+            if (isNotEmpty()) append("Caused by: ")
+            appendLine(current.javaClass.name)
+            for (frame in current.stackTrace) {
+                if (length >= MAX_TRACE_CHARS) break
+                append("\tat ").appendLine(frame)
             }
+            if (length >= MAX_TRACE_CHARS) {
+                setLength(MAX_TRACE_CHARS)
+                appendLine("\n… (cut)")
+                break
+            }
+            current = current.cause
         }
     }
 
