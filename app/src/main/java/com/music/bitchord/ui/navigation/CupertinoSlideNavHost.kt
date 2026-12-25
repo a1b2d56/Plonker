@@ -466,7 +466,9 @@ fun <T> CupertinoSlideNavHost(
                     anim.animateTo(
                         targetValue = 0f,
                         animationSpec = spec,
-                        initialVelocity = if (transition.kind == CupertinoNavTransitionKind.HORIZONTAL) initialVelocity else 0f,
+                        initialVelocity = if (transition.kind == CupertinoNavTransitionKind.HORIZONTAL) {
+                            MornyeMotion.STANDARD.settleVelocity(-anim.value, initialVelocity, latestPace)
+                        } else 0f,
                     )
                 } finally {
                     if (generation == activeGen && pendingTransition === transition) {

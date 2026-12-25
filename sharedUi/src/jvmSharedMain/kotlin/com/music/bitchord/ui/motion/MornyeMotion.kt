@@ -21,6 +21,7 @@ import com.music.bitchord.ui.components.LocalUiMotion
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Visibility threshold for normalized 0..1 spring animations so settling never pops visually. */
 const val PROGRESS_VISIBILITY_THRESHOLD = 0.0005f
@@ -53,6 +54,13 @@ data class MornyeSpringToken(
     fun stiffnessFor(pace: Float): Float {
         val p = sanitizeMotionPace(pace)
         return baseStiffness * p * p
+    }
+
+    /** Keep a critically damped handoff moving toward its target without crossing it. */
+    fun settleVelocity(distance: Float, velocity: Float, pace: Float): Float {
+        if (!distance.isFinite() || !velocity.isFinite()) return 0f
+        val limit = distance * sqrt(stiffnessFor(pace))
+        return velocity.coerceIn(minOf(0f, limit), maxOf(0f, limit))
     }
 
     fun <T> spec(
@@ -90,15 +98,21 @@ object MornyeMotion {
     val SLOW = MornyeSpringToken(durationMs = 500, bounce = 0f)
     // Keep touch and travel distinct in speed. Both settle at the target
     // without reversing, even on surfaces large enough to show a small bounce.
-    val SNAPPY = MornyeSpringToken(durationMs = 300)
-    val CARRY = MornyeSpringToken(durationMs = 420)
-    val LANDING = MornyeSpringToken(durationMs = 400)
-    val GLASS_PRESS = MornyeSpringToken(durationMs = 250)
-    val GLASS_MORPH = MornyeSpringToken(durationMs = 380)
+    val SNAPPY = MornyeSpringToken(durationMs = 350)
+    val CARRY = MornyeSpringToken(durationMs = 480)
+    val LANDING = MornyeSpringToken(durationMs = 500)
+    val GLASS_PRESS = MornyeSpringToken(durationMs = 300)
+    val GLASS_MORPH = MornyeSpringToken(durationMs = 480)
     val EFFECTS_FAST = MornyeSpringToken(durationMs = 150, bounce = 0f)
     val EFFECTS = MornyeSpringToken(durationMs = 250, bounce = 0f)
 
     const val OVERLAY_REDUCED_FADE_MS = 110
+
+    // A new tap reverses from the current value without inheriting the previous tap's velocity.
+    private val controlEasing = CubicBezierEasing(0.2f, 0f, 0.2f, 1f)
+
+    fun controlSpec(durationMs: Int, pace: Float, reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) snap() else tween(scaleMillis(durationMs, pace), easing = controlEasing)
 
     // Give the visible resize most of the duration. A critically damped spring spends
     // much of its tail below the point where the destination has already faded out.
@@ -231,32 +245,25 @@ fun rememberMotionPace(): Float = sanitizeMotionPace(LocalMotionPace.current)
 @Composable
 fun rememberMornyeIconPopScale(
     triggerKey: Any?,
-    popScale: Float = 1.16f,
+    popScale: Float = 1.06f,
     settledScale: Float = 1f,
-    peakDurationMs: Int = 90,
+    peakDurationMs: Int = 115,
 ): Float {
     val pace = rememberMotionPace()
     val reduceMotion = rememberReduceMotion()
+    if (reduceMotion) return settledScale
     val scale = remember { Animatable(settledScale) }
     var mounted by remember { mutableStateOf(false) }
     LaunchedEffect(triggerKey) {
         if (!mounted) {
             mounted = true
-            scale.snapTo(settledScale)
             return@LaunchedEffect
         }
-        if (reduceMotion) {
-            scale.snapTo(settledScale)
-        } else {
-            scale.animateTo(
-                popScale,
-                tween(durationMillis = scaleMillis(peakDurationMs, pace), easing = FastOutSlowInEasing),
-            )
-            scale.animateTo(
-                settledScale,
-                MornyeMotion.glassPressSpring(pace = pace),
-            )
-        }
+        scale.animateTo(
+            popScale,
+            tween(durationMillis = scaleMillis(peakDurationMs, pace), easing = FastOutSlowInEasing),
+        )
+        scale.animateTo(settledScale, MornyeMotion.controlSpec(220, pace, reduceMotion))
     }
     return scale.value
 }

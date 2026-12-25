@@ -765,7 +765,7 @@ private fun QueueModeBadge(
     bottom: Boolean = false,
 ) {
     val ink = if (chrome) VibrantChromeInk else chromeWhite(0.95f)
-    val badgePop = rememberMornyeIconPopScale(triggerKey = icon, popScale = 1.16f)
+    val badgePop = rememberMornyeIconPopScale(triggerKey = icon)
     Box(
         modifier = modifier
             .queueBadgeDisc(presence, cutout = true, bottom = bottom)

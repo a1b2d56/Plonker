@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.WindowInfo
 import com.music.bitchord.ui.components.GlassMotion
 import com.music.bitchord.ui.components.MiniPlayerPull
 import com.music.bitchord.ui.motion.MornyeMotion
-import com.music.bitchord.ui.motion.MornyeSpringToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,16 +22,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
-import kotlin.math.sqrt
-
-private val PLAYER_SLIDE_TOKEN = MornyeSpringToken(durationMs = 460, bounce = 0f)
 
 /** A critically damped release can still cross the target if the initial
  * velocity exceeds the remaining distance times the spring frequency. */
-internal fun playerSlideVelocity(distance: Float, velocity: Float, pace: Float): Float {
-    val limit = distance * sqrt(PLAYER_SLIDE_TOKEN.stiffnessFor(pace))
-    return velocity.coerceIn(minOf(0f, limit), maxOf(0f, limit))
-}
+internal fun playerSlideVelocity(distance: Float, velocity: Float, pace: Float): Float =
+    MornyeMotion.SLOW.settleVelocity(distance, velocity, pace)
 
 /** Close enough to stop, in pixels — rather than a spring's whole long tail. */
 private const val SLIDE_SETTLED_PX = 0.5f
@@ -383,7 +377,7 @@ class PlayerSheetMotion(
         val slideSpec = when {
             reduceMotion -> androidx.compose.animation.core.snap()
             closing && dock.surfaceMorphActive && speed == 0f -> MornyeMotion.morphReturnSpec(pace)
-            else -> PLAYER_SLIDE_TOKEN.spec(
+            else -> MornyeMotion.SLOW.spec(
                 pace = pace,
                 visibilityThreshold = SLIDE_SETTLED_PX,
             )

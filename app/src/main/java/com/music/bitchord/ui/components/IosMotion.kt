@@ -196,7 +196,7 @@ fun <T : Any> IosModalContainer(
  */
 @Composable
 fun Modifier.iosTouchFeedback(
-    pressedScale: Float = 0.96f,
+    pressedScale: Float = TILE_PRESS_SCALE,
     onClick: (() -> Unit)? = null,
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }

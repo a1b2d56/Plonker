@@ -116,7 +116,7 @@ internal fun LikeGlyph(liked: Boolean, onToggleLike: () -> Unit) {
     val motion = LocalPlayerLikeMotion.current
     val popScale = rememberMornyeIconPopScale(
         triggerKey = liked,
-        popScale = if (liked) 1.25f else 0.88f,
+        popScale = if (liked) 1.09f else 0.96f,
     )
     TitleGlyph(
         icon = if (liked) OpalineIcons.FavoritesFill else OpalineIcons.Favorites,

@@ -1,8 +1,6 @@
 package com.music.bitchord.ui.components
 
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -35,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.HapticSettings
-import com.music.bitchord.ui.motion.Motion
+import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.motion.rememberMotionPace
 import com.music.bitchord.ui.motion.rememberReduceMotion
 import kotlinx.coroutines.flow.first
@@ -107,19 +105,10 @@ fun PillSegmentedControl(
 
         val targetLeft = selected?.let(starts::get) ?: 0f
         val targetRight = selected?.let { starts[it] + widths[it] } ?: 0f
-        val directionState = remember { booleanArrayOf(true) }
-        val lastTarget = remember { floatArrayOf(targetLeft) }
-        if (targetLeft != lastTarget[0]) {
-            directionState[0] = targetLeft > lastTarget[0]
-            lastTarget[0] = targetLeft
-        }
-        val movingRight = directionState[0]
-        val leftMotion: AnimationSpec<Float> =
-            if (movingRight) Motion.pillTrailingSpec(pace, reduceAnimation) else Motion.pillLeadingSpec(pace, reduceAnimation)
-        val rightMotion: AnimationSpec<Float> =
-            if (movingRight) Motion.pillLeadingSpec(pace, reduceAnimation) else Motion.pillTrailingSpec(pace, reduceAnimation)
-        val pillLeft by animateFloatAsState(targetLeft, leftMotion, label = "segmentLeft")
-        val pillRight by animateFloatAsState(targetRight, rightMotion, label = "segmentRight")
+        // Both edges share the same clock, including when the user skips several segments.
+        val motion = MornyeMotion.controlSpec(285, pace, reduceAnimation)
+        val pillLeft by animateFloatAsState(targetLeft, motion, label = "segmentLeft")
+        val pillRight by animateFloatAsState(targetRight, motion, label = "segmentRight")
 
         val scroll = rememberScrollState()
         // The selection centred, as far as the ends allow: there at once the

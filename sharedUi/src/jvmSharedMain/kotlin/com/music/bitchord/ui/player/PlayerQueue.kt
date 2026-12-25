@@ -1443,7 +1443,7 @@ private fun QueueModePill(
     val tap = rememberTapWindow(tapWindowMs)
     val interaction = remember { MutableInteractionSource() }
     val ink = LocalPlayerInk.current
-    val iconPop = rememberMornyeIconPopScale(triggerKey = icon to active, popScale = 1.16f)
+    val iconPop = rememberMornyeIconPopScale(triggerKey = icon to active)
     // The player's ink can turn dark over a bright sleeve; the lit glyph takes
     // whichever of black and white stands off it.
     val litGlyph = if (ink.luminance() > 0.5f) Color.Black else Color.White

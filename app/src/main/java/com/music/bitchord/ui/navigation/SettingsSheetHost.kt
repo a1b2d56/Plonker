@@ -255,7 +255,7 @@ fun SettingsSheetHost(
                             reduceMotion = reduceMotion,
                             visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD,
                         ),
-                        initialVelocity = velocity,
+                        initialVelocity = MornyeMotion.STANDARD.settleVelocity(-liveStart, velocity, pace),
                     )
                 } finally {
                     isAnimatingOut = false

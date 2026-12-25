@@ -2,7 +2,7 @@ package com.music.bitchord.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,8 +42,6 @@ import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.motion.rememberMotionPace
 import com.music.bitchord.ui.motion.rememberReduceMotion
-import com.music.bitchord.ui.motion.rememberTravel
-import com.music.bitchord.ui.motion.squashFromVelocity
 
 /**
  * The iOS 26 switch: a wide green capsule and a white pill of a thumb, which
@@ -83,17 +82,26 @@ fun IosSwitch(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     var dragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
-    val thumbTravel = rememberTravel(
-        target = if (checked) 1f else 0f,
-        spec = MornyeMotion.snappySpring(pace = pace, reduceMotion = reduceMotion),
-    )
+    // A quick drag can begin and end between two compositions.
+    var gesture by remember { mutableIntStateOf(0) }
+    // The finger and the release animation own the same position. A drag can
+    // interrupt a tap, and the release always starts from the last visible frame.
+    var fraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+    LaunchedEffect(checked, dragging, gesture, pace, reduceMotion) {
+        val target = if (checked) 1f else 0f
+        if (dragging || fraction == target) return@LaunchedEffect
+        animate(
+            initialValue = fraction,
+            targetValue = target,
+            animationSpec = MornyeMotion.controlSpec(245, pace, reduceMotion),
+        ) { value, _ -> if (!dragging) fraction = value }
+    }
     val pressedScale = animateFloatAsState(
-        targetValue = if (pressed || dragging) 1.20f else 1f,
-        animationSpec = MornyeMotion.glassPressSpring(pace = pace, reduceMotion = reduceMotion),
+        targetValue = if ((pressed || dragging) && !reduceMotion) 1.06f else 1f,
+        animationSpec = MornyeMotion.controlSpec(180, pace, reduceMotion),
         label = "iosSwitchStretch",
     )
-    val effectiveChecked = if (dragging) dragFraction >= 0.5f else checked
+    val effectiveChecked = if (dragging) fraction >= 0.5f else checked
     val track by animateColorAsState(
         targetValue = when {
             effectiveChecked && dark -> Color(0xFF30D158)
@@ -129,15 +137,15 @@ fun IosSwitch(
                             var passedHalf = false
                             detectHorizontalDragGestures(
                                 onDragStart = {
+                                    gesture++
                                     dragging = true
-                                    dragFraction = if (currentChecked) 1f else 0f
-                                    passedHalf = dragFraction >= 0.5f
+                                    passedHalf = fraction >= 0.5f
                                 },
                                 onDragCancel = {
                                     dragging = false
                                 },
                                 onDragEnd = {
-                                    val targetChecked = dragFraction >= 0.5f
+                                    val targetChecked = fraction >= 0.5f
                                     dragging = false
                                     if (targetChecked != currentChecked) {
                                         currentOnCheckedChange?.invoke(targetChecked)
@@ -146,8 +154,8 @@ fun IosSwitch(
                                 onHorizontalDrag = { change, dragAmount ->
                                     change.consume()
                                     val signedDelta = if (currentLtr) dragAmount else -dragAmount
-                                    dragFraction = (dragFraction + signedDelta / travelPx).coerceIn(0f, 1f)
-                                    val nowHalf = dragFraction >= 0.5f
+                                    fraction = (fraction + signedDelta / travelPx).coerceIn(0f, 1f)
+                                    val nowHalf = fraction >= 0.5f
                                     if (nowHalf != passedHalf) {
                                         passedHalf = nowHalf
                                         haptics.play(Haptic.Tick)
@@ -176,14 +184,11 @@ fun IosSwitch(
             Modifier
                 .graphicsLayer {
                     val travel = (TrackWidth - ThumbWidth - ThumbPadding * 2).toPx()
-                    val fraction = if (dragging) dragFraction else thumbTravel.value
                     val x = ThumbPadding.toPx() + travel * fraction
                     translationX = if (ltr) x else -x
-                    // Grows from the edge it is leaving, so the stretch reads
-                    // as reaching toward the other side.
-                    transformOrigin = TransformOrigin(if (effectiveChecked == ltr) 1f else 0f, 0.5f)
-                    val velocityStretch = if (dragging) 1f else squashFromVelocity(thumbTravel.velocity, max = 0.42f)
-                    scaleX = velocityStretch * pressedScale.value
+                    // Anchor continuously instead of flipping the pivot at the halfway point.
+                    transformOrigin = TransformOrigin(if (ltr) fraction else 1f - fraction, 0.5f)
+                    scaleX = pressedScale.value
                 }
                 .size(ThumbWidth, ThumbHeight)
                 .shadow(2.dp, CircleShape)

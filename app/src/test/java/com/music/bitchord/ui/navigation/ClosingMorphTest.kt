@@ -95,7 +95,7 @@ class ClosingMorphTest {
     @Test
     fun fastFlingSlowsAsThePlayerApproachesTheDock() {
         val speed = playerSlideVelocity(10f, 8000f, 1f)
-        assertTrue(speed in 130f..140f)
+        assertTrue(speed in 125f..126f)
         assertEquals(speed * 2f, playerSlideVelocity(20f, 8000f, 1f), 0.001f)
         assertEquals(speed / 2f, playerSlideVelocity(10f, 8000f, 0.5f), 0.001f)
         assertEquals(-speed, playerSlideVelocity(-10f, -8000f, 1f), 0.001f)
