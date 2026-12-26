@@ -20,8 +20,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.music.bitchord.ui.motion.rememberMotionPace
+import com.music.bitchord.ui.motion.rememberReduceMotion
+import com.music.bitchord.ui.motion.scaleMillis
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -548,21 +551,23 @@ fun SongActionsMenu(
 }
 
     CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {
-        // The player's menu has the sleep timer and speed, and animates its subpages smoothly.
+        val pace = rememberMotionPace()
+        val reduceMotion = rememberReduceMotion()
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+        val travelMs = if (reduceMotion) 0 else scaleMillis(245, pace)
+        val fadeMs = if (reduceMotion) 100 else scaleMillis(160, pace)
         AnimatedContent(
             targetState = currentSubmenu,
             modifier = modifier.fillMaxWidth(),
             transitionSpec = {
                 val forward = targetState.level >= initialState.level
-                if (forward) {
-                    (slideInHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1200f)) { it } + fadeIn(tween(140)))
-                        .togetherWith(slideOutHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1200f)) { -it / 3 } + fadeOut(tween(100)))
-                        .using(SizeTransform(clip = true))
-                } else {
-                    (slideInHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1200f)) { -it / 3 } + fadeIn(tween(140)))
-                        .togetherWith(slideOutHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1200f)) { it } + fadeOut(tween(100)))
-                        .using(SizeTransform(clip = true))
-                }
+                val enter = slideInHorizontally(tween(travelMs)) {
+                    if (reduceMotion) 0 else direction * it / if (forward) 3 else -6
+                } + fadeIn(tween(fadeMs))
+                val exit = slideOutHorizontally(tween(travelMs)) {
+                    if (reduceMotion) 0 else direction * it / if (forward) -6 else 3
+                } + fadeOut(tween(fadeMs))
+                enter.togetherWith(exit).using(SizeTransform(clip = true) { _, _ -> tween(travelMs) })
             },
             label = "songActionsSubmenu",
         ) { submenu ->

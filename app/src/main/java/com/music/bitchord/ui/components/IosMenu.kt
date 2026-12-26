@@ -596,15 +596,14 @@ internal fun computeMornyeMenuMorphPose(
             contentAlpha = contentAlpha.coerceIn(0f, 1f),
         )
     }
-    val w = widthProgress.coerceAtLeast(0f)
-    val h = heightProgress.coerceAtLeast(0f)
+    val w = widthProgress.coerceIn(0f, 1f)
+    val h = heightProgress.coerceIn(0f, 1f)
     val currW = lerp(dropSizePx, panelWidthPx, w).coerceAtLeast(1f)
     val currH = lerp(dropSizePx, panelHeightPx, h).coerceAtLeast(1f)
     val currLeft = dropOffsetX * (1f - w)
     val currTop = dropOffsetY * (1f - h)
     val shortest = minOf(currW, currH)
-    val wClamped = w.coerceIn(0f, 1f)
-    val easeInCubicW = wClamped * wClamped * wClamped
+    val easeInCubicW = w * w * w
     val cornerPx = minOf(
         shortest / 2f,
         lerp(shortest / 2f, restingCornerPx, easeInCubicW),
@@ -623,6 +622,24 @@ internal fun computeMornyeMenuMorphPose(
 
 private val TOOLBAR_DROP_SIZE = 44.dp
 private val MENU_RESTING_RADIUS = 30.dp
+
+/** Keep the same edge attached to the button while a submenu changes height. */
+internal class MenuPlacement {
+    private var opensDown: Boolean? = null
+
+    fun position(anchor: Rect?, room: Rect, panel: Size): Offset {
+        val right = (room.right - panel.width).coerceAtLeast(room.left)
+        val bottom = (room.bottom - panel.height).coerceAtLeast(room.top)
+        if (anchor == null) return Offset((room.left + right) / 2, (room.top + bottom) / 2)
+
+        val below = room.bottom - anchor.top
+        val above = anchor.bottom - room.top
+        val down = opensDown ?: (below >= panel.height || below >= above).also { opensDown = it }
+        val x = anchor.center.x - panel.width / 2
+        val y = if (down) anchor.top else anchor.bottom - panel.height
+        return Offset(x.coerceIn(room.left, right), y.coerceIn(room.top, bottom))
+    }
+}
 
 /**
  * A menu hung off a button rather than lifted out of a list — every ⋮ and ⋯ in
@@ -676,7 +693,8 @@ fun <T : Any> IosMenuPopover(
         val panelSpec = when {
             reduceMotion -> scrimSpec
             open -> MornyeMotion.glassMorphSpring<Float>(pace)
-            else -> MornyeMotion.morphReturnSpec(pace, MornyeMotion.FAST.durationMs)
+            // A quick second tap only has the distance already travelled to undo.
+            else -> MornyeMotion.morphReturnSpec(pace, lerp(110f, 270f, progress.value.coerceIn(0f, 1f)).roundToInt())
         }
         coroutineScope {
             launch { scrimAlpha.animateTo(target, scrimSpec) }
@@ -693,6 +711,7 @@ fun <T : Any> IosMenuPopover(
     val scrim = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
+    val placement = remember(menuAnchor, overlayOffset) { MenuPlacement() }
     var currentPose by remember {
         mutableStateOf(
             MornyeMenuMorphPose(1f, 1f, 0f, 0f, 0f, 0f, 0f),
@@ -761,7 +780,9 @@ fun <T : Any> IosMenuPopover(
         val bottom = height - insets.getBottom(this) - 12.dp.roundToPx()
 
         val scrimPlaceable = measurables[0].measure(Constraints.fixed(width, height))
-        val panelWidth = IosMenuWidth.roundToPx().coerceAtMost((width - margin * 2).coerceAtLeast(1))
+        val left = insets.getLeft(this, layoutDirection) + margin
+        val right = width - insets.getRight(this, layoutDirection) - margin
+        val panelWidth = IosMenuWidth.roundToPx().coerceAtMost((right - left).coerceAtLeast(1))
         val rowsPanel = measurables[3].measure(
             Constraints(minWidth = panelWidth, maxWidth = panelWidth, maxHeight = (bottom - top).coerceAtLeast(0)),
         )
@@ -770,18 +791,13 @@ fun <T : Any> IosMenuPopover(
         val shadowPlate = measurables[1].measure(Constraints.fixed(rowsPanel.width, rowsPanel.height))
 
         val anchorBounds = menuAnchor?.translate(-overlayOffset)
-        val right = anchorBounds?.right?.roundToInt() ?: (width - margin)
-        val panelX = (right - rowsPanel.width)
-            .coerceIn(margin, (width - margin - rowsPanel.width).coerceAtLeast(margin))
-        val lowest = (bottom - rowsPanel.height).coerceAtLeast(top)
-        val hangsDown = anchorBounds != null && anchorBounds.center.y < height / 2f
-        val panelY = if (hangsDown) {
-            anchorBounds.top.roundToInt().coerceIn(top, lowest)
-        } else if (anchorBounds != null) {
-            (anchorBounds.bottom.roundToInt() - rowsPanel.height).coerceIn(top, lowest)
-        } else {
-            lowest
-        }
+        val position = placement.position(
+            anchorBounds,
+            Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()),
+            Size(panelW, panelH),
+        )
+        val panelX = position.x.roundToInt()
+        val panelY = position.y.roundToInt()
 
         val h = progress.value
         val w = computeMornyeWidthPourProgress(h)
@@ -797,10 +813,8 @@ fun <T : Any> IosMenuPopover(
         }
         val dropOffsetY = if (anchorBounds != null) {
             anchorBounds.center.y - panelY - dropSizePx / 2f
-        } else if (hangsDown) {
-            0f
         } else {
-            panelH
+            panelH / 2f
         }
         val activeContentAlpha = if (reduceMotion) h else smoothStepFraction(0.48f, 0.90f, w)
         val pose = computeMornyeMenuMorphPose(

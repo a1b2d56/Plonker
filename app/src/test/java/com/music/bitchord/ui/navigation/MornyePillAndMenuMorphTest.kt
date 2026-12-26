@@ -1,6 +1,9 @@
 package com.music.bitchord.ui.navigation
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.music.bitchord.ui.components.MenuPlacement
 import com.music.bitchord.ui.components.computeMornyeMenuMorphPose
 import com.music.bitchord.ui.components.computeMornyeWidthPourProgress
 import com.music.bitchord.ui.components.floatingtabbar.computeFoldAmount
@@ -15,6 +18,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MornyePillAndMenuMorphTest {
+    @Test
+    fun menuUsesAvailableRoomAndStaysAttachedThroughSubmenuResizing() {
+        val room = Rect(40f, 30f, 660f, 520f)
+        val anchor = Rect(600f, 300f, 648f, 348f)
+        val placement = MenuPlacement()
+        assertEquals(Offset(380f, 58f), placement.position(anchor, room, Size(280f, 290f)))
+        assertEquals(Offset(380f, 248f), placement.position(anchor, room, Size(280f, 100f)))
+        assertEquals(Offset(380f, 300f), MenuPlacement().position(anchor, room, Size(280f, 100f)))
+    }
+
+    @Test
+    fun menuCentersWithoutAnAnchorAndRespectsLandscapeInsets() {
+        val room = Rect(70f, 20f, 650f, 420f)
+        val size = Size(280f, 200f)
+        assertEquals(Offset(220f, 120f), MenuPlacement().position(null, room, size))
+        assertEquals(Offset(70f, 20f), MenuPlacement().position(Rect(0f, 0f, 44f, 44f), room, size))
+        assertEquals(Offset(220f, 40f), MenuPlacement().position(Rect(340f, 40f, 380f, 80f), room, size))
+    }
+
 
     @Test
     fun compactCirclesCloseTheGapThroughoutDismissalWithoutMovingVertically() {
