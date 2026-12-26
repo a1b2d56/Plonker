@@ -17,6 +17,23 @@ import org.junit.Test
 class MornyePillAndMenuMorphTest {
 
     @Test
+    fun compactCirclesCloseTheGapThroughoutDismissalWithoutMovingVertically() {
+        var previous = 68f
+        for (frame in 0..100) {
+            val remaining = 1f - frame / 100f
+            val targets = computeFoldTargets(1000f, 168f, 136f, 20f, remaining, true, true)
+            val left = targets.leadingTargetCenterX
+            val right = targets.trailingTargetCenterX
+            assertEquals(1000f, left + right, 0.001f)
+            assertEquals(84f, targets.compactCenterFromBottom, 0f)
+            assertEquals(20f + 708f * remaining, right - left - 136f, 0.001f)
+            if (frame > 0) assertTrue(left > previous && left - previous < 4f)
+            previous = left
+        }
+        assertEquals(422f, previous, 0.001f)
+    }
+
+    @Test
     fun skipSlotFollowsTheBarAndFinishesBeforeTheCompactLayout() {
         assertEquals(1f, miniPlayerSkipReveal(-0.1f), 0f)
         assertEquals(0.5f, miniPlayerSkipReveal(0.28f), 0.001f)
@@ -213,7 +230,7 @@ class MornyePillAndMenuMorphTest {
             expandedBarHeightPx = 168f,
             compactSizePx = 136f,
             compactGapPx = 20f,
-            hasAccessory = true,
+            accessoryFraction = 1f,
             hasLeading = true,
             hasTrailing = true,
         )
@@ -227,7 +244,7 @@ class MornyePillAndMenuMorphTest {
             expandedBarHeightPx = 168f,
             compactSizePx = 136f,
             compactGapPx = 20f,
-            hasAccessory = false,
+            accessoryFraction = 0f,
             hasLeading = true,
             hasTrailing = true,
         )

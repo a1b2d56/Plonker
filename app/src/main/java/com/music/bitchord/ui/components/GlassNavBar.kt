@@ -32,9 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -145,11 +143,8 @@ fun GlassNavBar(
         Modifier.tabBarSurface(shape = pillShape, hazeState = hazeState)
     }
 
-    var lastSong by remember { mutableStateOf(song) }
-    LaunchedEffect(song) {
-        if (song != null) lastSong = song
-    }
-    val currentSong = song ?: lastSong
+    // Starting playback mid-dismissal must not inherit the old capsule's drag offset.
+    val playbackSession = remember(song != null) { Any() }
 
     FloatingTabBar(
         selectedTabKey = selectedIndex,
@@ -160,25 +155,27 @@ fun GlassNavBar(
             .padding(bottom = NAV_BAR_LIFT)
             .fillMaxWidth(),
         tabBarContentModifier = glassSurface,
-        continuousAccessory = if (song != null && currentSong != null) {
+        continuousAccessory = if (song != null) {
             { accessoryModifier, _, foldFraction ->
-                GlassNowPlaying(
-                    song = currentSong,
-                    foldFraction = foldFraction,
-                    isPlaying = isPlaying,
-                    isLoading = isLoading,
-                    contentColor = contentColor,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onExpand = onExpand,
-                    onDismissPlayback = onDismissPlayback,
-                    controlsLocked = controlsLocked,
-                    onBlockedControl = onBlockedControl,
-                    dock = dock,
-                    pull = pull,
-                    modifier = accessoryModifier.then(glassSurface()),
-                )
+                key(playbackSession) {
+                    GlassNowPlaying(
+                        song = song,
+                        foldFraction = foldFraction,
+                        isPlaying = isPlaying,
+                        isLoading = isLoading,
+                        contentColor = contentColor,
+                        onPlayPause = onPlayPause,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        onExpand = onExpand,
+                        onDismissPlayback = onDismissPlayback,
+                        controlsLocked = controlsLocked,
+                        onBlockedControl = onBlockedControl,
+                        dock = dock,
+                        pull = pull,
+                        modifier = accessoryModifier.then(glassSurface()),
+                    )
+                }
             }
         } else null,
         // Transparent: the glass surface underneath is the background, and a
@@ -307,6 +304,7 @@ private fun GlassNowPlaying(
         modifier = Modifier
             .miniPlayerGestures(
                 pull = pull,
+                dismissOnRelease = true,
                 onNext = onNext,
                 onPrevious = onPrevious,
                 onDismiss = onDismissPlayback?.let { dismiss ->

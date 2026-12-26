@@ -15,18 +15,12 @@
 
 package com.music.bitchord.ui.components.floatingtabbar
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -158,24 +152,18 @@ internal fun computeFoldTargets(
     expandedBarHeightPx: Float,
     compactSizePx: Float,
     compactGapPx: Float,
-    hasAccessory: Boolean,
+    accessoryFraction: Float,
     hasLeading: Boolean,
     hasTrailing: Boolean,
 ): FoldTargets {
     val halfCircle = compactSizePx / 2f
     val inlineLift = ((expandedBarHeightPx - compactSizePx) / 2f).coerceAtLeast(0f)
     val centerFromBottom = inlineLift + halfCircle
-    val (leadX, trailX) = when {
-        hasAccessory -> halfCircle to (barWidthPx - halfCircle)
-        hasLeading && hasTrailing -> {
-            val halfGroup = compactSizePx + compactGapPx / 2f
-            (barWidthPx / 2f - halfGroup + halfCircle) to (barWidthPx / 2f + halfGroup - halfCircle)
-        }
-        else -> (barWidthPx / 2f) to (barWidthPx / 2f)
-    }
+    val spread = accessoryFraction.coerceIn(0f, 1f)
+    val halfSeparation = if (hasLeading && hasTrailing) (compactSizePx + compactGapPx) / 2f else 0f
     return FoldTargets(
-        leadingTargetCenterX = leadX,
-        trailingTargetCenterX = trailX,
+        leadingTargetCenterX = lerp(barWidthPx / 2f - halfSeparation, halfCircle, spread),
+        trailingTargetCenterX = lerp(barWidthPx / 2f + halfSeparation, barWidthPx - halfCircle, spread),
         compactCenterFromBottom = centerFromBottom,
         inlineBottomLiftPx = inlineLift,
     )
@@ -298,15 +286,17 @@ fun FloatingTabBar(
     val hasLeading = inlineTab != null
     val hasTrailing = standaloneTab != null
 
-    val hasAccessoryNow = continuousAccessory != null
+    // The two circles and the capsule share a single clock, independent of the
+    // scroll fold. A new song can reverse an unfinished dismissal in place.
+    val presence = animateFloatAsState(
+        targetValue = if (continuousAccessory != null) 1f else 0f,
+        animationSpec = MornyeMotion.controlSpec(320, pace, reduceMotion),
+        label = "miniPlayerPresence",
+    )
+    val inFlight by remember { derivedStateOf { presence.value > 0f } }
     var lastValidAccessory by remember { mutableStateOf(continuousAccessory) }
-    if (continuousAccessory != null) {
-        lastValidAccessory = continuousAccessory
-    }
+    if (continuousAccessory != null || !inFlight) lastValidAccessory = continuousAccessory
     val targetAccessory = continuousAccessory ?: lastValidAccessory
-    val isAccessoryVisible = hasAccessoryNow && targetAccessory != null
-    val accessoryVisibility = remember { MutableTransitionState(isAccessoryVisible) }
-    accessoryVisibility.targetState = isAccessoryVisible
 
     val compactSizePx = with(density) { MORNYE_COMPACT_CIRCLE_SIZE.toPx() }
     val compactGapPx = with(density) { sizes.inlineComponentSpacing.toPx() }
@@ -314,15 +304,18 @@ fun FloatingTabBar(
     val miniExpandedHeightPx = with(density) { MORNYE_MINI_EXPANDED_HEIGHT.toPx() }
     val miniCompactHeightPx = with(density) { MORNYE_MINI_COMPACT_HEIGHT.toPx() }
 
-    val targets = computeFoldTargets(
+    // Read the animated value in layout, so moving the circles doesn't recompose
+    // the mini-player, text and glass surfaces on each frame.
+    fun targets() = computeFoldTargets(
         barWidthPx = barWidthPx,
         expandedBarHeightPx = expandedTabsHeightPx,
         compactSizePx = compactSizePx,
         compactGapPx = compactGapPx,
-        hasAccessory = accessoryVisibility.targetState || accessoryVisibility.currentState,
+        accessoryFraction = presence.value,
         hasLeading = hasLeading,
         hasTrailing = hasTrailing,
     )
+    val inlineLiftPx = ((expandedTabsHeightPx - compactSizePx) / 2f).coerceAtLeast(0f)
 
     Box(
         contentAlignment = Alignment.BottomCenter,
@@ -335,18 +328,7 @@ fun FloatingTabBar(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (targetAccessory != null) {
-                AnimatedVisibility(
-                    visibleState = accessoryVisibility,
-                    enter = fadeIn(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)) +
-                        expandVertically(
-                            animationSpec = MornyeMotion.glassMorphSpring(pace = pace, reduceMotion = reduceMotion),
-                        ),
-                    exit = fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)) +
-                        shrinkVertically(
-                            animationSpec = MornyeMotion.fastSpring(pace = pace, reduceMotion = reduceMotion),
-                        ),
-                    modifier = Modifier.fillMaxWidth().zIndex(1f),
-                ) {
+                Box(Modifier.fillMaxWidth().zIndex(1f)) {
                     Box(
                         contentAlignment = Alignment.Center,
                         propagateMinConstraints = true,
@@ -365,20 +347,18 @@ fun FloatingTabBar(
                                 val placeable = measurable.measure(
                                     constraints.copy(minWidth = childW, maxWidth = childW, minHeight = minH),
                                 )
-                                val currentTargets = computeFoldTargets(
-                                    barWidthPx = maxW.toFloat(),
-                                    expandedBarHeightPx = expandedTabsHeightPx,
-                                    compactSizePx = compactSizePx,
-                                    compactGapPx = compactGapPx,
-                                    hasAccessory = true,
-                                    hasLeading = hasLeading,
-                                    hasTrailing = hasTrailing,
-                                )
-                                val bottomPad = lerp(expandedSpacingPx, currentTargets.inlineBottomLiftPx, amount)
-                                    .roundToInt()
-                                    .coerceAtLeast(0)
-                                layout(maxW, placeable.height + bottomPad) {
-                                    placeable.placeRelative(startSpacer.roundToInt(), 0)
+                                val bottomPad = lerp(expandedSpacingPx, inlineLiftPx, amount).roundToInt()
+                                val fullHeight = placeable.height + bottomPad
+                                val visible = presence.value.coerceIn(0f, 1f)
+                                val height = (fullHeight * visible).roundToInt()
+                                layout(maxW, height) {
+                                    // Keep the folded capsule on the circles' baseline. Above
+                                    // the expanded tabs it retracts towards the tab bar.
+                                    val top = lerp((height - fullHeight).toFloat(), 0f, amount)
+                                    placeable.placeRelativeWithLayer(startSpacer.roundToInt(), top.roundToInt()) {
+                                        alpha = visible
+                                        scaleX = lerp(1f, visible, amount)
+                                    }
                                 }
                             },
                     ) {
@@ -407,8 +387,8 @@ fun FloatingTabBar(
                     foldValue = { fold.value },
                     isInteractive = !isInlineCompact,
                     compactSizePx = compactSizePx,
-                    leadingTargetLeftFromStartPx = (targets.leadingTargetCenterX - compactSizePx / 2f).coerceAtLeast(0f),
-                    inlineBottomLiftPx = targets.inlineBottomLiftPx,
+                    leadingTargetLeftFromStartPx = { (targets().leadingTargetCenterX - compactSizePx / 2f).coerceAtLeast(0f) },
+                    inlineBottomLiftPx = inlineLiftPx,
                     shapes = shapes,
                     sizes = sizes,
                     colors = colors,
@@ -424,11 +404,9 @@ fun FloatingTabBar(
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             val amount = computeFoldAmount(fold.value)
-                            val targetCollapsedH = if (isAccessoryVisible) {
-                                0f
-                            } else {
-                                compactSizePx + targets.inlineBottomLiftPx
-                            }
+                            // As the accessory slot shrinks, the tab slot takes exactly
+                            // its share of the folded height. Neither circle moves vertically.
+                            val targetCollapsedH = (compactSizePx + inlineLiftPx) * (1f - presence.value)
                             val slotH = lerp(placeable.height.toFloat(), targetCollapsedH, amount)
                                 .roundToInt()
                                 .coerceAtLeast(0)
@@ -455,7 +433,7 @@ fun FloatingTabBar(
                         foldVelocity = { fold.velocity },
                         compactSizePx = compactSizePx,
                         restCenter = { restIconCoords[inlineTab.key] ?: Offset(defaultLeadX, defaultY) },
-                        targetCenter = Offset(targets.leadingTargetCenterX, targets.compactCenterFromBottom),
+                        targetCenter = { targets().let { Offset(it.leadingTargetCenterX, it.compactCenterFromBottom) } },
                         onClick = {
                             scrollConnection.expand()
                             inlineTab.onClick()
@@ -477,7 +455,7 @@ fun FloatingTabBar(
                         foldVelocity = { fold.velocity },
                         compactSizePx = compactSizePx,
                         restCenter = { restIconCoords[standaloneTab.key] ?: Offset(defaultTrailX, defaultY) },
-                        targetCenter = Offset(targets.trailingTargetCenterX, targets.compactCenterFromBottom),
+                        targetCenter = { targets().let { Offset(it.trailingTargetCenterX, it.compactCenterFromBottom) } },
                         onClick = standaloneTab.onClick,
                         shapes = shapes,
                         colors = colors,
@@ -667,7 +645,7 @@ private fun MovingFoldCircle(
     foldVelocity: () -> Float,
     compactSizePx: Float,
     restCenter: () -> Offset,
-    targetCenter: Offset,
+    targetCenter: () -> Offset,
     onClick: () -> Unit,
     shapes: FloatingTabBarShapes,
     colors: FloatingTabBarColors,
@@ -682,8 +660,9 @@ private fun MovingFoldCircle(
                 val placeable = measurable.measure(Constraints.fixed(sizePx, sizePx))
                 val amount = computeFoldAmount(foldValue())
                 val start = restCenter()
-                val cx = lerp(start.x, targetCenter.x, amount)
-                val cyFromBottom = lerp(start.y, targetCenter.y, amount)
+                val target = targetCenter()
+                val cx = lerp(start.x, target.x, amount)
+                val cyFromBottom = lerp(start.y, target.y, amount)
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val x = (cx - sizePx / 2f).roundToInt()
                     val y = (constraints.maxHeight - cyFromBottom - sizePx / 2f).roundToInt()
@@ -748,7 +727,7 @@ private fun FoldableExpandedTabs(
     foldValue: () -> Float,
     isInteractive: Boolean,
     compactSizePx: Float,
-    leadingTargetLeftFromStartPx: Float,
+    leadingTargetLeftFromStartPx: () -> Float,
     inlineBottomLiftPx: Float,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
@@ -850,7 +829,7 @@ private fun FoldableExpandedTabs(
                         val fullH = constraints.maxHeight.coerceAtLeast(1)
                         val w = lerp(fullW.toFloat(), compactSizePx, amount).roundToInt().coerceAtLeast(1)
                         val h = lerp(fullH.toFloat(), compactSizePx, amount).roundToInt().coerceAtLeast(1)
-                        val x = lerp(0f, leadingTargetLeftFromStartPx, amount).roundToInt()
+                        val x = lerp(0f, leadingTargetLeftFromStartPx(), amount).roundToInt()
                         val targetTop = (fullH - compactSizePx - inlineBottomLiftPx).coerceAtLeast(0f)
                         val y = lerp(0f, targetTop, amount).roundToInt()
                         val placeable = measurable.measure(Constraints.fixed(w, h))

@@ -221,6 +221,7 @@ internal fun Modifier.miniPlayerGestures(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onDismiss: (() -> Unit)? = null,
+    dismissOnRelease: Boolean = false,
     /** Listening in a party whose host holds the controls. Swipes say so instead of skipping. */
     locked: Boolean = false,
     onBlocked: () -> Unit = {},
@@ -232,6 +233,7 @@ internal fun Modifier.miniPlayerGestures(
     val currentOnNext by rememberUpdatedState(onNext)
     val currentOnPrevious by rememberUpdatedState(onPrevious)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentDismissOnRelease by rememberUpdatedState(dismissOnRelease)
     val currentLocked by rememberUpdatedState(locked)
     val currentOnBlocked by rememberUpdatedState(onBlocked)
     val scope = rememberCoroutineScope()
@@ -336,6 +338,10 @@ internal fun Modifier.miniPlayerGestures(
                 if (finished && (draggedDown >= dismissThreshold || flingY >= 900f)) {
                     settle[0] = scope.launch {
                         val from = dismissOffset.floatValue
+                        // The folding bar keeps its departing content alive. Start the
+                        // circle motion now, alongside the remaining downward travel.
+                        val dismissNow = currentDismissOnRelease
+                        if (dismissNow) currentOnDismiss?.invoke()
                         animate(
                             initialValue = from,
                             targetValue = from + 140f,
@@ -344,7 +350,7 @@ internal fun Modifier.miniPlayerGestures(
                                 reduceMotion = currentReduceMotion,
                             ),
                         ) { value, _ -> dismissOffset.floatValue = value }
-                        currentOnDismiss?.invoke()
+                        if (!dismissNow) currentOnDismiss?.invoke()
                         // Normally the bar leaves with the playback, and this
                         // scope with it. If it is still here a moment later the
                         // dismiss didn't take (no controller yet, say), so it
@@ -420,6 +426,7 @@ internal fun Modifier.miniPlayerGestures(
             alpha = (1f - (downY / (72.dp.toPx() * 2f))).coerceIn(0.25f, 1f)
         } else {
             translationY = -lift.floatValue
+            alpha = 1f
         }
     }
 }
