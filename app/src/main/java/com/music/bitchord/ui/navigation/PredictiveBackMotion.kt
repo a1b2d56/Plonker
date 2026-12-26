@@ -1,5 +1,44 @@
 package com.music.bitchord.ui.navigation
 
+import androidx.activity.BackEventCompat
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+// A finger held still sends no further progress. Keep only its latest position during
+// entry and apply it when the surface settles, even if the user never moves again.
+// A quick release (including button Back) must never wait for entry to finish.
+internal suspend fun Flow<BackEventCompat>.collectBackPreview(
+    ready: () -> Boolean,
+    preview: (BackEventCompat) -> Unit,
+) = coroutineScope {
+    var held: BackEventCompat? = null
+    var waiting: Job? = null
+    try {
+        collect { event ->
+            if (ready()) {
+                held = null
+                preview(event)
+            } else {
+                held = event
+                if (waiting?.isActive != true) {
+                    waiting = launch(start = CoroutineStart.UNDISPATCHED) {
+                        snapshotFlow(ready).first { it }
+                        held?.let(preview)
+                        held = null
+                    }
+                }
+            }
+        }
+    } finally {
+        waiting?.cancel()
+    }
+}
+
 // The Android gesture previews only part of the trip. At commit the dock's
 // open fraction carries the whole preview (including the cover) back to zero.
 internal fun playerBackDropPx(progress: Float, heightPx: Float, openFraction: Float): Float =

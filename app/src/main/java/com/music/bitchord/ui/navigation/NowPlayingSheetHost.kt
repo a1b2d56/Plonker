@@ -213,7 +213,7 @@ fun NowPlayingSheetHost(
             val preview = AppSettings.predictiveBack.value && !menuWasOpen
             val start = motion.backProgress
             try {
-                events.collect { event ->
+                events.collectBackPreview(ready = { !preview || motion.readyForBackPreview }) { event ->
                     if (preview) motion.previewBack(lerp(start, 1f, event.progress))
                 }
             } catch (cancelled: CancellationException) {

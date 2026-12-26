@@ -530,7 +530,7 @@ fun <T> CupertinoSlideNavHost(
     val latestHandlesBack by rememberUpdatedState(handlesBack)
 
     PredictiveBackHandler(enabled = handlesBack) { events ->
-        val pop = if (pendingTransition == null && !latestReduceMotion && AppSettings.predictiveBack.value) {
+        val pop = if (!latestReduceMotion && AppSettings.predictiveBack.value) {
             startInteractivePop()
         } else null
         if (pop == null) {
@@ -544,10 +544,11 @@ fun <T> CupertinoSlideNavHost(
         var started = false
         var backCommitted = false
         try {
-            events.collect { event ->
+            events.collectBackPreview(ready = { pendingTransition == null }) { event ->
                 val raw = event.progress.coerceIn(0f, 1f)
+                if (!latestHandlesBack || keyOf(latestCurrent) != pop.targetKey) return@collectBackPreview
                 if (!started) {
-                    if (raw == 0f || !latestHandlesBack || keyOf(latestCurrent) != pop.targetKey) return@collect
+                    if (raw == 0f) return@collectBackPreview
                     started = true
                     interactivePop = pop
                     state.isTransitioning = true
@@ -608,6 +609,8 @@ fun <T> CupertinoSlideNavHost(
                 val initialDelta = (dragStart.position.x - down.position.x) * dirSign
                 if (initialDelta < -viewConfig.touchSlop * 0.5f) return@awaitEachGesture
 
+                // Android may already have claimed this same edge touch.
+                if (interactivePop?.interaction == InteractiveKind.PREDICTIVE_BACK) return@awaitEachGesture
                 val pop = startInteractivePop() ?: return@awaitEachGesture
                 pop.interaction = InteractiveKind.EDGE_DRAG
                 pop.swipeEdgeLeft = !isRtl
@@ -643,6 +646,7 @@ fun <T> CupertinoSlideNavHost(
                     updateDrag(totalInwardPx)
                 }
 
+                if (interactivePop !== pop) return@awaitEachGesture
                 val velocity = velocityTracker.calculateVelocity()
                 val inwardVelocity = velocity.x * dirSign
                 val shouldCommit = completed && shouldCommitEdgePop(

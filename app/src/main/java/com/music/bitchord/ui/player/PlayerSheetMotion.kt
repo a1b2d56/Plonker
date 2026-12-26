@@ -121,8 +121,11 @@ class PlayerSheetMotion(
         private set
     private var backReturn: Job? = null
 
+    internal val readyForBackPreview: Boolean
+        get() = laidOut && !holding && !closing && !reduceMotion && rawSheetOffset() <= 0.5f
+
     fun previewBack(progress: Float) {
-        if (!laidOut || holding || closing || reduceMotion || rawSheetOffset() > 0.5f) return
+        if (!readyForBackPreview) return
         backReturn?.cancel()
         backProgress = progress.coerceIn(0f, 1f)
         GlassMotion.sheet.moved()

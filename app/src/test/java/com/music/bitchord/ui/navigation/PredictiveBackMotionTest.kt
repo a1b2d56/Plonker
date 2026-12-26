@@ -1,12 +1,21 @@
 package com.music.bitchord.ui.navigation
 
+import androidx.activity.BackEventCompat
 import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.player.PlayerSheetMotion
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -15,6 +24,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PredictiveBackMotionTest {
+    private fun frame(progress: Float) = BackEventCompat(20f, 120f, progress, BackEventCompat.EDGE_LEFT)
+
+    @Test
+    fun firstHeldGesturePreviewsAsSoonAsEntrySettlesWithoutAnotherMove() = runBlocking {
+        val ready = mutableStateOf(false)
+        val events = MutableSharedFlow<BackEventCompat>()
+        val previews = mutableListOf<Float>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collectBackPreview({ ready.value }) { previews.add(it.progress) }
+        }
+        events.emit(frame(0.12f))
+        events.emit(frame(0.63f))
+        assertTrue(previews.isEmpty())
+        Snapshot.withMutableSnapshot { ready.value = true }
+        yield()
+        assertEquals(listOf(0.63f), previews)
+        events.emit(frame(0.8f))
+        assertEquals(listOf(0.63f, 0.8f), previews)
+        collector.cancelAndJoin()
+    }
+
+    @Test
+    fun cancellationOrEarlyCommitDoesNotReplayIntoTheNextGesture() = runBlocking {
+        val ready = mutableStateOf(false)
+        val events = MutableSharedFlow<BackEventCompat>()
+        val previews = mutableListOf<Float>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collectBackPreview({ ready.value }) { previews.add(it.progress) }
+        }
+        events.emit(frame(0.45f))
+        collector.cancelAndJoin()
+        flowOf(frame(0.5f)).collectBackPreview({ ready.value }) { previews.add(it.progress) }
+        emptyFlow<BackEventCompat>().collectBackPreview({ ready.value }) { error("Button Back") }
+        Snapshot.withMutableSnapshot { ready.value = true }
+        yield()
+        flowOf(frame(0.24f)).collectBackPreview({ ready.value }) { previews.add(it.progress) }
+        assertEquals(listOf(0.24f), previews)
+    }
+
     @Test
     fun previewBoundsTheVerticalTravelAndSoftensTheScrim() {
         assertEquals(0f, playerBackDropPx(-1f, 1000f, 1f), 0f)
