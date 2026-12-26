@@ -46,6 +46,25 @@ class PredictiveBackMotionTest {
     }
 
     @Test
+    fun heldBackBeforePlayerLayoutPreviewsOnFirstLayoutAndCancelsCleanly() = runBlocking(TestFrameClock()) {
+        val motion = PlayerSheetMotion(this, PlayerDock(), { true }, { error("Unexpected dismissal") })
+        val events = MutableSharedFlow<BackEventCompat>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collectBackPreview({ motion.readyForBackPreview }) { motion.previewBack(it.progress) }
+        }
+        events.emit(frame(0.6f))
+        assertEquals(0f, motion.backProgress, 0f)
+        Snapshot.withMutableSnapshot { motion.laidOut = true }
+        yield()
+        assertEquals(0.6f, motion.backProgress, 0f)
+        collector.cancelAndJoin()
+        motion.cancelBackPreview()
+        coroutineContext.job.children.toList().joinAll()
+        assertEquals(0f, motion.backProgress, 0f)
+        assertTrue(motion.readyForBackPreview)
+    }
+
+    @Test
     fun cancellationOrEarlyCommitDoesNotReplayIntoTheNextGesture() = runBlocking {
         val ready = mutableStateOf(false)
         val events = MutableSharedFlow<BackEventCompat>()
