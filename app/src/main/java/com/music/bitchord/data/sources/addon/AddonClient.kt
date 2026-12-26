@@ -65,8 +65,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      * fan-out simply re-trips the limiter with every sibling request and the
      * addon never gets the quiet it asked for.
      */
-    @Volatile
-    private var quietUntilMs = 0L
+    private val cooldown = AddonCooldown()
 
     /**
      * Whether this addon only answers the genuine app, so every request has to
@@ -344,12 +343,8 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     /**
      * One GET, with the addon's own back-pressure honoured.
      *
-     * A 429 is waited out rather than surfaced, because the alternative is a
-     * source that drops out of the walk the moment it gets busy — and every
-     * caller above this reads a failure as "this addon does not have the
-     * track", which is a different and wrong conclusion. `Retry-After` is
-     * believed when sent; otherwise the wait doubles. Both are capped, so a
-     * rate-limited addon delays a track rather than stalling it.
+     * Short rate limits share one wait budget for the whole call. Longer
+     * cooldowns let the source resolver move on while the addon rests.
      *
      * A 404 is deliberately its own exception. On `/stream/{id}` it is the
      * protocol's way of saying this addon does not hold that recording, which
@@ -364,13 +359,20 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
         var attempt = 0
+        var waitBudgetMs = AddonCooldown.MAX_WAIT_MS
         var authRetries = 0
         var redirects = 0
         var currentUrl = url
         var authAllowed = true
         var rejectedToken: String? = null
         while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
+            while (true) {
+                val remaining = cooldown.waitMs(waitBudgetMs)
+                if (remaining == 0L) break
+                waitBudgetMs -= remaining
+                delay(remaining)
+                // A sibling request may have received a longer Retry-After.
+            }
 
             val auth = if (authRequired && authAllowed) authHeaders(currentUrl, rejectedToken) else emptyMap()
             val request = Request.Builder().url(currentUrl)
@@ -380,7 +382,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                 .build()
 
             var redirect: String? = null
-            val wait = client.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 val authChallenge = response.takeIf { it.code == 401 }
                     ?.header("WWW-Authenticate")
                     ?.takeIf { it.trimStart().startsWith("BitChord", ignoreCase = true) }
@@ -392,7 +394,6 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         redirect = response.header("Location")
                             ?.let { addonRedirectTarget(currentUrl, it) }
                             ?: throw AddonException("Addon redirect without a usable Location")
-                        RETRY_NOW
                     }
                     response.isSuccessful ->
                         return@withContext response.body.string().takeIf { it.isNotBlank() }
@@ -409,7 +410,6 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                             else -> throw AddonException(AddonAuth.rejectionMessage(code))
                         }
                         authRetries++
-                        RETRY_NOW
                     }
                     response.code == 404 -> throw AddonNotFound()
                     // A 5xx is a server having a bad minute and will be tried
@@ -421,8 +421,11 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                     // sends people to re-paste a URL that was always correct.
                     response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                     response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                    attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
-                    else -> retryAfterMs(response.header("Retry-After"), attempt)
+                    else -> {
+                        cooldown.record(response.header("Retry-After"), attempt)
+                        if (attempt >= MAX_RETRIES) throw AddonUnavailable("HTTP 429")
+                        attempt++
+                    }
                 }
             }
             redirect?.let { next ->
@@ -432,9 +435,6 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                 currentUrl = next
                 continue
             }
-            if (wait == RETRY_NOW) continue
-            quietUntilMs = System.currentTimeMillis() + wait
-            attempt++
         }
         // Unreachable: every path out of the loop returns or throws.
         @Suppress("UNREACHABLE_CODE")
@@ -466,12 +466,6 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         runCatching { authHeaders(baseUrl, rejectedToken = null); Unit }
             .onFailure { if (it is CancellationException) throw it }
 
-    /** How long to wait after a 429, from the header when it sent one. */
-    private fun retryAfterMs(header: String?, attempt: Int): Long {
-        val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
-    }
-
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     /**
@@ -485,7 +479,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         manifests.clear()
         searches.clear()
         streams.clear()
-        quietUntilMs = 0L
+        cooldown.clear()
         authRequired = false
     }
 
@@ -595,13 +589,8 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         private const val MAX_RETRIES = 2
         private const val MAX_REDIRECTS = 3
 
-        /** [body]'s "send again now": an auth handshake, not back-pressure. */
-        private const val RETRY_NOW = -1L
-
         /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
         private val AUTH_ERROR = Regex("""error="([^"]*)"""")
-        private const val BACKOFF_BASE_MS = 500L
-        private const val BACKOFF_CAP_MS = 8_000L
 
         private val USER_AGENT = "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}"
 
