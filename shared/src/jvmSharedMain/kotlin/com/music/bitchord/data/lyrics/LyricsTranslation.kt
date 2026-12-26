@@ -34,6 +34,24 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 
+private val captionSpace = Regex("""[\s\p{Z}]+""")
+
+/** Romanization preserves word order. Translations and ambiguous splits keep a line-wide sweep. */
+internal fun LyricLine.withCaption(
+    caption: String,
+    romanized: Boolean,
+    background: LyricLine? = this.background,
+): LyricLine {
+    val tokens = if (romanized && words.size > 1) caption.trim().split(captionSpace) else emptyList()
+    val timed = when {
+        !isWordSynced || caption.isBlank() -> emptyList()
+        tokens.size == words.size && tokens.all { it.any(Char::isLetterOrDigit) } ->
+            words.zip(tokens) { word, token -> LyricWord(word.startMs, word.endMs, token) }
+        else -> listOf(LyricWord(words.first().startMs, words.last().endMs, caption))
+    }
+    return copy(text = caption, words = timed, timingSource = takeIf { it.isWordSynced }, background = background)
+}
+
 /**
  * Lightweight, on-demand lyric translation.
  *
@@ -369,7 +387,7 @@ object LyricsTranslation {
         }
         if (cached != null && cached.version == CACHE_VERSION && cached.texts.size == slots.size) {
             return RomanizationResult.Romanized(
-                lines = rebuild(lines, slots, cached.texts),
+                lines = rebuild(lines, slots, cached.texts, romanized = true),
                 sourceLanguage = cached.sourceLanguage,
                 fromCache = true,
             )
@@ -406,7 +424,7 @@ object LyricsTranslation {
         memory.put(cacheKey, entry)
         writeCache(cacheKey, entry)
         return RomanizationResult.Romanized(
-            lines = rebuild(lines, slots, romanized),
+            lines = rebuild(lines, slots, romanized, romanized = true),
             sourceLanguage = source,
             fromCache = false,
         )
@@ -636,6 +654,7 @@ object LyricsTranslation {
         original: List<LyricLine>,
         slots: List<TextSlot>,
         translated: List<String>,
+        romanized: Boolean = false,
     ): List<LyricLine> {
         val byLine = slots.zip(translated).groupBy { it.first.lineIndex }
         return original.mapIndexed { index, line ->
@@ -644,32 +663,13 @@ object LyricsTranslation {
             val backing = entries.firstOrNull { it.first.background }
             val leadText = lead?.let { (slot, text) -> if (slot.sectionHeader) "[$text]" else text }
                 ?: line.text
-            line.copy(
-                text = leadText,
-                words = retimeWords(line, leadText),
-                timingSource = line.takeIf { it.isWordSynced },
+            line.withCaption(
+                leadText, romanized,
                 background = line.background?.let { source ->
-                    val text = backing?.second ?: source.text
-                    source.copy(
-                        text = text,
-                        words = retimeWords(source, text),
-                        timingSource = source.takeIf { it.isWordSynced },
-                    )
+                    source.withCaption(backing?.second ?: source.text, romanized)
                 },
             )
         }
-    }
-
-    /**
-     * Keep the source vocal bounds without inventing translated word timings.
-     * LyricLine.timingSource projects the original non-uniform character sweep
-     * onto the new text, preserving holds, pauses and the original glow envelope.
-     */
-    private fun retimeWords(source: LyricLine, translated: String): List<LyricWord> {
-        if (source.words.isEmpty()) return emptyList()
-        if (translated.isEmpty()) return emptyList()
-        val start = source.words.first().startMs
-        return listOf(LyricWord(start, source.words.last().endMs, translated))
     }
 
     private fun canonicalLanguage(tag: String): String = when (

@@ -149,7 +149,7 @@ data class LyricLine(
     val sungUntilMs: Long? = null,
     val background: LyricLine? = null,
     val alignment: LyricAlignment = LyricAlignment.Start,
-    /** Display-only translation: drive its sweep and bloom from the original vocal. */
+    /** Source vocal for a translated or romanized caption, aligned by word when possible. */
     val timingSource: LyricLine? = null,
 ) {
     val isGap: Boolean get() = text.isEmpty()
@@ -316,7 +316,8 @@ data class LyricLine(
      * on rather than jumping ahead of the next word's first letter.
      */
     fun revealedChars(positionMs: Long): Float {
-        timingSource?.let { source ->
+        val source = timingSource
+        if (source != null && (words.size <= 1 || words.size != source.words.size)) {
             if (source.text.isEmpty()) return 0f
             return (source.revealedChars(positionMs) / source.text.length)
                 .coerceIn(0f, 1f) * text.length
@@ -329,7 +330,12 @@ data class LyricLine(
             val start = text.indexOf(word.text, offset).takeIf { it >= 0 } ?: offset
             val end = start + word.text.length
             if (positionMs < word.startMs) return start.toFloat()
-            if (positionMs < word.endMs) return start + word.charsSungAt(positionMs)
+            if (positionMs < word.endMs) {
+                val original = source?.words?.get(index) ?: return start + word.charsSungAt(positionMs)
+                // Keep pauses inside a syllable-timed word even if its spelling changes length.
+                val fraction = original.charsSungAt(positionMs) / original.text.length.coerceAtLeast(1)
+                return start + fraction.coerceIn(0f, 1f) * word.text.length
+            }
             // Past this word: the trailing space fills over the pause before
             // the next one, so the highlight keeps creeping instead of resting
             // on the word's last letter.
