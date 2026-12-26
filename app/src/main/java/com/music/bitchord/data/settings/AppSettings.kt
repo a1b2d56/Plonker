@@ -945,6 +945,8 @@ object AppSettings {
      * [UNLIMITED_CACHE_LIMIT_BYTES] means no ceiling of the app's own.
      */
     val audioCacheLimitBytes = MutableStateFlow(DEFAULT_CACHE_LIMIT_BYTES)
+    val videoCacheSizesMb = listOf(0, 128, 256, 512, 1024, 2048)
+    val videoCacheLimitMb = MutableStateFlow(DEFAULT_VIDEO_CACHE_MB)
 
     /**
      * Whether Library's "On device" shelf carries the Cached songs folder —
@@ -1523,6 +1525,8 @@ object AppSettings {
         paxSenixApiKey.value = readSecret(KEY_PAXSENIX_API_KEY)
         com.music.bitchord.data.lyrics.PaxSenix.setApiKey(paxSenixApiKey.value)
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
+        videoCacheLimitMb.value = prefs.getInt(KEY_VIDEO_CACHE_MB, DEFAULT_VIDEO_CACHE_MB)
+            .takeIf { it in videoCacheSizesMb } ?: DEFAULT_VIDEO_CACHE_MB
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, false)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
         lastfmUsername.value = prefs.getString(KEY_LASTFM_USERNAME, "").orEmpty()
@@ -2718,6 +2722,12 @@ object AppSettings {
         prefs.edit().putLong(KEY_CACHE_LIMIT, clamped).apply()
     }
 
+    fun setVideoCacheLimitMb(value: Int) {
+        require(value in videoCacheSizesMb)
+        videoCacheLimitMb.value = value
+        prefs.edit().putInt(KEY_VIDEO_CACHE_MB, value).apply()
+    }
+
     private fun clampCacheLimit(value: Long): Long =
         if (value > MAX_CACHE_LIMIT_BYTES) UNLIMITED_CACHE_LIMIT_BYTES
         else value.coerceAtLeast(DEFAULT_CACHE_LIMIT_BYTES)
@@ -3387,6 +3397,7 @@ object AppSettings {
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
+    private const val DEFAULT_VIDEO_CACHE_MB = 256
     const val MAX_CACHE_LIMIT_BYTES = 10L * 1024 * 1024 * 1024
 
     /** The cache limit with no ceiling: only free storage bounds it. */
@@ -3473,6 +3484,7 @@ object AppSettings {
     private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
+    private const val KEY_VIDEO_CACHE_MB = "music_video_cache_mb"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_MOTION_PACE = "motion_pace"
     private const val KEY_PREDICTIVE_BACK = "predictive_back"

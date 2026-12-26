@@ -49,6 +49,23 @@ class DynamicLruCacheEvictorTest {
         CacheSpan(key, position, length, touched, null)
 
     @Test
+    fun disablingVideoCacheEvictsTheFirstFragmentAndAnyLateWrites() {
+        val fake = FakeCache()
+        val evictor = DynamicLruCacheEvictor(maxBytes = 100, headBytes = 0)
+        fake.evictor = evictor
+        val first = span("video", 0, 60, touched = 1)
+        val second = span("video", 60, 60, touched = 2)
+        fake.add(first)
+        fake.add(second)
+        assertEquals(setOf(second), fake.live)
+        evictor.maxBytes = 0
+        evictor.applyNow(fake.cache)
+        assertTrue(fake.live.isEmpty())
+        fake.add(span("video", 120, 60, touched = 3))
+        assertTrue(fake.live.isEmpty())
+    }
+
+    @Test
     fun `a lowered limit evicts the oldest non-head spans first`() {
         val fake = FakeCache()
         val evictor = DynamicLruCacheEvictor(maxBytes = Long.MAX_VALUE, headBytes = 10, headBudgetBytes = 0)

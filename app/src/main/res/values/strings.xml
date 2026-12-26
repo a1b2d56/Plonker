@@ -569,6 +569,9 @@
     <string name="coloros_lock_screen_lyrics">Lyrics on the lock screen</string>
     <string name="lyrics_sources">Lyrics sources</string>
     <string name="song_cache_limit">Song cache limit</string>
+    <string name="video_cache_limit">Music video cache limit</string>
+    <string name="clear_video_cache">Clear music video cache</string>
+    <string name="video_cache_cleared">Music video cache cleared</string>
     <string name="clear_song_cache">Clear song cache</string>
     <string name="clear_image_cache">Clear image cache</string>
     <string name="song_swipe_left">Swipe song left</string>

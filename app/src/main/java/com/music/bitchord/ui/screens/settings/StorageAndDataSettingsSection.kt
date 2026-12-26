@@ -3,6 +3,9 @@ package com.music.bitchord.ui.screens.settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -20,11 +23,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.playback.AudioCache
+import com.music.bitchord.playback.MusicVideoCache
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.AlertAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.screens.DriveBackupSettingsRow
@@ -41,6 +46,11 @@ internal fun StorageSettingsGroup(
     val context = LocalContext.current
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val cacheLimitBytes by AppSettings.audioCacheLimitBytes.collectAsStateWithLifecycle()
+    val videoLimit by AppSettings.videoCacheLimitMb.collectAsStateWithLifecycle()
+    val videoLimitTitle = stringResource(R.string.video_cache_limit)
+    val off = stringResource(R.string.off)
+    fun videoLimitLabel(mb: Int) = if (mb == 0) off else formatCacheSize(mb)
+    var choosingVideoLimit by remember { mutableStateOf(false) }
 
     val cacheUnlimited = cacheLimitBytes == AppSettings.UNLIMITED_CACHE_LIMIT_BYTES
     val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
@@ -85,12 +95,37 @@ internal fun StorageSettingsGroup(
                 steps = 19,
             )
         }
+        row(videoLimitTitle, "cache", "music video", "storage") {
+            SettingsRow(
+                icon = SfIcons.Video,
+                title = videoLimitTitle,
+                value = videoLimitLabel(videoLimit),
+                onClick = { choosingVideoLimit = true },
+            )
+        }
         val clearSongCacheTitle = stringResource(R.string.clear_song_cache)
         row(clearSongCacheTitle, "cache", "free space") {
             SettingsRow(
                 icon = SfIcons.DeleteSweep,
                 title = clearSongCacheTitle,
                 onClick = onClearSongCache,
+            )
+        }
+        val clearVideoTitle = stringResource(R.string.clear_video_cache)
+        row(clearVideoTitle, "cache", "music video", "free space") {
+            val used by MusicVideoCache.usedBytes.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
+            SettingsRow(
+                icon = SfIcons.DeleteSweep,
+                title = clearVideoTitle,
+                value = android.text.format.Formatter.formatShortFileSize(context, used),
+                enabled = used > 0,
+                onClick = {
+                    scope.launch {
+                        val message = if (MusicVideoCache.clear()) R.string.video_cache_cleared else R.string.something_went_wrong
+                        Toast.makeText(context, context.getString(message), Toast.LENGTH_SHORT).show()
+                    }
+                },
             )
         }
         val clearImageCacheTitle = stringResource(R.string.clear_image_cache)
@@ -111,6 +146,17 @@ internal fun StorageSettingsGroup(
                 },
             )
         }
+    }
+    if (choosingVideoLimit) {
+        ChoiceAlert(
+            title = videoLimitTitle,
+            message = null,
+            options = AppSettings.videoCacheSizesMb,
+            selected = videoLimit,
+            label = ::videoLimitLabel,
+            onSelect = AppSettings::setVideoCacheLimitMb,
+            onDismiss = { choosingVideoLimit = false },
+        )
     }
 }
 
