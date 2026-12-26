@@ -1743,4 +1743,9 @@
     <string name="widget_style_classic">经典</string>
     <string name="widget_style_turntable">黑胶唱片</string>
     <string name="widget_style_controls">控制栏</string>
+    <string name="video_cache_limit">音乐视频缓存上限</string>
+    <string name="clear_video_cache">清除音乐视频缓存</string>
+    <string name="video_cache_cleared">已清除音乐视频缓存</string>
+    <string name="widget_karaoke_label">卡拉 OK</string>
+    <string name="widget_karaoke_description">跟着逐字亮起的歌词唱。</string>
 </resources>

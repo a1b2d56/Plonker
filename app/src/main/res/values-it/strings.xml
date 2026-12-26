@@ -1722,4 +1722,9 @@
     <string name="widget_style_classic">Classico</string>
     <string name="widget_style_turntable">Giradischi</string>
     <string name="widget_style_controls">Controlli</string>
+    <string name="video_cache_limit">Limite cache dei video musicali</string>
+    <string name="clear_video_cache">Svuota cache dei video musicali</string>
+    <string name="video_cache_cleared">Cache dei video musicali svuotata</string>
+    <string name="widget_karaoke_label">Karaoke</string>
+    <string name="widget_karaoke_description">Segui le parole mentre si illuminano.</string>
 </resources>

@@ -1784,4 +1784,9 @@
     <string name="widget_style_classic">Clássico</string>
     <string name="widget_style_turntable">Toca-discos</string>
     <string name="widget_style_controls">Controles</string>
+    <string name="video_cache_limit">Limite de cache de videoclipes</string>
+    <string name="clear_video_cache">Limpar cache de videoclipes</string>
+    <string name="video_cache_cleared">Cache de videoclipes limpo</string>
+    <string name="widget_karaoke_label">Karaokê</string>
+    <string name="widget_karaoke_description">Acompanhe as palavras conforme se iluminam.</string>
 </resources>

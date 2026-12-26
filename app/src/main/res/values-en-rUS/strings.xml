@@ -1689,4 +1689,9 @@
     <string name="widget_style_classic">Classic</string>
     <string name="widget_style_turntable">Turntable</string>
     <string name="widget_style_controls">Controls</string>
+    <string name="video_cache_limit">Music video cache limit</string>
+    <string name="clear_video_cache">Clear music video cache</string>
+    <string name="video_cache_cleared">Music video cache cleared</string>
+    <string name="widget_karaoke_label">Karaoke</string>
+    <string name="widget_karaoke_description">Follow the words as they light up.</string>
 </resources>

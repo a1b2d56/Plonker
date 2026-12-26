@@ -1774,4 +1774,9 @@
     <string name="widget_style_classic">Klassisch</string>
     <string name="widget_style_turntable">Plattenspieler</string>
     <string name="widget_style_controls">Steuerung</string>
+    <string name="video_cache_limit">Musikvideo-Cache-Limit</string>
+    <string name="clear_video_cache">Musikvideo-Cache leeren</string>
+    <string name="video_cache_cleared">Musikvideo-Cache geleert</string>
+    <string name="widget_karaoke_label">Karaoke</string>
+    <string name="widget_karaoke_description">Folge dem hervorgehobenen Liedtext.</string>
 </resources>

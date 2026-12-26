@@ -1751,4 +1751,9 @@
     <string name="widget_style_classic">Clásico</string>
     <string name="widget_style_turntable">Tocadiscos</string>
     <string name="widget_style_controls">Controles</string>
+    <string name="video_cache_limit">Límite de caché de vídeos musicales</string>
+    <string name="clear_video_cache">Borrar caché de vídeos musicales</string>
+    <string name="video_cache_cleared">Caché de vídeos musicales borrada</string>
+    <string name="widget_karaoke_label">Karaoke</string>
+    <string name="widget_karaoke_description">Sigue las palabras a medida que se iluminan.</string>
 </resources>

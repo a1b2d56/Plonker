@@ -1780,4 +1780,9 @@
     <string name="widget_style_classic">Classique</string>
     <string name="widget_style_turntable">Platine</string>
     <string name="widget_style_controls">Contrôles</string>
+    <string name="video_cache_limit">Limite du cache des clips</string>
+    <string name="clear_video_cache">Vider le cache des clips</string>
+    <string name="video_cache_cleared">Cache des clips vidé</string>
+    <string name="widget_karaoke_label">Karaoké</string>
+    <string name="widget_karaoke_description">Suis les paroles au fur et à mesure qu’elles s’éclairent.</string>
 </resources>

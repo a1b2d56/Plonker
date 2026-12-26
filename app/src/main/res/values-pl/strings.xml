@@ -1830,4 +1830,9 @@
     <string name="widget_style_classic">Klasyczny</string>
     <string name="widget_style_turntable">Gramofon</string>
     <string name="widget_style_controls">Sterowanie</string>
+    <string name="video_cache_limit">Limit pamięci podręcznej teledysków</string>
+    <string name="clear_video_cache">Wyczyść pamięć podręczną teledysków</string>
+    <string name="video_cache_cleared">Wyczyszczono pamięć podręczną teledysków</string>
+    <string name="widget_karaoke_label">Karaoke</string>
+    <string name="widget_karaoke_description">Śledź podświetlane słowa.</string>
 </resources>

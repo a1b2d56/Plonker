@@ -1744,4 +1744,9 @@
     <string name="widget_style_classic">クラシック</string>
     <string name="widget_style_turntable">ターンテーブル</string>
     <string name="widget_style_controls">コントロール</string>
+    <string name="video_cache_limit">ミュージックビデオのキャッシュ上限</string>
+    <string name="clear_video_cache">ミュージックビデオのキャッシュを消去</string>
+    <string name="video_cache_cleared">ミュージックビデオのキャッシュを消去しました</string>
+    <string name="widget_karaoke_label">カラオケ</string>
+    <string name="widget_karaoke_description">歌に合わせて歌詞が光ります。</string>
 </resources>

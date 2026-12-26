@@ -1608,4 +1608,9 @@
     <string name="widget_style_classic">클래식</string>
     <string name="widget_style_turntable">턴테이블</string>
     <string name="widget_style_controls">컨트롤</string>
+    <string name="video_cache_limit">뮤직비디오 캐시 한도</string>
+    <string name="clear_video_cache">뮤직비디오 캐시 지우기</string>
+    <string name="video_cache_cleared">뮤직비디오 캐시를 지웠습니다</string>
+    <string name="widget_karaoke_label">노래방</string>
+    <string name="widget_karaoke_description">강조되는 가사를 따라 부르세요.</string>
 </resources>
