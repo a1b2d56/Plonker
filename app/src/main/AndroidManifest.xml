@@ -608,6 +608,18 @@
                 android:resource="@xml/widget_lyrics" />
         </receiver>
 
+        <receiver
+            android:name=".widget.KaraokeWidget"
+            android:exported="false"
+            android:label="@string/widget_karaoke_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_karaoke" />
+        </receiver>
+
         <!-- Quick Settings tile: play or pause the last queue. See PlaybackTile. -->
         <service
             android:name=".widget.PlaybackTile"

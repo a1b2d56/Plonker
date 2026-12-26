@@ -217,6 +217,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         com.music.bitchord.widget.LibraryWidget.feed.connect(this)
         com.music.bitchord.widget.DownloadsWidget.feed.connect(this)
         com.music.bitchord.widget.LyricsWidget.feed.connect(this)
+        com.music.bitchord.widget.KaraokeWidget.feed.connect(this)
         // The saved Liked list, drawn before the network answers. Only names
         // the file here: every read and write happens off the main thread.
         com.music.bitchord.data.liked.LikedCache.init(this)

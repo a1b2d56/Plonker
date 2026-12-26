@@ -1,5 +1,6 @@
 package com.music.bitchord.widget
 
+import android.content.Context
 import android.view.View
 import android.widget.RemoteViews
 import com.music.bitchord.R
@@ -12,6 +13,7 @@ internal data class WidgetLyricFrame(
     val current: String? = null,
     val next: String? = null,
     val status: Int? = null,
+    val lineIndex: Int = -1,
 )
 
 /** Keep a gap between verses, and never mistake an untimed document for its last line. */
@@ -28,7 +30,25 @@ internal fun widgetLyricFrame(
     val index = lines.indexOfLast { it.timeMs <= positionMs }
     val current = lines.getOrNull(index)?.text?.takeIf { it.isNotBlank() }
     val next = (index + 1 until lines.size).firstNotNullOfOrNull { lines[it].text.takeIf(String::isNotBlank) }
-    return fallback.copy(current = current ?: "♪", next = next)
+    return fallback.copy(current = current ?: "♪", next = next, lineIndex = index)
+}
+
+internal fun lyricsViews(
+    context: Context,
+    frame: WidgetLyricFrame?,
+    current: CharSequence? = frame?.current,
+    next: String? = frame?.next,
+) = RemoteViews(context.packageName, R.layout.widget_lyrics).apply {
+    val heading = when {
+        frame == null -> context.getString(R.string.lyrics)
+        frame.artist.isBlank() -> frame.title
+        else -> context.getString(R.string.widget_track_credit, frame.title, frame.artist)
+    }
+    setTextViewText(R.id.lyric_heading, heading)
+    setTextViewText(R.id.lyric_current, current ?: context.getString(frame?.status ?: R.string.widget_nothing_played))
+    setTextViewText(R.id.lyric_next, next)
+    setViewVisibility(R.id.lyric_next, if (next == null) View.GONE else View.VISIBLE)
+    setOnClickPendingIntent(R.id.widget_root, MediaWidget.openPlayer(context))
 }
 
 class LyricsWidget : LiveWidget() {
@@ -36,24 +56,18 @@ class LyricsWidget : LiveWidget() {
 
     companion object {
         private val state = MutableStateFlow<WidgetLyricFrame?>(null)
-        internal fun show(frame: WidgetLyricFrame?) { state.value = frame }
+        internal fun show(
+            frame: WidgetLyricFrame?,
+            lines: List<LyricLine>? = null,
+            positionMs: Long = 0,
+            durationMs: Long = 0,
+        ) {
+            state.value = frame
+            KaraokeWidget.show(frame, lines, positionMs, durationMs)
+        }
 
         internal val feed = WidgetFeed(LyricsWidget::class.java, state) { context, frame ->
-            RemoteViews(context.packageName, R.layout.widget_lyrics).apply {
-                val heading = when {
-                    frame == null -> context.getString(R.string.lyrics)
-                    frame.artist.isBlank() -> frame.title
-                    else -> context.getString(R.string.widget_track_credit, frame.title, frame.artist)
-                }
-                setTextViewText(R.id.lyric_heading, heading)
-                setTextViewText(
-                    R.id.lyric_current,
-                    frame?.current ?: context.getString(frame?.status ?: R.string.widget_nothing_played),
-                )
-                setTextViewText(R.id.lyric_next, frame?.next)
-                setViewVisibility(R.id.lyric_next, if (frame?.next == null) View.GONE else View.VISIBLE)
-                setOnClickPendingIntent(R.id.widget_root, MediaWidget.openPlayer(context))
-            }
+            lyricsViews(context, frame)
         }
     }
 }

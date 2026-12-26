@@ -1819,6 +1819,8 @@
     <string name="widget_downloads_description">Active track, queue progress and download counts.</string>
     <string name="widget_queue_preview">2 waiting · 1 done</string>
     <string name="widget_lyrics_label">Live lyrics</string>
+    <string name="widget_karaoke_label">Karaoke</string>
+    <string name="widget_karaoke_description">Follow the words as they light up.</string>
     <string name="widget_lyrics_description">Current and next lines, synced to playback.</string>
     <string name="widget_lyrics_none">No synced lyrics</string>
     <string name="widget_lyrics_off">Synced lyrics off</string>

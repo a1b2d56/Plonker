@@ -9,6 +9,7 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.widget.LyricsWidget
+import com.music.bitchord.widget.KaraokeWidget
 import com.music.bitchord.widget.widgetLyricFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -212,9 +213,16 @@ internal class ServiceLyrics(
         }
         if (lyricsTickerJob?.isActive == true) return
         lyricsTickerJob = scope.launch(Dispatchers.Main) {
+            val power = context.getSystemService(android.os.PowerManager::class.java)
             while (isActive) {
                 update()
-                delay(500L)
+                if (KaraokeWidget.listening && power?.isInteractive == true) {
+                    delay(250L)
+                    updateWidget()
+                    delay(250L)
+                } else {
+                    delay(500L)
+                }
             }
         }
     }
@@ -303,6 +311,7 @@ internal class ServiceLyrics(
                 item.mediaMetadata.artist?.toString().orEmpty(),
                 lines, position.coerceAtLeast(0), AppSettings.syncedLyrics.value, loading,
             ),
+            lines, position.coerceAtLeast(0), active.duration,
         )
     }
 
