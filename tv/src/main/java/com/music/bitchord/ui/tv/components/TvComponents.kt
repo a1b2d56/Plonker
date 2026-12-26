@@ -56,6 +56,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.music.bitchord.ui.components.ExplicitTitle
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
@@ -156,11 +157,13 @@ fun TvCard(
     isPlaying: Boolean = false,
     badge: String? = null,
     onClick: () -> Unit,
+    isExplicit: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
     if (isCircle) {
         TvLockup(
             title = title,
+            isExplicit = isExplicit,
             subtitle = subtitle,
             artworkUrl = artworkUrl,
             onClick = onClick,
@@ -225,13 +228,11 @@ fun TvCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = title,
+                ExplicitTitle(
+                    title = title,
+                    isExplicit = isExplicit,
                     style = TvType.CardTitle.copy(fontWeight = FontWeight.W600),
                     color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(

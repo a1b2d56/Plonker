@@ -349,6 +349,7 @@ private fun LazyListScope.groupedResults(
                 TvShelf(title = title, items = group, key = { it.browseId }) { item ->
                     TvLockup(
                         title = item.title,
+                        isExplicit = item.isExplicit,
                         subtitle = if (type == BrowseType.ARTIST) null else item.subtitle,
                         artworkUrl = item.thumbnailUrl,
                         circle = type == BrowseType.ARTIST,
@@ -379,6 +380,7 @@ private fun LazyListScope.filteredResults(
             val item = row[index]
             TvLockup(
                 title = item.title,
+                isExplicit = item.isExplicit,
                 subtitle = if (item.type == BrowseType.ARTIST) null else item.subtitle,
                 artworkUrl = item.thumbnailUrl,
                 circle = item.type == BrowseType.ARTIST,
@@ -426,6 +428,7 @@ private fun ResultLockup(
     if (song != null) {
         TvLockup(
             title = song.title,
+            isExplicit = song.isExplicit == true,
             subtitle = song.artist,
             artworkUrl = song.thumbnailUrl,
             width = 131.dp,
@@ -436,6 +439,7 @@ private fun ResultLockup(
         val item = result.item
         TvLockup(
             title = item.title,
+            isExplicit = item.isExplicit,
             subtitle = if (item.type == BrowseType.ARTIST) null else item.subtitle,
             artworkUrl = item.thumbnailUrl,
             circle = item.type == BrowseType.ARTIST,

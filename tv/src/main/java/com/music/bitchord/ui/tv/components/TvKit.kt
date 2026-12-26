@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import com.music.bitchord.ui.components.ExplicitTitle
+import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -431,6 +433,7 @@ fun TvLockup(
     width: Dp = 128.dp,
     circle: Boolean = false,
     aspectRatio: Float = 1f,
+    isExplicit: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
@@ -465,13 +468,11 @@ fun TvLockup(
                 .padding(top = 8.dp),
             horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start,
         ) {
-            Text(
-                text = title,
+            ExplicitTitle(
+                title = title,
+                isExplicit = isExplicit,
                 style = TvType.CardTitle,
                 color = if (focused) TvGlass.TextPrimary else TvGlass.TextPrimary.copy(alpha = 0.86f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = if (circle) TextAlign.Center else TextAlign.Start,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
@@ -807,12 +808,10 @@ fun TvSongRow(
             }
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = song.title,
+            ExplicitSongTitle(
+                song = song,
                 style = TvType.Body.copy(fontSize = 13.sp),
                 color = if (isCurrent && !focused) TvGlass.AppleRed else primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (song.artist.isNotBlank()) {
                 Text(

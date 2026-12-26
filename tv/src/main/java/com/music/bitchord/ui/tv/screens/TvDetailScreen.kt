@@ -290,6 +290,7 @@ private fun TvReleaseContent(
                     ) { item ->
                         TvLockup(
                             title = item.title,
+                            isExplicit = item.isExplicit,
                             subtitle = item.subtitle,
                             artworkUrl = item.thumbnailUrl,
                             circle = item.browseId?.startsWith("UC") == true,

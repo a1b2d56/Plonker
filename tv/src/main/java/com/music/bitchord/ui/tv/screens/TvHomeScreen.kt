@@ -181,6 +181,7 @@ internal fun TvShelfFeed(
                 ) { item ->
                     TvCard(
                         title = item.title,
+                        isExplicit = item.isExplicit,
                         subtitle = item.subtitle,
                         artworkUrl = item.thumbnailUrl,
                         cardWidth = 163.dp,
@@ -196,6 +197,7 @@ internal fun TvShelfFeed(
                 ) { item ->
                     TvLockup(
                         title = item.title,
+                        isExplicit = item.isExplicit,
                         subtitle = null,
                         artworkUrl = item.thumbnailUrl,
                         circle = true,
@@ -211,6 +213,7 @@ internal fun TvShelfFeed(
                 ) { item ->
                     TvLockup(
                         title = item.title,
+                        isExplicit = item.isExplicit,
                         subtitle = item.subtitle,
                         artworkUrl = item.thumbnailUrl,
                         width = 131.dp,
@@ -237,7 +240,7 @@ private fun HomeShelf.isArtistShelf(): Boolean =
     items.isNotEmpty() && items.count { it.browseId?.startsWith("UC") == true } * 2 > items.size
 
 internal fun ShelfItem.toSong(): Song? = videoId?.let {
-    Song(videoId = it, title = title, artist = subtitle, thumbnailUrl = thumbnailUrl)
+    Song(videoId = it, title = title, artist = subtitle, thumbnailUrl = thumbnailUrl, isExplicit = isExplicit)
 }
 
 internal fun browseTypeOf(browseId: String): BrowseType = when {

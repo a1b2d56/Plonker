@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.music.bitchord.ui.components.ExplicitTitle
 import com.music.bitchord.data.canvas.AppleArtistArt
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
 import com.music.bitchord.data.canvas.appleCatalogue
@@ -220,6 +221,7 @@ internal fun TvArtistContent(
                         ) { item ->
                             TvLockup(
                                 title = item.title,
+                                isExplicit = item.isExplicit,
                                 subtitle = if (artists) null else item.subtitle,
                                 artworkUrl = item.thumbnailUrl,
                                 circle = artists,
@@ -369,12 +371,12 @@ private fun TvLatestRelease(item: ShelfItem, onClick: () -> Unit, modifier: Modi
     ) {
         TvArtwork(url = item.thumbnailUrl, shape = RoundedCornerShape(8.dp), modifier = Modifier.size(106.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
+            ExplicitTitle(
+                title = item.title,
+                isExplicit = item.isExplicit,
                 style = TvType.Headline,
                 color = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
             Text(

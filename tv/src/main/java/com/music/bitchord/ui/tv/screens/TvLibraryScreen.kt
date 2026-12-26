@@ -269,6 +269,7 @@ private fun TvLibraryGrid(
             val artist = item.browseId?.startsWith("UC") == true
             TvLockup(
                 title = item.title,
+                isExplicit = item.isExplicit,
                 subtitle = if (artist) null else item.subtitle,
                 artworkUrl = item.thumbnailUrl,
                 circle = artist,

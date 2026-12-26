@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.Player
+import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
@@ -226,13 +227,10 @@ internal fun TvNowPlayingStage(
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = song.title,
+                ExplicitSongTitle(
+                    song = song,
                     style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
                     color = TvGlass.TextPrimary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (song.artist.isNotBlank()) {
                     Text(
@@ -345,12 +343,10 @@ internal fun TvTransport(
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
+                ExplicitSongTitle(
+                    song = song,
                     style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
                     color = TvGlass.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = listOf(song.artist, song.albumName.orEmpty()).filter { it.isNotBlank() }.joinToString(" — "),
@@ -744,6 +740,7 @@ internal fun TvUpNext(
             ) { i, entry ->
                 TvLockup(
                     title = entry.value.title,
+                    isExplicit = entry.value.isExplicit == true,
                     subtitle = entry.value.artist,
                     artworkUrl = entry.value.thumbnailUrl,
                     width = 99.dp,

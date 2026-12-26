@@ -68,20 +68,33 @@ fun ExplicitSongTitle(
     modifier: Modifier = Modifier,
     badgeColor: Color = color,
     fadeOverflow: Boolean = false,
+) = ExplicitTitle(song.title, song.isExplicit == true, style, color, modifier, badgeColor, fadeOverflow)
+
+/** Album and shelf cards can carry the same catalogue mark without having a Song. */
+@Composable
+fun ExplicitTitle(
+    title: String,
+    isExplicit: Boolean,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    badgeColor: Color = color,
+    fadeOverflow: Boolean = false,
+    maxLines: Int = 1,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (song.isExplicit == true) {
+        if (isExplicit) {
             ExplicitBadge(badgeColor)
             Spacer(Modifier.width(6.dp))
         }
         if (fadeOverflow) {
-            FadingLine(text = song.title, style = style, color = color, modifier = Modifier.weight(1f, fill = false))
+            FadingLine(text = title, style = style, color = color, modifier = Modifier.weight(1f, fill = false))
         } else {
             Text(
-                text = song.title,
+                text = title,
                 style = style,
                 color = color,
-                maxLines = 1,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
