@@ -88,7 +88,8 @@ object KaraokeLrc {
     }
 
     fun parse(raw: String): List<LyricLine> {
-        val rows = lyricContent(raw).lineSequence().mapNotNull { source ->
+        val content = lyricContent(raw)
+        val rows = content.lineSequence().mapNotNull { source ->
             val match = LINE.matchEntire(source.trim()) ?: return@mapNotNull null
             val lineStart = match.groupValues[1].toLong()
             val lineDuration = match.groupValues[2].toLong()
@@ -116,7 +117,7 @@ object KaraokeLrc {
                 sungUntilMs = (lineStart + lineDuration).takeIf { lineDuration > 0 },
             )
         }.filter { it.text.isNotEmpty() }.sortedBy { it.timeMs }.toList()
-        return rows.withInstrumentalGaps()
+        return rows.applyLrcOffset(content).withInstrumentalGaps()
     }
 
     private fun timedRun(text: String, start: String, duration: String): TimedRun {

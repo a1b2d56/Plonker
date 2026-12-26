@@ -62,7 +62,7 @@ object EnhancedLrc {
                 text = words.joinToString(" ") { it.text },
                 words = words,
             ).withBackgroundRows(row.backgrounds)
-        }.withInstrumentalGaps()
+        }.applyLrcOffset(lrc).withInstrumentalGaps()
     }
 
     private class Row(

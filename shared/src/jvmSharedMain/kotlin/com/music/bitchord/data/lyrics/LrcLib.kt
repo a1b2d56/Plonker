@@ -147,10 +147,11 @@ object LrcLib {
                 voiced.mapIndexed { i, (voice, line) -> if (voice == null) line else line.copy(alignment = sides[i]) }
             }
 
-        val kept = all.filterIndexed { index, line ->
+        val timed = all.applyLrcOffset(lrc)
+        val kept = timed.filterIndexed { index, line ->
             if (!line.isGap) return@filterIndexed true
             // A trailing stamp closes off the last line — that's the outro.
-            val next = all.getOrNull(index + 1) ?: return@filterIndexed true
+            val next = timed.getOrNull(index + 1) ?: return@filterIndexed true
             next.timeMs - line.timeMs >= MIN_GAP_MS
         }
 
