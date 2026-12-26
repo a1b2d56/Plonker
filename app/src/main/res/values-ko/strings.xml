@@ -449,7 +449,8 @@
     <string name="song_cache_limit">음악 캐시 제한</string>
     <string name="clear_song_cache">음악 캐시 지우기</string>
     <string name="clear_image_cache">이미지 캐시 지우기</string>
-    <string name="play_next_on_swipe">밀어서 다음에 재생</string>
+    <string name="song_swipe_left">곡을 왼쪽으로 밀기</string>
+    <string name="song_swipe_right">곡을 오른쪽으로 밀기</string>
     <string name="dont_repeat_songs">현재 세션에서는 다시 재생하지 않기</string>
     <string name="stop_music_on_close">최근 앱에서 닫으면 음악 중지</string>
     <string name="hide_volume_bar">음량 막대 숨김</string>
@@ -960,8 +961,6 @@
     <string name="song_cache_limit_subtitle">빠르게 탐색하고 다시 듣기 위해 다운로드한 오디오를 저장소에 유지합니다</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainz에 아티스트의 장르를 묻습니다. 아티스트의 이름만 전송합니다.</string>
     <string name="replay_genres_disabled_subtitle">이 설정을 끄면 리플레이 장르 차트가 숨겨집니다</string>
-    <string name="swipe_plays_next">곡을 밀어서 다음에 재생합니다</string>
-    <string name="swipe_adds_to_queue">끈 경우 곡을 밀면 대기열의 맨 끝에 추가합니다</string>
     <string name="import_backup_warning">이 기기의 설정과 감상 기록을 파일의 내용으로 교체하게 됩니다. 유지하고 싶다면 먼저 현재 데이터를 내보내세요.</string>
     <string name="youtube_music_account">YouTube Music 계정</string>
     <string name="tap_to_sign_in_google">눌러서 Google로 로그인</string>

@@ -323,7 +323,8 @@
     <string name="song_cache_limit">Limit pamięci podręcznej utworów</string>
     <string name="clear_song_cache">Wyczyść pamięć podręczną utworów</string>
     <string name="clear_image_cache">Wyczyść pamięć podręczną obrazów</string>
-    <string name="play_next_on_swipe">Graj następny po przesunięciu</string>
+    <string name="song_swipe_left">Przesuń utwór w lewo</string>
+    <string name="song_swipe_right">Przesuń utwór w prawo</string>
     <string name="dont_repeat_songs">Nie powtarzaj utworów w bieżącej sesji</string>
     <string name="stop_music_on_close">Zatrzymaj muzykę po wyjściu z ostatnich</string>
     <string name="hide_volume_bar">Ukryj pasek głośności</string>
@@ -718,8 +719,6 @@
     <string name="song_cache_limit_subtitle">Trzyma pobrany dźwięk na dysku do natychmiastowego przeglądania i odtwarzania</string>
     <string name="replay_genres_enabled_subtitle">Pobiera z MusicBrainz gatunki artysty. Wysłane zostaje tylko imię/nazwa artysty.</string>
     <string name="replay_genres_disabled_subtitle">Wykres gatunków Replay pozostaje ukryty z powodu wyłączonej funkcji</string>
-    <string name="swipe_plays_next">Przeciągnięcie utworu doda do odtworzenia na następnym miejscu</string>
-    <string name="swipe_adds_to_queue">Jeżeli jest wyłączone, przeciągnięcie powoduje dodanie go na sam koniec kolejki</string>
     <string name="import_backup_warning">To zamieni te dane z danymi na tym urządzeniu. Wyeksportuj istniejące, jeżeli nie chcesz ich stracić.</string>
     <string name="youtube_music_account">Konto YouTube Music</string>
     <string name="tap_to_sign_in_google">Stuknij, aby zalogować się z kontem Google</string>

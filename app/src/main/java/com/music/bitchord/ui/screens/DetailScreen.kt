@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.WIDE_PRESS_SCALE
 import com.music.bitchord.ui.components.pressBounce
 import androidx.compose.foundation.LocalIndication
@@ -328,7 +329,7 @@ fun DetailScreen(
     isPlaying: Boolean,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     onShuffle: (List<Song>) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
     onArtistClick: (String, String) -> Unit,
@@ -911,7 +912,7 @@ fun DetailScreen(
                                     onSongClick(queue, position)
                                 },
                                 onLongPress = { onSongLongPress(song) },
-                                onSwipeToQueue = { onSongSwipe(song) },
+                                onSwipeAction = { onSongSwipe(song, it) },
                                 rowBackground = Color.Transparent,
                                 // The track's place on the release, not its place in
                                 // what the filter — or a sort — left standing.

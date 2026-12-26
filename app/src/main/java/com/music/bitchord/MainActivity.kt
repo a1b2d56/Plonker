@@ -119,6 +119,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.auth.DiscordLoginScreen
 import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.TidalLoginScreen
@@ -1639,8 +1640,25 @@ private fun BitChordApp(
             }
         }
     }
-    val onSongSwipe: (Song) -> Unit = { song ->
-        if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
+    fun choosePlaylistFor(song: Song) {
+        if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
+            offlinePlaylistTarget = song
+        } else {
+            viewModel.loadPlaylists()
+            playlistTarget = listOf(song)
+            playlistTargetTitle = null
+            playlistTargetArtwork = null
+        }
+    }
+
+    val onSongSwipe: (Song, SongSwipeAction) -> Unit = { song, action ->
+        when (action) {
+            SongSwipeAction.QUEUE -> addToQueue(song)
+            SongSwipeAction.PLAY_NEXT -> playNext(song)
+            SongSwipeAction.ADD_TO_PLAYLIST -> choosePlaylistFor(song)
+            SongSwipeAction.MORE -> openSongMenu(song)
+            SongSwipeAction.OFF -> Unit
+        }
     }
 
     /**
@@ -3546,16 +3564,7 @@ private fun BitChordApp(
             override fun downloadCached(songs: List<Song>) = downloadFromCache(songs)
             override fun evictFromCache(songs: List<Song>) = removeFromCache(songs)
             override fun uploadToServer(songs: List<Song>) = uploadToWebDav(songs)
-            override fun addToPlaylist(song: Song) {
-                if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
-                    offlinePlaylistTarget = song
-                } else {
-                    viewModel.loadPlaylists()
-                    playlistTarget = listOf(song)
-                    playlistTargetTitle = null
-                    playlistTargetArtwork = null
-                }
-            }
+            override fun addToPlaylist(song: Song) = choosePlaylistFor(song)
             override fun pickArtist(song: Song) { artistPickerTarget = song }
             override fun openLyricsOffset() { showLyricsOffset = true }
             override fun versionRow(song: Song) = versionSwitcher.menuRow(song) { songActions = null }

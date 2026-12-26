@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.pressBounce
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -285,7 +286,7 @@ internal fun LazyListScope.localFolderItems(
     isPlaying: Boolean,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     itemRevealModifier: Modifier = Modifier,
 ) {
     val tabs = folder.tabs
@@ -383,7 +384,7 @@ internal fun LazyListScope.localFolderItems(
                         onClick = { songClick(index) },
                         onLongPress = { songHold(song) },
                         onMore = { onSongLongPress(song) },
-                        onSwipeToQueue = { onSongSwipe(song) },
+                        onSwipeAction = { onSongSwipe(song, it) },
                         trailing = folder.onDownload?.let { download ->
                             { RowDownloadButton(song, palette) { download(listOf(song)) } }
                         },

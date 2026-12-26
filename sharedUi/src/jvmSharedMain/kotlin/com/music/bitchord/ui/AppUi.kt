@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.model.PlaylistTags
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.SongSwipes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,8 +21,7 @@ private val DefaultMotionPace = MutableStateFlow(1.0f)
 interface AppUiHost {
     /** UI animation speed multiplier (Settings -> Appearance -> Animation speed). */
     val motionPace: StateFlow<Float> get() = DefaultMotionPace
-    /** A swipe on a track row plays it next rather than adding it to the end of the queue. */
-    val swipeToPlayNext: StateFlow<Boolean>
+    val songSwipes: StateFlow<SongSwipes>
 
     /** Playlist browse ids pinned to the front of the Library's Playlists shelf, in pin order. */
     val pinnedPlaylists: StateFlow<List<String>>

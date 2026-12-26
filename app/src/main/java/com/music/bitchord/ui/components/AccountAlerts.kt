@@ -847,7 +847,7 @@ private fun InfoAlertFrame(
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun <T> ChoiceAlert(
-    hazeState: HazeState,
+    hazeState: HazeState? = null,
     title: String,
     message: String?,
     options: List<T>,

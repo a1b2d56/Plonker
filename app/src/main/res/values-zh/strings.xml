@@ -320,7 +320,8 @@
     <string name="song_cache_limit">歌曲缓存上限</string>
     <string name="clear_song_cache">清除歌曲缓存</string>
     <string name="clear_image_cache">清除图片缓存</string>
-    <string name="play_next_on_swipe">滑动时下一首播放</string>
+    <string name="song_swipe_left">向左滑动歌曲</string>
+    <string name="song_swipe_right">向右滑动歌曲</string>
     <string name="dont_repeat_songs">本次会话中不重复播放歌曲</string>
     <string name="stop_music_on_close">从最近任务中关闭时停止音乐</string>
     <string name="hide_volume_bar">隐藏音量条</string>
@@ -745,8 +746,6 @@
     <string name="song_cache_limit_subtitle">将已下载的音频保留在磁盘上，以便即时跳转和重播</string>
     <string name="replay_genres_enabled_subtitle">向 MusicBrainz 请求艺人的流派信息，仅会发送艺人名称。</string>
     <string name="replay_genres_disabled_subtitle">关闭此项时，Replay 的流派图表将保持隐藏</string>
-    <string name="swipe_plays_next">滑动歌曲后将其设为下一首播放</string>
-    <string name="swipe_adds_to_queue">关闭后，滑动会将歌曲添加到播放队列末尾</string>
     <string name="import_backup_warning">这将用文件中的内容替换此设备上的设置和收听记录。如果想保留当前数据，请先将其导出。</string>
     <string name="youtube_music_account">YouTube Music 账号</string>
     <string name="tap_to_sign_in_google">点按以使用 Google 登录</string>

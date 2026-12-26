@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.stableRowKeys
 import com.music.bitchord.ui.components.trackRowMotion
 import com.music.bitchord.R
@@ -43,7 +44,7 @@ fun HistoryScreen(
     listState: LazyListState,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     onRetry: () -> Unit,
     contentPadding: PaddingValues,
     currentSong: Song? = null,
@@ -82,7 +83,7 @@ fun HistoryScreen(
                             song = song,
                             onClick = { onSongClick(songs, index) },
                             onLongPress = { onSongLongPress(song) },
-                            onSwipeToQueue = { onSongSwipe(song) },
+                            onSwipeAction = { onSongSwipe(song, it) },
                             isCurrent = isCurrentRow(song),
                             isPlaying = isCurrentRow(song) && isPlaying,
                             searchPlayingStyle = true,

@@ -325,7 +325,8 @@
     <string name="song_cache_limit">Song-Cache-Limit</string>
     <string name="clear_song_cache">Song-Cache leeren</string>
     <string name="clear_image_cache">Bild-Cache leeren</string>
-    <string name="play_next_on_swipe">Beim Wischen als Nächstes wiedergeben</string>
+    <string name="song_swipe_left">Titel nach links wischen</string>
+    <string name="song_swipe_right">Titel nach rechts wischen</string>
     <string name="dont_repeat_songs">Songs in aktueller Sitzung nicht wiederholen</string>
     <string name="stop_music_on_close">Musik beim Schließen aus den letzten Apps stoppen</string>
     <string name="hide_volume_bar">Lautstärkeleiste ausblenden</string>
@@ -765,8 +766,6 @@
     <string name="song_cache_limit_subtitle">Behält heruntergeladenes Audio auf dem Speicher für sofortiges Springen und Wiederholen</string>
     <string name="replay_genres_enabled_subtitle">Fragt MusicBrainz nach den Genres eines Künstlers. Nur der Künstlername wird gesendet.</string>
     <string name="replay_genres_disabled_subtitle">Das Replay-Genre-Diagramm bleibt ausgeblendet, solange dies deaktiviert ist</string>
-    <string name="swipe_plays_next">Ein gewischter Song wird als Nächstes gespielt</string>
-    <string name="swipe_adds_to_queue">Wenn deaktiviert, fügt Wischen den Song ans Ende der Warteschlange hinzu</string>
     <string name="import_backup_warning">Dies ersetzt die Einstellungen und den Hörverlauf dieses Geräts durch den Inhalt der Datei. Exportiere zuerst die aktuellen Daten, wenn du sie behalten möchtest.</string>
     <string name="youtube_music_account">YouTube-Music-Konto</string>
     <string name="tap_to_sign_in_google">Tippen, um sich mit Google anzumelden</string>

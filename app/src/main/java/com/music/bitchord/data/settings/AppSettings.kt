@@ -652,8 +652,7 @@ object AppSettings {
 
     val showQueueHistory = MutableStateFlow(false)
 
-    /** Swiping a song row plays it next instead of adding it to the end of the queue. */
-    val swipeToPlayNext = MutableStateFlow(false)
+    val songSwipes = MutableStateFlow(SongSwipes())
 
     /** Once a song has been suggested or played this session, AutoPlay won't offer it again. */
     val dontRepeatSuggestions = MutableStateFlow(false)
@@ -1436,7 +1435,11 @@ object AppSettings {
         lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)
         colorOsLockScreenLyrics.value = prefs.getBoolean(KEY_COLOROS_LOCK_SCREEN_LYRICS, false)
         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
-        swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
+        songSwipes.value = SongSwipes.restore(
+            prefs.getString(KEY_SWIPE_LEFT, null),
+            prefs.getString(KEY_SWIPE_RIGHT, null),
+            prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false),
+        )
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
@@ -2402,9 +2405,12 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_SHOW_QUEUE_HISTORY, value).apply()
     }
 
-    fun setSwipeToPlayNext(value: Boolean) {
-        swipeToPlayNext.value = value
-        prefs.edit().putBoolean(KEY_SWIPE_TO_PLAY_NEXT, value).apply()
+    fun setSongSwipes(value: SongSwipes) {
+        songSwipes.value = value
+        prefs.edit()
+            .putString(KEY_SWIPE_LEFT, value.left.name)
+            .putString(KEY_SWIPE_RIGHT, value.right.name)
+            .apply()
     }
 
     fun setDontRepeatSuggestions(value: Boolean) {
@@ -3484,6 +3490,8 @@ object AppSettings {
     private const val KEY_COLOROS_LOCK_SCREEN_LYRICS = "coloros_lock_screen_lyrics"
     private const val KEY_SHOW_QUEUE_HISTORY = "show_queue_history"
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
+    private const val KEY_SWIPE_LEFT = "song_swipe_left"
+    private const val KEY_SWIPE_RIGHT = "song_swipe_right"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
     private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_HIDE_RECENTS = "hide_recents"

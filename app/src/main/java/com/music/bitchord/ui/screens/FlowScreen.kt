@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.sp
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.AlertAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.AlertScaffold
@@ -120,7 +121,7 @@ fun FlowPage(
     onPlay: (shuffled: Boolean) -> Unit,
     playFrom: (List<Song>, Int, QueueSource) -> Unit,
     openSongMenu: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val tracks by viewModel.flowQueue.collectAsStateWithLifecycle()
@@ -234,7 +235,7 @@ fun FlowScreen(
     onUnban: (String) -> Unit,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     onRetry: () -> Unit,
     contentPadding: PaddingValues,
     currentSong: Song? = null,
@@ -352,7 +353,7 @@ fun FlowScreen(
                                 song = song,
                                 onClick = { onSongClick(songs, index) },
                                 onLongPress = { onSongLongPress(song) },
-                                onSwipeToQueue = { onSongSwipe(song) },
+                                onSwipeAction = { onSongSwipe(song, it) },
                                 isCurrent = isCurrentRow(song),
                                 isPlaying = isCurrentRow(song) && isPlaying,
                                 searchPlayingStyle = true,

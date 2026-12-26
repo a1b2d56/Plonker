@@ -338,7 +338,8 @@
     <string name="song_cache_limit">Límite de caché de canciones</string>
     <string name="clear_song_cache">Borrar caché de canciones</string>
     <string name="clear_image_cache">Borrar caché de imágenes</string>
-    <string name="play_next_on_swipe">Reproducir siguiente al deslizar</string>
+    <string name="song_swipe_left">Deslizar canción a la izquierda</string>
+    <string name="song_swipe_right">Deslizar canción a la derecha</string>
     <string name="dont_repeat_songs">No repetir canciones en esta sesión</string>
     <string name="stop_music_on_close">Detener música al cerrar desde recientes</string>
     <string name="hide_volume_bar">Ocultar barra de volumen</string>
@@ -778,8 +779,6 @@
     <string name="song_cache_limit_subtitle">Conserva el audio descargado para búsquedas instantáneas y nuevas reproducciones</string>
     <string name="replay_genres_enabled_subtitle">Consulta en MusicBrainz los géneros de un artista. Solo se envía el nombre del artista.</string>
     <string name="replay_genres_disabled_subtitle">El gráfico de géneros de Replay permanece oculto mientras esta opción está desactivada</string>
-    <string name="swipe_plays_next">Al deslizar una canción, se reproduce a continuación</string>
-    <string name="swipe_adds_to_queue">Cuando está desactivado, deslizar añade la canción al final de la cola</string>
     <string name="import_backup_warning">Esto reemplaza los ajustes y el historial de reproducción de este dispositivo con el contenido del archivo. Exporta primero los datos actuales si quieres conservarlos.</string>
     <string name="youtube_music_account">Cuenta de YouTube Music</string>
     <string name="tap_to_sign_in_google">Toca para iniciar sesión con Google</string>

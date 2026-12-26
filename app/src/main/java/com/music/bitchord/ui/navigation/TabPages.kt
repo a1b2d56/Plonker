@@ -2,6 +2,7 @@
 
 package com.music.bitchord.ui.navigation
 
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.RecognitionHistorySheet
 import com.music.bitchord.ui.components.RecognitionSheet
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +96,7 @@ class TabActions(
     val openTopPick: (TopPick, String) -> Unit,
     val playMood: (TopPickMood, String) -> Unit,
     val openSongMenu: (Song) -> Unit,
-    val onSongSwipe: (Song) -> Unit,
+    val onSongSwipe: (Song, SongSwipeAction) -> Unit,
     val openBrowseMenu: (BrowseTarget) -> Unit,
     val downloadIdFor: (String?) -> String?,
     val onSearchSourceChange: (SearchSource) -> Unit,

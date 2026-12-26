@@ -571,7 +571,8 @@
     <string name="song_cache_limit">Song cache limit</string>
     <string name="clear_song_cache">Clear song cache</string>
     <string name="clear_image_cache">Clear image cache</string>
-    <string name="play_next_on_swipe">Play next on swipe</string>
+    <string name="song_swipe_left">Swipe song left</string>
+    <string name="song_swipe_right">Swipe song right</string>
     <string name="dont_repeat_songs">Don’t repeat songs in current session</string>
     <string name="stop_music_on_close">Stop music on close from recents</string>
     <string name="hide_volume_bar">Hide volume bar</string>
@@ -1097,8 +1098,6 @@
     <string name="song_cache_limit_subtitle">Caches streamed audio on disk for instant replay</string>
     <string name="replay_genres_enabled_subtitle">Fetch artist genres from MusicBrainz (only artist name sent)</string>
     <string name="replay_genres_disabled_subtitle">Genre breakdown stays hidden in Replay</string>
-    <string name="swipe_plays_next">Swiping a song plays it next</string>
-    <string name="swipe_adds_to_queue">When disabled, swiping adds the song to the end of the queue</string>
     <string name="import_backup_warning">This replaces this device’s settings and listening history with the contents of the file. Export the current data first if you want to keep it.</string>
     <string name="youtube_music_account">YouTube Music account</string>
     <string name="tap_to_sign_in_google">Tap to sign in with Google</string>

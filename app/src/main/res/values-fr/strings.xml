@@ -326,7 +326,8 @@
     <string name="song_cache_limit">Limite du cache des chansons</string>
     <string name="clear_song_cache">Vider le cache des chansons</string>
     <string name="clear_image_cache">Vider le cache des images</string>
-    <string name="play_next_on_swipe">Lire ensuite en glissant</string>
+    <string name="song_swipe_left">Balayer le titre à gauche</string>
+    <string name="song_swipe_right">Balayer le titre à droite</string>
     <string name="dont_repeat_songs">Ne pas répéter les chansons dans la session actuelle</string>
     <string name="stop_music_on_close">Arrêter la musique en fermant depuis les récents</string>
     <string name="hide_volume_bar">Masquer la barre de volume</string>
@@ -766,8 +767,6 @@
     <string name="song_cache_limit_subtitle">Conserve l\'audio téléchargé sur le disque pour une recherche instantanée et de nouvelles écoutes</string>
     <string name="replay_genres_enabled_subtitle">Demande à MusicBrainz les genres d\'un artiste. Seul le nom de l\'artiste est envoyé.</string>
     <string name="replay_genres_disabled_subtitle">Le graphique des genres de Replay reste masqué tant que cette option est désactivée</string>
-    <string name="swipe_plays_next">Glisser une chanson la fait jouer ensuite</string>
-    <string name="swipe_adds_to_queue">Lorsque c\'est désactivé, glisser ajoute la chanson à la fin de la file d\'attente</string>
     <string name="import_backup_warning">Cela remplace les paramètres et l\'historique d\'écoute de cet appareil par le contenu du fichier. Exportez d\'abord les données actuelles si vous voulez les conserver.</string>
     <string name="youtube_music_account">Compte YouTube Music</string>
     <string name="tap_to_sign_in_google">Appuyez pour vous connecter avec Google</string>

@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.AlertAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.ChoiceAlert
+import com.music.bitchord.data.settings.SongSwipeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -150,7 +152,10 @@ internal fun MiscellaneousSettingsGroup(
     onEditProxy: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
+    val swipes by AppSettings.songSwipes.collectAsStateWithLifecycle()
+    var editingLeft by remember { mutableStateOf<Boolean?>(null) }
+    val leftTitle = stringResource(R.string.song_swipe_left)
+    val rightTitle = stringResource(R.string.song_swipe_right)
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
@@ -165,23 +170,20 @@ internal fun MiscellaneousSettingsGroup(
     val networkProxy by AppSettings.networkProxy.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
-        val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
-        row(playNextOnSwipeTitle, "swipe", "queue") {
+        row(leftTitle, "swipe", "queue", "play next", "playlist", "gesture") {
             SettingsRow(
-                icon = SfIcons.PlaylistPlay,
-                title = playNextOnSwipeTitle,
-                subtitle = if (swipeToPlayNext) {
-                    stringResource(R.string.swipe_plays_next)
-                } else {
-                    stringResource(R.string.swipe_adds_to_queue)
-                },
-                trailing = {
-                    IosSwitch(
-                        checked = swipeToPlayNext,
-                        onCheckedChange = AppSettings::setSwipeToPlayNext,
-                    )
-                },
-                onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
+                icon = SfIcons.ArrowBack,
+                title = leftTitle,
+                value = stringResource(swipes.left.labelRes),
+                onClick = { editingLeft = true },
+            )
+        }
+        row(rightTitle, "swipe", "queue", "play next", "playlist", "gesture") {
+            SettingsRow(
+                icon = SfIcons.ChevronRight,
+                title = rightTitle,
+                value = stringResource(swipes.right.labelRes),
+                onClick = { editingLeft = false },
             )
         }
         val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
@@ -365,7 +367,29 @@ internal fun MiscellaneousSettingsGroup(
             )
         }
     }
+    editingLeft?.let { left ->
+        ChoiceAlert(
+            title = if (left) leftTitle else rightTitle,
+            message = null,
+            options = SongSwipeAction.entries,
+            selected = if (left) swipes.left else swipes.right,
+            label = { context.getString(it.labelRes) },
+            onSelect = { action ->
+                AppSettings.setSongSwipes(if (left) swipes.copy(left = action) else swipes.copy(right = action))
+            },
+            onDismiss = { editingLeft = null },
+        )
+    }
 }
+
+private val SongSwipeAction.labelRes: Int
+    get() = when (this) {
+        SongSwipeAction.QUEUE -> R.string.add_to_queue
+        SongSwipeAction.PLAY_NEXT -> R.string.play_next
+        SongSwipeAction.ADD_TO_PLAYLIST -> R.string.add_to_playlist
+        SongSwipeAction.MORE -> R.string.more
+        SongSwipeAction.OFF -> R.string.off
+    }
 
 /**
  * The system's screen saver page, where Plonker's Bedside mode is picked and

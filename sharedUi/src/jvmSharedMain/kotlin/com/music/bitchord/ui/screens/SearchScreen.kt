@@ -1,11 +1,12 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.stableRowKeys
 import com.music.bitchord.ui.components.trackRowMotion
 import com.music.bitchord.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.data.model.toSong
-import com.music.bitchord.ui.components.SwipeToQueueBox
+import com.music.bitchord.ui.components.SongSwipeBox
 import com.music.bitchord.ui.components.contextClick
 import androidx.compose.ui.unit.Dp
 import com.music.bitchord.sharedui.resources.*
@@ -116,7 +117,7 @@ fun SearchScreen(
     onOpenRecognitionHistory: (() -> Unit)? = null,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     onTopResultPlay: (Song) -> Unit,
     onTopResultPlaylist: (Song) -> Unit,
     onBrowseClick: (BrowseItem) -> Unit,
@@ -367,8 +368,8 @@ fun SearchScreen(
                     val topResult = results.data.filterIsInstance<SearchResult.TopTrack>().firstOrNull()
                     if (filter == SearchFilter.ALL && topResult != null) {
                         item(key = "search:top-result:${topResult.song.videoId}") {
-                            SwipeToQueueBox(
-                                onSwipeToQueue = { onSongSwipe(topResult.song) },
+                            SongSwipeBox(
+                                onSwipeAction = { onSongSwipe(topResult.song, it) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 TopResultCard(
@@ -421,7 +422,7 @@ fun SearchScreen(
                                             onSongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))
                                         },
                                         onLongPress = { onSongLongPress(row.song) },
-                                        onSwipeToQueue = { onSongSwipe(row.song) },
+                                        onSwipeAction = { onSongSwipe(row.song, it) },
                                         isCurrent = isCurrentRow(row.song),
                                         isPlaying = isPlaying && isCurrentRow(row.song),
                                         searchPlayingStyle = true,
@@ -487,7 +488,7 @@ private fun LazyListScope.librarySearchResults(
     isPlaying: Boolean,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
     isBlocked: (Song) -> Boolean,
     onBlockedSongClick: (Song) -> Unit,
 ) {
@@ -535,7 +536,7 @@ private fun LazyListScope.librarySearchResults(
                             }
                         },
                         onLongPress = { onSongLongPress(song) },
-                        onSwipeToQueue = { if (blocked) onBlockedSongClick(song) else onSongSwipe(song) },
+                        onSwipeAction = { if (blocked) onBlockedSongClick(song) else onSongSwipe(song, it) },
                         isCurrent = isCurrentRow(song),
                         isPlaying = isPlaying && isCurrentRow(song),
                         searchPlayingStyle = true,
@@ -856,7 +857,7 @@ private fun LazyListScope.recentSearches(
     onSongLongPress: (Song) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
-    onSongSwipe: (Song) -> Unit,
+    onSongSwipe: (Song, SongSwipeAction) -> Unit,
 ) {
     item(key = "recent:header") {
         Row(
@@ -894,7 +895,7 @@ private fun LazyListScope.recentSearches(
             onClick = { onClick(entity) },
             onLongPress = song?.let { { onSongLongPress(it) } },
             onRemove = { onRemove(entity.id) },
-            onSwipeToQueue = song?.let { { onSongSwipe(it) } },
+            onSwipeAction = song?.let { track -> { action -> onSongSwipe(track, action) } },
         )
     }
 }
@@ -985,10 +986,10 @@ private fun RecentSearchEntityRow(
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
     onRemove: () -> Unit,
-    onSwipeToQueue: (() -> Unit)? = null,
+    onSwipeAction: ((SongSwipeAction) -> Unit)? = null,
 ) {
-    SwipeToQueueBox(
-        onSwipeToQueue = onSwipeToQueue,
+    SongSwipeBox(
+        onSwipeAction = onSwipeAction,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

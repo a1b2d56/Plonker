@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.data.YtMusicRepository
@@ -96,7 +97,7 @@ class RouteActions(
     val openSongMenu: (Song) -> Unit,
     /** The track menu, marked as opened from History so it offers "Remove from history". */
     val openSongMenuFromHistory: (Song) -> Unit,
-    val onSongSwipe: (Song) -> Unit,
+    val onSongSwipe: (Song, SongSwipeAction) -> Unit,
     val onLibraryItemClick: (ShelfItem) -> Unit,
     val onBrowseLongPress: (ShelfItem) -> Unit,
     val playMood: (TopPickMood, String) -> Unit,

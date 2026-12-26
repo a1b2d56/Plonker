@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.R
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -67,7 +68,7 @@ class ReleasePageActions(
     val openSongMenu: (Song) -> Unit,
     val openBrowseMenu: (BrowseTarget) -> Unit,
     val onShelfLongPress: (ShelfItem) -> Unit,
-    val onSongSwipe: (Song) -> Unit,
+    val onSongSwipe: (Song, SongSwipeAction) -> Unit,
     /** All songs, the index to start at, where they came from, bounded context, continuation. */
     val playFrom: (List<Song>, Int, QueueSource, Boolean, String?) -> Unit,
     val playRadio: (Song, QueueSource) -> Unit,
@@ -259,7 +260,7 @@ fun ReleasePage(
         // the service, which then owns continuation loading.
         onSongClick = ::playDetailSongs,
         onSongLongPress = { actions.openSongMenu(withAlbum(it)) },
-        onSongSwipe = { actions.onSongSwipe(withAlbum(it)) },
+        onSongSwipe = { song, action -> actions.onSongSwipe(withAlbum(song), action) },
         onShuffle = { songs ->
             if (songs.isNotEmpty()) {
                 // Shuffle goes on first so the queue is built shuffled
