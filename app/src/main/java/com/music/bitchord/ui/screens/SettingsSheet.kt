@@ -94,6 +94,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.ui.components.MornyeDialogOverlay
+import com.music.bitchord.ui.components.IosModalContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -236,8 +237,6 @@ fun SettingsScreen(
     section: SettingsCategory? = null,
     /** Opens one category as a page of its own. */
     onOpenSection: (SettingsCategory) -> Unit = {},
-    /** Opens a choice with more options than its row can show, as a page. */
-    onOpenChoice: (SettingsChoiceKind) -> Unit = {},
     /** Opens Software Update's list of every release and its notes. */
     onOpenChangelog: () -> Unit = {},
     /** Opens the API key editor for a lyric translator that takes one. */
@@ -274,6 +273,8 @@ fun SettingsScreen(
     var importStatus by remember { mutableStateOf<String?>(null) }
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
+    var activeChoice by rememberSaveable { mutableStateOf<SettingsChoiceKind?>(null) }
+    val onOpenChoice: (SettingsChoiceKind) -> Unit = { activeChoice = it }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
     val backupScope = rememberCoroutineScope()
@@ -605,6 +606,7 @@ fun SettingsScreen(
         if (shows(SettingsCategory.STORAGE)) {
             StorageSettingsGroup(
                 search = search,
+                onOpenChoice = onOpenChoice,
                 onClearSongCache = { confirmClearSongCache = true },
             )
         }
@@ -634,7 +636,7 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.MISCELLANEOUS)) {
-            MiscellaneousSettingsGroup(search = search, onEditProxy = onEditProxy)
+            MiscellaneousSettingsGroup(search = search, onOpenChoice = onOpenChoice, onEditProxy = onEditProxy)
         }
 
         if (shows(SettingsCategory.LANGUAGE)) {
@@ -679,6 +681,19 @@ fun SettingsScreen(
                 .padding(top = 24.dp, bottom = 8.dp),
         )
         }
+    }
+
+    // Keep pickers outside the scrollable column so their scrim covers the whole window.
+    IosModalContainer(
+        item = activeChoice,
+        onDismiss = { activeChoice = null },
+    ) { choice ->
+        SettingsChoiceAlert(
+            choice = choice,
+            onDismiss = { activeChoice = null },
+            onConfirmBitPerfect = onConfirmBitPerfect,
+            onNeedsTranslatorKey = onEditTranslatorKey,
+        )
     }
 
     MornyeDialogOverlay(
@@ -860,20 +875,3 @@ internal fun BypassedByBitPerfect(bypassed: Boolean, content: @Composable () -> 
 internal fun openEqualizer(context: Context, sessionId: Int) = com.music.bitchord.ui.screens.settings.openEqualizer(context, sessionId)
 internal fun formatCacheSize(mb: Int): String = com.music.bitchord.ui.screens.settings.formatCacheSize(mb)
 internal fun Context.countOfMonths(months: Int): String = this.settingsCountOfMonths(months)
-
-@Composable
-fun SettingsChoicePage(
-    choice: SettingsChoiceKind,
-    onChosen: () -> Unit,
-    onConfirmBitPerfect: (BitPerfectMode) -> Unit,
-    contentPadding: PaddingValues,
-    modifier: Modifier = Modifier,
-    onNeedsTranslatorKey: (com.music.bitchord.data.lyrics.LyricsTranslation.Provider) -> Unit = {},
-) = com.music.bitchord.ui.screens.settings.SettingsChoicePage(
-    choice = choice,
-    onChosen = onChosen,
-    onConfirmBitPerfect = onConfirmBitPerfect,
-    contentPadding = contentPadding,
-    modifier = modifier,
-    onNeedsTranslatorKey = onNeedsTranslatorKey,
-)

@@ -50,7 +50,6 @@ import com.music.bitchord.ui.screens.MoodGridPage
 import com.music.bitchord.ui.screens.ChangelogScreen
 import com.music.bitchord.ui.screens.DriveBackupScreen
 import com.music.bitchord.ui.screens.DriveDevicesScreen
-import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.SourcesScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
@@ -122,7 +121,7 @@ fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.History, is AppRoute.LibraryShowAll, AppRoute.Moods, AppRoute.Replay,
     AppRoute.Spotify, AppRoute.Tidal, AppRoute.Discord, AppRoute.AccountScrobbling, AppRoute.Sources,
     AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
-    AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
+    AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, AppRoute.Settings,
     is AppRoute.SettingsSection, AppRoute.Changelog, AppRoute.Flow, AppRoute.DriveBackup,
     AppRoute.DriveDevices, AppRoute.JamesDsp, is AppRoute.JamesDspModule -> true
     else -> false
@@ -387,21 +386,12 @@ fun RoutePage(
                 onSongSwipe = onSongSwipe,
                 contentPadding = listPadding,
             )
-        } else if (pageRoute is AppRoute.SettingsChoice) {
-            SettingsChoicePage(
-                choice = pageRoute.choice,
-                onChosen = { navigator.pop() },
-                onConfirmBitPerfect = { confirmBitPerfect = it },
-                onNeedsTranslatorKey = { editingTranslatorKey = it },
-                contentPadding = listPadding,
-            )
         } else if (pageRoute == AppRoute.Settings || pageRoute is AppRoute.SettingsSection) {
             // The main page and every category's page are the
             // one screen, each showing its own share of the rows.
             SettingsScreen(
                 section = (pageRoute as? AppRoute.SettingsSection)?.category,
                 onOpenSection = { navigator.push(AppRoute.SettingsSection(it)) },
-                onOpenChoice = { navigator.push(AppRoute.SettingsChoice(it)) },
                 windowWidth = windowWidth,
                 signedIn = signedIn,
                 account = account,

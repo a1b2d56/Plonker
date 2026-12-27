@@ -3,9 +3,6 @@ package com.music.bitchord.ui.screens.settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -29,7 +26,6 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.AlertAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.AlertScaffold
-import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.screens.DriveBackupSettingsRow
@@ -41,16 +37,14 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun StorageSettingsGroup(
     search: SettingsSearch,
+    onOpenChoice: (SettingsChoiceKind) -> Unit,
     onClearSongCache: () -> Unit,
 ) {
     val context = LocalContext.current
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val cacheLimitBytes by AppSettings.audioCacheLimitBytes.collectAsStateWithLifecycle()
     val videoLimit by AppSettings.videoCacheLimitMb.collectAsStateWithLifecycle()
-    val videoLimitTitle = stringResource(R.string.video_cache_limit)
-    val off = stringResource(R.string.off)
-    fun videoLimitLabel(mb: Int) = if (mb == 0) off else formatCacheSize(mb)
-    var choosingVideoLimit by remember { mutableStateOf(false) }
+    val videoLimitTitle = stringResource(SettingsChoiceKind.VIDEO_CACHE_LIMIT.title)
 
     val cacheUnlimited = cacheLimitBytes == AppSettings.UNLIMITED_CACHE_LIMIT_BYTES
     val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
@@ -100,7 +94,7 @@ internal fun StorageSettingsGroup(
                 icon = SfIcons.Video,
                 title = videoLimitTitle,
                 value = videoLimitLabel(videoLimit),
-                onClick = { choosingVideoLimit = true },
+                onClick = { onOpenChoice(SettingsChoiceKind.VIDEO_CACHE_LIMIT) },
             )
         }
         val clearSongCacheTitle = stringResource(R.string.clear_song_cache)
@@ -146,17 +140,6 @@ internal fun StorageSettingsGroup(
                 },
             )
         }
-    }
-    if (choosingVideoLimit) {
-        ChoiceAlert(
-            title = videoLimitTitle,
-            message = null,
-            options = AppSettings.videoCacheSizesMb,
-            selected = videoLimit,
-            label = ::videoLimitLabel,
-            onSelect = AppSettings::setVideoCacheLimitMb,
-            onDismiss = { choosingVideoLimit = false },
-        )
     }
 }
 

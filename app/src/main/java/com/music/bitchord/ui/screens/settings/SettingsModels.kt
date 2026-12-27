@@ -60,7 +60,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
         }
 }
 
-/** The settings whose options are a page of their own — see [SettingsChoicePage]. */
+/** Single-choice pickers hosted above the settings page, including search results. */
 enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
@@ -68,6 +68,9 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     LYRICS_TRANSLATOR(R.string.lyrics_translator),
+    VIDEO_CACHE_LIMIT(R.string.video_cache_limit),
+    SONG_SWIPE_LEFT(R.string.song_swipe_left),
+    SONG_SWIPE_RIGHT(R.string.song_swipe_right),
 }
 
 /** A lyric translator as Settings names it. These are product names, the same in every language. */

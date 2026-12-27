@@ -31,14 +31,11 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.AlertAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.AlertScaffold
-import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.data.settings.SongSwipeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -149,13 +146,13 @@ internal fun PerformanceSettingsGroup(
 @Composable
 internal fun MiscellaneousSettingsGroup(
     search: SettingsSearch,
+    onOpenChoice: (SettingsChoiceKind) -> Unit,
     onEditProxy: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val swipes by AppSettings.songSwipes.collectAsStateWithLifecycle()
-    var editingLeft by remember { mutableStateOf<Boolean?>(null) }
-    val leftTitle = stringResource(R.string.song_swipe_left)
-    val rightTitle = stringResource(R.string.song_swipe_right)
+    val leftTitle = stringResource(SettingsChoiceKind.SONG_SWIPE_LEFT.title)
+    val rightTitle = stringResource(SettingsChoiceKind.SONG_SWIPE_RIGHT.title)
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
@@ -175,7 +172,7 @@ internal fun MiscellaneousSettingsGroup(
                 icon = SfIcons.ArrowBack,
                 title = leftTitle,
                 value = stringResource(swipes.left.labelRes),
-                onClick = { editingLeft = true },
+                onClick = { onOpenChoice(SettingsChoiceKind.SONG_SWIPE_LEFT) },
             )
         }
         row(rightTitle, "swipe", "queue", "play next", "playlist", "gesture") {
@@ -183,7 +180,7 @@ internal fun MiscellaneousSettingsGroup(
                 icon = SfIcons.ChevronRight,
                 title = rightTitle,
                 value = stringResource(swipes.right.labelRes),
-                onClick = { editingLeft = false },
+                onClick = { onOpenChoice(SettingsChoiceKind.SONG_SWIPE_RIGHT) },
             )
         }
         val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
@@ -367,22 +364,9 @@ internal fun MiscellaneousSettingsGroup(
             )
         }
     }
-    editingLeft?.let { left ->
-        ChoiceAlert(
-            title = if (left) leftTitle else rightTitle,
-            message = null,
-            options = SongSwipeAction.entries,
-            selected = if (left) swipes.left else swipes.right,
-            label = { context.getString(it.labelRes) },
-            onSelect = { action ->
-                AppSettings.setSongSwipes(if (left) swipes.copy(left = action) else swipes.copy(right = action))
-            },
-            onDismiss = { editingLeft = null },
-        )
-    }
 }
 
-private val SongSwipeAction.labelRes: Int
+internal val SongSwipeAction.labelRes: Int
     get() = when (this) {
         SongSwipeAction.QUEUE -> R.string.add_to_queue
         SongSwipeAction.PLAY_NEXT -> R.string.play_next

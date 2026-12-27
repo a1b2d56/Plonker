@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
@@ -852,8 +855,9 @@ fun <T> ChoiceAlert(
     message: String?,
     options: List<T>,
     selected: T,
-    label: (T) -> String,
-    detail: (T) -> String? = { null },
+    label: @Composable (T) -> String,
+    detail: @Composable (T) -> String? = { null },
+    enabled: (T) -> Boolean = { true },
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -881,14 +885,18 @@ fun <T> ChoiceAlert(
             }
         }
         val dismiss = LocalAlertDismiss.current ?: onDismiss
-        options.forEach { option ->
-            AlertRule()
-            ChoiceRow(
-                label = label(option),
-                detail = detail(option),
-                checked = option == selected,
-                onClick = { onSelect(option); dismiss() },
-            )
+        // On short screens keep the title and Cancel visible while the choices scroll.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            options.forEach { option ->
+                AlertRule()
+                ChoiceRow(
+                    label = label(option),
+                    detail = detail(option),
+                    checked = option == selected,
+                    enabled = enabled(option),
+                    onClick = { onSelect(option); dismiss() },
+                )
+            }
         }
         AlertRule()
         AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = dismiss)
@@ -900,6 +908,7 @@ private fun ChoiceRow(
     label: String,
     detail: String?,
     checked: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -908,11 +917,13 @@ private fun ChoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ACTION_HEIGHT)
+            .alpha(if (enabled) 1f else 0.45f)
             // iOS washes the whole row instead of drawing a ripple inside it.
             .background(
                 if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f) else Color.Transparent,
             )
             .clickable(
+                enabled = enabled,
                 indication = null,
                 interactionSource = interactionSource,
                 onClick = onClick,

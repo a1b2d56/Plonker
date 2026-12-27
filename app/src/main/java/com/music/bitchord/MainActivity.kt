@@ -3294,7 +3294,6 @@ private fun BitChordApp(
                         AppRoute.Equalizer, AppRoute.SoundFx -> stringResource(R.string.sound_effects_title)
                         AppRoute.Settings -> stringResource(R.string.settings)
                         is AppRoute.SettingsSection -> stringResource(visualRoute.category.title)
-                        is AppRoute.SettingsChoice -> stringResource(visualRoute.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.EqualizerHeadphones -> stringResource(R.string.equalizer_headphones)
                         AppRoute.JamesDsp -> stringResource(R.string.jamesdsp_title)

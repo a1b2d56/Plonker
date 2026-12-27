@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateListOf
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.ui.screens.JamesDspPage
 import com.music.bitchord.ui.screens.SettingsCategory
-import com.music.bitchord.ui.screens.SettingsChoiceKind
 
 /**
  * A page pushed over the tabs: Settings and every page under it, and the
@@ -53,9 +52,6 @@ sealed interface AppRoute {
     /** One category of Settings, opened from its row on the main Settings page. */
     data class SettingsSection(val category: SettingsCategory) : AppRoute
 
-    /** A Settings choice with more options than its row can show, as a page. */
-    data class SettingsChoice(val choice: SettingsChoiceKind) : AppRoute
-
     /** The Equalizer's list of preset curves. */
     data object EqualizerPresets : AppRoute
 
@@ -90,7 +86,6 @@ sealed interface AppRoute {
 fun AppRoute.isSettingsSheetContentRoute(): Boolean = when (this) {
     AppRoute.Settings,
     is AppRoute.SettingsSection,
-    is AppRoute.SettingsChoice,
     AppRoute.AccountScrobbling,
     AppRoute.Sources,
     AppRoute.ListenTogether,
