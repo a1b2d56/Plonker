@@ -1749,4 +1749,7 @@
     <string name="widget_karaoke_label">卡拉 OK</string>
     <string name="widget_karaoke_description">跟着逐字亮起的歌词唱。</string>
     <string name="sleep_song_count">歌曲数量</string>
+    <string name="track_bookmarks">书签</string>
+    <string name="bookmark_save">保存当前位置</string>
+    <string name="bookmark_delete">删除 %1$s 处的书签</string>
 </resources>

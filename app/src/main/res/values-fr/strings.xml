@@ -1786,4 +1786,7 @@
     <string name="widget_karaoke_label">Karaoké</string>
     <string name="widget_karaoke_description">Suis les paroles au fur et à mesure qu’elles s’éclairent.</string>
     <string name="sleep_song_count">Nombre de chansons</string>
+    <string name="track_bookmarks">Signets</string>
+    <string name="bookmark_save">Enregistrer la position</string>
+    <string name="bookmark_delete">Supprimer le signet à %1$s</string>
 </resources>

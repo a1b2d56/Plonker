@@ -1750,4 +1750,7 @@
     <string name="widget_karaoke_label">カラオケ</string>
     <string name="widget_karaoke_description">歌に合わせて歌詞が光ります。</string>
     <string name="sleep_song_count">曲数</string>
+    <string name="track_bookmarks">ブックマーク</string>
+    <string name="bookmark_save">現在位置を保存</string>
+    <string name="bookmark_delete">%1$s のブックマークを削除</string>
 </resources>

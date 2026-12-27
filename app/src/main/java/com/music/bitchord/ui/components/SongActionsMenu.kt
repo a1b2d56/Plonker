@@ -88,6 +88,7 @@ import com.music.bitchord.ui.player.ThinSlider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.LikeStatus
@@ -171,6 +172,8 @@ fun SongActionsMenu(
      */
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
+    bookmarkPlayer: Player? = null,
+    onBookmarkJump: () -> Unit = {},
     /**
      * Opens on the sleep timer page instead of the rows, for the queue's
      * clock: a shortcut to the timer, not a second ⋯. Back still leads to the
@@ -244,6 +247,10 @@ fun SongActionsMenu(
     val chosenSleepTimer by SleepTimer.minutes.collectAsStateWithLifecycle()
     val customMinutes = chosenSleepTimer?.takeIf { it !in SleepTimer.PRESETS }
     val mainScrollState = rememberScrollState()
+    val canBookmark = rememberCanBookmark(bookmarkPlayer, song.videoId)
+    LaunchedEffect(canBookmark) {
+        if (!canBookmark && currentSubmenu == SongSubmenu.Bookmarks) currentSubmenu = SongSubmenu.Main
+    }
 
     // Not a plain BackHandler: the popover this is drawn in closes itself on
     // back with one that outranks those, and back on a page of the menu would
@@ -507,6 +514,13 @@ fun SongActionsMenu(
                     value = playbackSpeedDisplay(),
                     accent = palette.accent,
                 ) { currentSubmenu = SongSubmenu.Speed }
+                if (canBookmark) {
+                    ActionRow(
+                        icon = SfIcons.Pin,
+                        label = stringResource(R.string.track_bookmarks),
+                        accent = palette.accent,
+                    ) { currentSubmenu = SongSubmenu.Bookmarks }
+                }
                 ActionRow(
                     icon = Icons.Rounded.Mic,
                     label = stringResource(R.string.sing_menu_label),
@@ -604,6 +618,18 @@ fun SongActionsMenu(
                         )
                     }
                 }
+                SongSubmenu.Bookmarks -> {
+                    MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
+                        if (bookmarkPlayer != null) {
+                            TrackBookmarksPage(
+                                player = bookmarkPlayer,
+                                mediaId = song.videoId,
+                                onBack = { currentSubmenu = SongSubmenu.Main },
+                                onJump = onBookmarkJump,
+                            )
+                        }
+                    }
+                }
                 SongSubmenu.Speed -> {
                     MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
                         PlaybackSpeedPicker(
@@ -644,6 +670,7 @@ private enum class SongSubmenu(val level: Int) {
     SleepTimer(1),
     CustomSleepTimer(2),
     SongCount(2),
+    Bookmarks(1),
     Speed(1),
     Sing(1),
     Quality(1),
@@ -798,7 +825,7 @@ private fun DownloadQualityPage(
 ) {
     val setting by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        SongMenuHeader(
             title = stringResource(R.string.download_quality),
             subtitle = song.title,
             onBack = onBack,
@@ -879,7 +906,7 @@ private fun SleepTimerPicker(
     val custom = chosen?.takeIf { it !in SleepTimer.PRESETS }
 
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        SongMenuHeader(
             title = stringResource(R.string.sleep_timer),
             subtitle = when {
                 countdown != null -> stringResource(R.string.pause_countdown, countdown)
@@ -940,7 +967,7 @@ private fun SleepTimerPicker(
 
 /** Menu page title with an optional status line. */
 @Composable
-private fun SleepTimerHeader(title: String, subtitle: String? = null, onBack: () -> Unit) {
+internal fun SongMenuHeader(title: String, subtitle: String? = null, onBack: () -> Unit) {
     val colors = iosMenuColors()
     Row(
         modifier = Modifier
@@ -1000,7 +1027,7 @@ private fun CustomSleepTimerPage(
     val readout = iosMenuColors().label
 
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        SongMenuHeader(
             title = stringResource(if (bySong) R.string.sleep_song_count else R.string.sleep_timer_custom),
             onBack = onBack,
         )
@@ -1286,7 +1313,7 @@ private fun singStatus(): String? {
 @Composable
 private fun SingPage(palette: ArtworkPalette, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        SongMenuHeader(
             title = stringResource(R.string.sing_title),
             subtitle = singStatus() ?: stringResource(R.string.sing_full_vocals),
             onBack = onBack,
@@ -1310,7 +1337,7 @@ private fun PlaybackSpeedPicker(palette: ArtworkPalette, onBack: () -> Unit) {
     val speedPresets = remember { listOf(0.5f, 0.75f, 0.9f, 1.0f, 1.1f, 1.25f, 1.5f, 2.0f) }
 
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        SongMenuHeader(
             title = stringResource(R.string.playback_speed),
             subtitle = if (currentSpeed == 1.0f) {
                 stringResource(R.string.playback_speed_normal)

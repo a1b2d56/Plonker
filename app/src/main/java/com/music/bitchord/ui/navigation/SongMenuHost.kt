@@ -285,6 +285,8 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
         // looked up as the menu opens — see `needsLinks` above.
         resolvingLinks = if (fromPlayer) env.playerLinksLoading else needsLinks && menuLinksLoading,
         showSleepTimer = fromPlayer,
+        bookmarkPlayer = if (fromPlayer) env.mediaController else null,
+        onBookmarkJump = env::close,
         startOnSleepTimer = fromPlayer && env.sleepTimerFirst,
         fromPlayer = fromPlayer,
         // Offered for every playing track with a YouTube upload

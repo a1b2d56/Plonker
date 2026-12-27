@@ -1836,4 +1836,7 @@
     <string name="widget_karaoke_label">Karaoke</string>
     <string name="widget_karaoke_description">Śledź podświetlane słowa.</string>
     <string name="sleep_song_count">Liczba utworów</string>
+    <string name="track_bookmarks">Zakładki</string>
+    <string name="bookmark_save">Zapisz pozycję</string>
+    <string name="bookmark_delete">Usuń zakładkę w %1$s</string>
 </resources>

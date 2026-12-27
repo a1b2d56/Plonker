@@ -1780,4 +1780,7 @@
     <string name="widget_karaoke_label">Karaoke</string>
     <string name="widget_karaoke_description">Folge dem hervorgehobenen Liedtext.</string>
     <string name="sleep_song_count">Anzahl der Songs</string>
+    <string name="track_bookmarks">Lesezeichen</string>
+    <string name="bookmark_save">Position speichern</string>
+    <string name="bookmark_delete">Lesezeichen bei %1$s löschen</string>
 </resources>
