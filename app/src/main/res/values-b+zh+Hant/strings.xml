@@ -1748,4 +1748,5 @@
     <string name="video_cache_cleared">已清除音樂影片快取</string>
     <string name="widget_karaoke_label">卡拉 OK</string>
     <string name="widget_karaoke_description">跟著亮起的歌詞唱。</string>
+    <string name="sleep_song_count">歌曲數量</string>
 </resources>

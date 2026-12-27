@@ -1785,4 +1785,5 @@
     <string name="video_cache_cleared">Cache des clips vidé</string>
     <string name="widget_karaoke_label">Karaoké</string>
     <string name="widget_karaoke_description">Suis les paroles au fur et à mesure qu’elles s’éclairent.</string>
+    <string name="sleep_song_count">Nombre de chansons</string>
 </resources>

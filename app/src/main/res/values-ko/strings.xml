@@ -1613,4 +1613,5 @@
     <string name="video_cache_cleared">뮤직비디오 캐시를 지웠습니다</string>
     <string name="widget_karaoke_label">노래방</string>
     <string name="widget_karaoke_description">강조되는 가사를 따라 부르세요.</string>
+    <string name="sleep_song_count">곡 수</string>
 </resources>

@@ -1835,4 +1835,5 @@
     <string name="video_cache_cleared">Wyczyszczono pamięć podręczną teledysków</string>
     <string name="widget_karaoke_label">Karaoke</string>
     <string name="widget_karaoke_description">Śledź podświetlane słowa.</string>
+    <string name="sleep_song_count">Liczba utworów</string>
 </resources>

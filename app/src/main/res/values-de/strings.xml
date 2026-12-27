@@ -1779,4 +1779,5 @@
     <string name="video_cache_cleared">Musikvideo-Cache geleert</string>
     <string name="widget_karaoke_label">Karaoke</string>
     <string name="widget_karaoke_description">Folge dem hervorgehobenen Liedtext.</string>
+    <string name="sleep_song_count">Anzahl der Songs</string>
 </resources>

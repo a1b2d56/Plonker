@@ -103,7 +103,38 @@ class PlaybackHistoryAndSleepTimerTest {
         SleepTimer.startAfterTrack()
         history().afterTrackChanged(previousEnded = false, exoPlayer = player)
         assertEquals(emptyList<String>(), calls)
-        assertTrue(SleepTimer.afterTrack.value)
+        assertTrue(SleepTimer.onFinalSong)
+    }
+
+    @Test
+    fun songTimerCountsFinishesButIgnoresSkipsAndPausesOnlyOnce() {
+        val history = history()
+        SleepTimer.startAfterSongs(3)
+        assertTrue(SleepTimer.isRunning)
+        history.afterTrackChanged(previousEnded = true, exoPlayer = player)
+        history.afterTrackChanged(previousEnded = false, exoPlayer = player)
+        assertEquals(2, SleepTimer.songsRemaining.value)
+        assertFalse(SleepTimer.onFinalSong)
+        history.afterTrackChanged(previousEnded = true, exoPlayer = player)
+        assertTrue(SleepTimer.onFinalSong)
+        assertTrue(calls.isEmpty())
+        history.afterTrackChanged(previousEnded = true, exoPlayer = player)
+        history.afterTrackChanged(previousEnded = true, exoPlayer = player)
+        assertEquals(listOf("pause"), calls)
+        assertFalse(SleepTimer.isRunning)
+    }
+
+    @Test
+    fun changingOrCancellingTimersDiscardsThePreviousTarget() {
+        SleepTimer.startAfterSongs(5)
+        SleepTimer.start(30)
+        assertEquals(0, SleepTimer.songsRemaining.value)
+        SleepTimer.startAfterSongs(2)
+        assertEquals(null, SleepTimer.deadline.value)
+        assertEquals(null, SleepTimer.minutes.value)
+        SleepTimer.cancel()
+        assertFalse(SleepTimer.isRunning)
+        assertEquals(0, SleepTimer.songsRemaining.value)
     }
 
     @Test

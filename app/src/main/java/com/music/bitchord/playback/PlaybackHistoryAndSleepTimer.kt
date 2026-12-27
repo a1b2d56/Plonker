@@ -252,9 +252,8 @@ internal class PlaybackHistoryAndSleepTimer(
         // "Sleep after this song": the queue moving on by itself is the
         // moment the track the user meant has finished. REPEAT counts
         // too, or the timer would never fire with repeat-one on.
-        if (previousEnded && SleepTimer.afterTrack.value) {
+        if (previousEnded && SleepTimer.onSongFinished()) {
             pauseActiveForSleep()
-            SleepTimer.cancel()
         }
         if (exoPlayer.isPlaying) registerCurrentPlay()
     }

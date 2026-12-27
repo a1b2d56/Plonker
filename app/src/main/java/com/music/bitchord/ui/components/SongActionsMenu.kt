@@ -251,7 +251,7 @@ fun SongActionsMenu(
     // page is up it is the one back reaches.
     PlayerBackHandler(enabled = currentSubmenu != SongSubmenu.Main) {
         currentSubmenu = when (currentSubmenu) {
-            SongSubmenu.CustomSleepTimer -> SongSubmenu.SleepTimer
+            SongSubmenu.CustomSleepTimer, SongSubmenu.SongCount -> SongSubmenu.SleepTimer
             else -> SongSubmenu.Main
         }
     }
@@ -583,17 +583,22 @@ fun SongActionsMenu(
                             palette = palette,
                             onBack = { currentSubmenu = SongSubmenu.Main },
                             onOpenCustom = { currentSubmenu = SongSubmenu.CustomSleepTimer },
+                            onOpenCount = { currentSubmenu = SongSubmenu.SongCount },
                         )
                     }
                 }
-                SongSubmenu.CustomSleepTimer -> {
+                SongSubmenu.CustomSleepTimer, SongSubmenu.SongCount -> {
+                    val bySong = submenu == SongSubmenu.SongCount
                     MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
                         CustomSleepTimerPage(
                             palette = palette,
-                            initialMinutes = customMinutes ?: 90,
+                            bySong = bySong,
+                            initialValue = if (bySong) {
+                                SleepTimer.songsRemaining.value.takeIf { it > 1 } ?: 3
+                            } else customMinutes ?: 90,
                             onBack = { currentSubmenu = SongSubmenu.SleepTimer },
-                            onStart = { minutes ->
-                                SleepTimer.start(minutes)
+                            onStart = { value ->
+                                if (bySong) SleepTimer.startAfterSongs(value) else SleepTimer.start(value)
                                 currentSubmenu = SongSubmenu.Main
                             },
                         )
@@ -638,6 +643,7 @@ private enum class SongSubmenu(val level: Int) {
     Main(0),
     SleepTimer(1),
     CustomSleepTimer(2),
+    SongCount(2),
     Speed(1),
     Sing(1),
     Quality(1),
@@ -864,9 +870,10 @@ private fun SleepTimerPicker(
     palette: ArtworkPalette,
     onBack: () -> Unit,
     onOpenCustom: () -> Unit,
+    onOpenCount: () -> Unit,
 ) {
     val chosen by SleepTimer.minutes.collectAsStateWithLifecycle()
-    val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
+    val songs by SleepTimer.songsRemaining.collectAsStateWithLifecycle()
     val countdown = sleepTimerCountdown()
     // A running timer no preset matches is a custom one: the row ticks and names it.
     val custom = chosen?.takeIf { it !in SleepTimer.PRESETS }
@@ -876,7 +883,8 @@ private fun SleepTimerPicker(
             title = stringResource(R.string.sleep_timer),
             subtitle = when {
                 countdown != null -> stringResource(R.string.pause_countdown, countdown)
-                afterTrack -> stringResource(R.string.pause_after_song)
+                songs == 1 -> stringResource(R.string.pause_after_song)
+                songs > 1 -> pluralStringResource(R.plurals.song_count_plural, songs, songs)
                 else -> null
             },
             onBack = onBack,
@@ -887,12 +895,18 @@ private fun SleepTimerPicker(
         // listen, so it leads rather than sitting under the durations.
         SleepOption(
             label = stringResource(R.string.after_this_song),
-            selected = afterTrack,
+            selected = songs == 1,
             accent = palette.accent,
         ) {
             SleepTimer.startAfterTrack()
             onBack()
         }
+        SleepOption(
+            label = stringResource(R.string.sleep_song_count),
+            selected = songs > 1,
+            accent = palette.accent,
+            onClick = onOpenCount,
+        )
         SleepTimer.PRESETS.forEach { minutes ->
             SleepOption(
                 label = if (minutes == 60) {
@@ -915,7 +929,7 @@ private fun SleepTimerPicker(
             accent = palette.accent,
             onClick = onOpenCustom,
         )
-        if (chosen != null || afterTrack) {
+        if (chosen != null || songs > 0) {
             ActionRow(SfIcons.Close, stringResource(R.string.turn_off_timer), accent = palette.accent) {
                 SleepTimer.cancel()
                 onBack()
@@ -973,23 +987,28 @@ private fun SleepTimerHeader(title: String, subtitle: String? = null, onBack: ()
 @Composable
 private fun CustomSleepTimerPage(
     palette: ArtworkPalette,
-    initialMinutes: Int,
+    bySong: Boolean,
+    initialValue: Int,
     onBack: () -> Unit,
     onStart: (Int) -> Unit,
 ) {
-    var minutes by remember { mutableIntStateOf(initialMinutes) }
+    var amount by remember { mutableIntStateOf(initialValue) }
+    val step = if (bySong) 1 else SleepTimer.STEP_MINUTES
+    val min = if (bySong) 2 else step
+    val max = if (bySong) SleepTimer.MAX_SONGS else SleepTimer.MAX_MINUTES
     val foreground = MaterialTheme.colorScheme.onBackground
     val readout = iosMenuColors().label
 
     Column(Modifier.fillMaxWidth()) {
         SleepTimerHeader(
-            title = stringResource(R.string.sleep_timer_custom),
+            title = stringResource(if (bySong) R.string.sleep_song_count else R.string.sleep_timer_custom),
             onBack = onBack,
         )
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
 
         Text(
-            text = sleepDuration(minutes),
+            text = if (bySong) pluralStringResource(R.plurals.song_count_plural, amount, amount)
+                   else sleepDuration(amount),
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
             color = readout,
             textAlign = TextAlign.Center,
@@ -1007,11 +1026,15 @@ private fun CustomSleepTimerPage(
             StepButton(
                 label = "−",
                 contentDescription = stringResource(R.string.less),
-                enabled = minutes > SleepTimer.STEP_MINUTES,
-            ) { minutes -= SleepTimer.STEP_MINUTES }
+                enabled = amount > min,
+            ) { amount = (amount - step).coerceAtLeast(min) }
             ThinSlider(
-                value = SleepTimer.fractionOf(minutes),
-                onValueChange = { minutes = SleepTimer.minutesAt(it) },
+                value = if (bySong) (amount - min).toFloat() / (max - min) else SleepTimer.fractionOf(amount),
+                onValueChange = {
+                    amount = if (bySong) min + kotlin.math.round(it.coerceIn(0f, 1f) * (max - min)).toInt()
+                             else SleepTimer.minutesAt(it)
+                },
+                tickDivisions = if (bySong) max - min else 0,
                 idleHeight = 6.dp,
                 activeHeight = 10.dp,
                 activeColor = foreground.copy(alpha = 0.92f),
@@ -1021,13 +1044,13 @@ private fun CustomSleepTimerPage(
             StepButton(
                 label = "+",
                 contentDescription = stringResource(R.string.more),
-                enabled = minutes < SleepTimer.MAX_MINUTES,
-            ) { minutes += SleepTimer.STEP_MINUTES }
+                enabled = amount < max,
+            ) { amount = (amount + step).coerceAtMost(max) }
         }
         Spacer(Modifier.height(16.dp))
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
         ActionRow(SfIcons.SleepTimer, stringResource(R.string.start_sleep_timer), accent = palette.accent) {
-            onStart(minutes)
+            onStart(amount)
         }
     }
 }
@@ -1082,8 +1105,12 @@ private fun SleepOption(
  */
 @Composable
 internal fun sleepTimerStatus(): String? {
-    val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
-    return sleepTimerCountdown() ?: stringResource(R.string.after_this_song).takeIf { afterTrack }
+    val songs by SleepTimer.songsRemaining.collectAsStateWithLifecycle()
+    return sleepTimerCountdown() ?: when (songs) {
+        0 -> null
+        1 -> stringResource(R.string.after_this_song)
+        else -> pluralStringResource(R.plurals.song_count_plural, songs, songs)
+    }
 }
 
 /** Live "m:ss" until the sleep timer fires, or null when none is running. */

@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -117,7 +119,7 @@ fun TvSongActionMenuDialog(
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(SongSheet.Actions) }
     val sleepDeadline by SleepTimer.deadline.collectAsState()
-    val sleepAfterTrack by SleepTimer.afterTrack.collectAsState()
+    val sleepSongs by SleepTimer.songsRemaining.collectAsState()
     val nerdStats by AppSettings.showNerdStats.collectAsState()
 
     when (sheet) {
@@ -234,7 +236,11 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Sleep Timer",
-                    value = if (sleepDeadline != null || sleepAfterTrack) "On" else "Off",
+                    value = when {
+                        sleepSongs > 1 -> "$sleepSongs songs"
+                        sleepDeadline != null || sleepSongs == 1 -> "On"
+                        else -> "Off"
+                    },
                     trailingIcon = Icons.Rounded.Timer,
                     onClick = { sheet = SongSheet.Sleep },
                 )
@@ -364,12 +370,12 @@ fun TvAddToPlaylistDialog(
 @Composable
 fun TvSleepTimerDialog(onDismiss: () -> Unit) {
     val deadline by SleepTimer.deadline.collectAsState()
-    val afterTrack by SleepTimer.afterTrack.collectAsState()
-    val active = deadline != null || afterTrack
+    val songs by SleepTimer.songsRemaining.collectAsState()
+    val active = deadline != null || songs > 0
 
     TvDialog(title = "Sleep Timer", message = "Stop playing music after", onDismissRequest = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf(15, 30, 45, 60).forEachIndexed { index, minutes ->
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            SleepTimer.PRESETS.forEachIndexed { index, minutes ->
                 TvListRow(
                     title = "$minutes Minutes",
                     modifier = if (index == 0) Modifier.tvInitialFocus() else Modifier,
@@ -379,14 +385,18 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
                     },
                 )
             }
-            TvListRow(
-                title = "End of Current Song",
-                trailingIcon = if (afterTrack) Icons.Rounded.Check else null,
-                onClick = {
-                    SleepTimer.startAfterTrack()
-                    onDismiss()
-                },
-            )
+            val presets = sortedSetOf(1, 2, 3, 5, 10)
+            if (songs > 0) presets.add(songs)
+            presets.forEach { count ->
+                TvListRow(
+                    title = if (count == 1) "End of Current Song" else "$count Songs",
+                    trailingIcon = if (songs == count) Icons.Rounded.Check else null,
+                    onClick = {
+                        SleepTimer.startAfterSongs(count)
+                        onDismiss()
+                    },
+                )
+            }
             if (active) {
                 TvListRow(
                     title = "Turn Off Timer",

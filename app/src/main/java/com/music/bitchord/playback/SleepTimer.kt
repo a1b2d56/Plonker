@@ -2,6 +2,7 @@ package com.music.bitchord.playback
 
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
 /**
@@ -22,13 +23,16 @@ object SleepTimer {
     val minutes = MutableStateFlow<Int?>(null)
 
     /**
-     * Pause when the current track ends instead of after a fixed wait.
+     * Count completed tracks, including the current song. Zero disables counting.
      *
      * Deliberately not expressed as a deadline of "duration minus position":
      * seeking, crossfade and a queue that reorders itself would all leave that
      * number wrong, whereas the track ending is an event the player reports.
      */
-    val afterTrack = MutableStateFlow(false)
+    private val remaining = MutableStateFlow(0)
+    val songsRemaining = remaining.asStateFlow()
+    val onFinalSong: Boolean get() = remaining.value == 1
+    const val MAX_SONGS = 20
 
     /** Durations offered in the picker. */
     val PRESETS = listOf(15, 30, 45, 60)
@@ -50,25 +54,36 @@ object SleepTimer {
         (minutes - STEP_MINUTES).toFloat() / (MAX_MINUTES - STEP_MINUTES)
 
     /** Whether any kind of timer is currently armed. */
-    val isRunning: Boolean get() = deadline.value != null || afterTrack.value
+    val isRunning: Boolean get() = deadline.value != null || remaining.value > 0
 
     fun start(minutes: Int) {
-        afterTrack.value = false
+        remaining.value = 0
         this.minutes.value = minutes
         deadline.value = SystemClock.elapsedRealtime() + minutes * 60_000L
     }
 
     /** Pause once the track playing right now finishes. */
-    fun startAfterTrack() {
+    fun startAfterTrack() = startAfterSongs(1)
+
+    fun startAfterSongs(count: Int) {
+        require(count in 1..MAX_SONGS)
         minutes.value = null
         deadline.value = null
-        afterTrack.value = true
+        remaining.value = count
+    }
+
+    /** Called once per natural advance, repeat or crossfade handoff on the player thread. */
+    internal fun onSongFinished(): Boolean {
+        val count = remaining.value
+        if (count == 0) return false
+        remaining.value = count - 1
+        return count == 1
     }
 
     fun cancel() {
         minutes.value = null
         deadline.value = null
-        afterTrack.value = false
+        remaining.value = 0
     }
 
     /** How long is left, or null when no timer is running. */
