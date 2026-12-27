@@ -1752,4 +1752,8 @@
     <string name="track_bookmarks">书签</string>
     <string name="bookmark_save">保存当前位置</string>
     <string name="bookmark_delete">删除 %1$s 处的书签</string>
+    <string name="bookmarks_repeat">书签与区间循环</string>
+    <string name="loop_mark_start">设置起点 A</string>
+    <string name="loop_mark_end">设置终点 B</string>
+    <string name="loop_clear">取消循环</string>
 </resources>

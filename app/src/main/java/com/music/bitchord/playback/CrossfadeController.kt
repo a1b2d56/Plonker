@@ -883,6 +883,12 @@ class CrossfadeController(
      */
     private fun considerAutoTransition() {
         val player = active()
+        if (SectionRepeat.activeFor(player.currentMediaItem?.mediaId)) {
+            plannedTransition = null
+            AppSettings.smartTransitionWindow.value = null
+            releaseHold()
+            return
+        }
         // Paused or buffering: the transition is no nearer, and a hold already
         // in place is still exactly as right as it was. The seek bar's marker
         // is the exception — see [refreshMarkerWhilePaused].

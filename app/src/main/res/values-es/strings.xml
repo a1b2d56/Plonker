@@ -1760,4 +1760,8 @@
     <string name="track_bookmarks">Marcadores</string>
     <string name="bookmark_save">Guardar posición</string>
     <string name="bookmark_delete">Eliminar marcador en %1$s</string>
+    <string name="bookmarks_repeat">Marcadores y bucle</string>
+    <string name="loop_mark_start">Fijar inicio A</string>
+    <string name="loop_mark_end">Fijar fin B</string>
+    <string name="loop_clear">Quitar bucle</string>
 </resources>

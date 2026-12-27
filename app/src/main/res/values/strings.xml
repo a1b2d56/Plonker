@@ -1835,4 +1835,8 @@
     <string name="track_bookmarks">Bookmarks</string>
     <string name="bookmark_save">Save position</string>
     <string name="bookmark_delete">Delete bookmark at %1$s</string>
+    <string name="bookmarks_repeat">Bookmarks &amp; repeat</string>
+    <string name="loop_mark_start">Set start A</string>
+    <string name="loop_mark_end">Set end B</string>
+    <string name="loop_clear">Clear loop</string>
 </resources>

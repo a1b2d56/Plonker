@@ -1731,4 +1731,8 @@
     <string name="track_bookmarks">Segnalibri</string>
     <string name="bookmark_save">Salva posizione</string>
     <string name="bookmark_delete">Elimina segnalibro a %1$s</string>
+    <string name="bookmarks_repeat">Segnalibri e loop</string>
+    <string name="loop_mark_start">Imposta inizio A</string>
+    <string name="loop_mark_end">Imposta fine B</string>
+    <string name="loop_clear">Rimuovi loop</string>
 </resources>

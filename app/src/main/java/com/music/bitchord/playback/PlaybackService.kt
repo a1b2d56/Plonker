@@ -594,6 +594,7 @@ class PlaybackService : MediaLibraryService() {
         ) {
             val exoPlayer = player ?: return
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                SectionRepeat.onSeek(newPosition.positionMs)
                 readAhead.lastSeekAt = SystemClock.elapsedRealtime()
                 if (exoPlayer.isPlaying) discord.push(exoPlayer)
                 lyrics.update()
@@ -605,6 +606,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            SectionRepeat.clear()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -688,6 +690,7 @@ class PlaybackService : MediaLibraryService() {
             // session is currently pointed at.
             val exoPlayer = player ?: return
             if (state == Player.STATE_ENDED) {
+                SectionRepeat.clear()
                 SleepTimer.cancel()
                 history.onQueueEnded(exoPlayer)
                 // A missed/empty AutoPlay response can let the last queued
@@ -1091,6 +1094,12 @@ class PlaybackService : MediaLibraryService() {
         history.observeScrobbling()
         discord.observe()
         history.watchSleepTimer()
+        scope.launch {
+            SectionRepeat.observe(player = { player }) {
+                !ListenTogether.state.value.inParty && !speakers.active &&
+                    !versionSync.active && crossfade?.isTransitioning() != true
+            }
+        }
         val restored = if (PartyPersonalQueueStash.hasStash()) {
             val stashed = PartyPersonalQueueStash.load()
             PartyPersonalQueueStash.clear()
@@ -1457,6 +1466,7 @@ class PlaybackService : MediaLibraryService() {
      * ([VersionAudioSynchronizer]) share.
      */
     private fun handOverDecks(outgoing: ExoPlayer, incoming: ExoPlayer) {
+        SectionRepeat.clear()
         setSessionOwner(outgoing, owns = false)
         setSessionOwner(incoming, owns = true)
 
@@ -1810,6 +1820,7 @@ class PlaybackService : MediaLibraryService() {
      * Stop the player, clear all media items, remove the ongoing notification, and reset session state.
      */
     private fun dismissPlaybackInternal() {
+        SectionRepeat.clear()
         SleepTimer.cancel()
         readAhead.cancelPrefetch()
         discord.clear()
@@ -2123,6 +2134,7 @@ class PlaybackService : MediaLibraryService() {
     private fun rebuildPlayersForOutput(enableFloat: Boolean) {
         val oldActive = player ?: return
         val oldSpare = spare ?: return
+        SectionRepeat.clear()
         // A pause still fading out is the listener's, and has to be carried over as one.
         (mediaSession?.player as? SessionPlayer)?.landPause()
         val items = List(oldActive.mediaItemCount) { oldActive.getMediaItemAt(it) }
@@ -2423,6 +2435,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        SectionRepeat.clear()
         carConnection.stop()
         WearBridge.attachStreams(null)
         WearBridge.releaseSpeaker()

@@ -1753,4 +1753,8 @@
     <string name="track_bookmarks">ブックマーク</string>
     <string name="bookmark_save">現在位置を保存</string>
     <string name="bookmark_delete">%1$s のブックマークを削除</string>
+    <string name="bookmarks_repeat">ブックマークとリピート</string>
+    <string name="loop_mark_start">始点 A を設定</string>
+    <string name="loop_mark_end">終点 B を設定</string>
+    <string name="loop_clear">リピートを解除</string>
 </resources>

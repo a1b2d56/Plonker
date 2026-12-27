@@ -100,6 +100,7 @@ import com.music.bitchord.data.webdav.WebDavUploads
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.playback.SleepTimer
+import com.music.bitchord.playback.SectionRepeat
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.screens.settings.localizedLabel
 import com.music.bitchord.ui.theme.ArtworkPalette
@@ -248,6 +249,7 @@ fun SongActionsMenu(
     val customMinutes = chosenSleepTimer?.takeIf { it !in SleepTimer.PRESETS }
     val mainScrollState = rememberScrollState()
     val canBookmark = rememberCanBookmark(bookmarkPlayer, song.videoId)
+    val showRepeat = canBookmark && sectionRepeatAvailable()
     LaunchedEffect(canBookmark) {
         if (!canBookmark && currentSubmenu == SongSubmenu.Bookmarks) currentSubmenu = SongSubmenu.Main
     }
@@ -515,9 +517,13 @@ fun SongActionsMenu(
                     accent = palette.accent,
                 ) { currentSubmenu = SongSubmenu.Speed }
                 if (canBookmark) {
+                    val selection by SectionRepeat.state.collectAsStateWithLifecycle()
                     ActionRow(
                         icon = SfIcons.Pin,
-                        label = stringResource(R.string.track_bookmarks),
+                        label = bookmarkMenuTitle(showRepeat),
+                        value = selection?.takeIf { it.mediaId == song.videoId }?.let {
+                            if (it.endMs == null) "A" else "A–B"
+                        },
                         accent = palette.accent,
                     ) { currentSubmenu = SongSubmenu.Bookmarks }
                 }
@@ -624,6 +630,7 @@ fun SongActionsMenu(
                             TrackBookmarksPage(
                                 player = bookmarkPlayer,
                                 mediaId = song.videoId,
+                                showRepeat = showRepeat,
                                 onBack = { currentSubmenu = SongSubmenu.Main },
                                 onJump = onBookmarkJump,
                             )

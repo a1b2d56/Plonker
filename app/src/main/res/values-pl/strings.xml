@@ -1839,4 +1839,8 @@
     <string name="track_bookmarks">Zakładki</string>
     <string name="bookmark_save">Zapisz pozycję</string>
     <string name="bookmark_delete">Usuń zakładkę w %1$s</string>
+    <string name="bookmarks_repeat">Zakładki i pętla</string>
+    <string name="loop_mark_start">Ustaw początek A</string>
+    <string name="loop_mark_end">Ustaw koniec B</string>
+    <string name="loop_clear">Usuń pętlę</string>
 </resources>

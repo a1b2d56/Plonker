@@ -1617,4 +1617,8 @@
     <string name="track_bookmarks">북마크</string>
     <string name="bookmark_save">현재 위치 저장</string>
     <string name="bookmark_delete">%1$s 북마크 삭제</string>
+    <string name="bookmarks_repeat">북마크 및 구간 반복</string>
+    <string name="loop_mark_start">시작점 A 설정</string>
+    <string name="loop_mark_end">종료점 B 설정</string>
+    <string name="loop_clear">구간 반복 해제</string>
 </resources>

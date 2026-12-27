@@ -67,6 +67,8 @@ object SleepTimer {
 
     fun startAfterSongs(count: Int) {
         require(count in 1..MAX_SONGS)
+        // A section loop never reaches the natural end this timer counts.
+        SectionRepeat.clear()
         minutes.value = null
         deadline.value = null
         remaining.value = count

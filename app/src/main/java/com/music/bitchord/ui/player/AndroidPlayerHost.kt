@@ -26,6 +26,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.playback.MusicOnlyPlayback
+import com.music.bitchord.playback.SectionRepeat
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.AudioRouting
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
@@ -105,7 +106,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val smartMixView get() = AppSettings.smartMixView
         override val smartMixProgress get() = AppSettings.smartMixProgress
         override val smartMixPreview get() = AppSettings.smartMixPreview
-        override val smartTransitionWindow get() = AppSettings.smartTransitionWindow
+        // Reuse the scrubber's shaded range while a loop owns the end of the track.
+        override val smartTransitionWindow = combine(AppSettings.smartTransitionWindow, SectionRepeat.state) { mix, loop ->
+            loop?.window ?: mix
+        }.stateIn(scope, SharingStarted.Eagerly, AppSettings.smartTransitionWindow.value)
         override val spotifyCanvasAutoHide get() = AppSettings.spotifyCanvasAutoHide
         override val syncedLyrics get() = AppSettings.syncedLyrics
         override val translationLanguage get() = AppSettings.translationLanguage

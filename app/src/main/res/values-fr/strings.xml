@@ -1789,4 +1789,8 @@
     <string name="track_bookmarks">Signets</string>
     <string name="bookmark_save">Enregistrer la position</string>
     <string name="bookmark_delete">Supprimer le signet à %1$s</string>
+    <string name="bookmarks_repeat">Signets et boucle</string>
+    <string name="loop_mark_start">Définir le début A</string>
+    <string name="loop_mark_end">Définir la fin B</string>
+    <string name="loop_clear">Effacer la boucle</string>
 </resources>

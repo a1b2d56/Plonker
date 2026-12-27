@@ -1783,4 +1783,8 @@
     <string name="track_bookmarks">Lesezeichen</string>
     <string name="bookmark_save">Position speichern</string>
     <string name="bookmark_delete">Lesezeichen bei %1$s löschen</string>
+    <string name="bookmarks_repeat">Lesezeichen &amp; Schleife</string>
+    <string name="loop_mark_start">Start A setzen</string>
+    <string name="loop_mark_end">Ende B setzen</string>
+    <string name="loop_clear">Schleife löschen</string>
 </resources>

@@ -1793,4 +1793,8 @@
     <string name="track_bookmarks">Marcadores</string>
     <string name="bookmark_save">Salvar posição</string>
     <string name="bookmark_delete">Excluir marcador em %1$s</string>
+    <string name="bookmarks_repeat">Marcadores e repetição</string>
+    <string name="loop_mark_start">Definir início A</string>
+    <string name="loop_mark_end">Definir fim B</string>
+    <string name="loop_clear">Remover repetição</string>
 </resources>
