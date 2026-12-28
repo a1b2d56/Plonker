@@ -231,4 +231,5 @@
     <string name="library_tags_edit">Modifica tag</string>
     <string name="library_tag_empty">Nessuna playlist ha ancora questo tag. Tieni premuta una playlist e scegli Tag per aggiungerlo.</string>
     <string name="home_chip_empty">Per ora qui non c\'è niente.</string>
+    <string name="queue_select_duplicates">Seleziona duplicati</string>
 </resources>

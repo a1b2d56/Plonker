@@ -20,6 +20,48 @@ class QueueSelectionTest {
     )
 
     @Test
+    fun onlyLaterCopiesArePickedAcrossSectionsAndPlayedHistoryIsIgnored() {
+        val songs = listOf(
+            song("history", QueueTier.CONTEXT),
+            song("now", QueueTier.CONTEXT),
+            song("history", QueueTier.USER_QUEUE),
+            song("other", QueueTier.USER_QUEUE),
+            song("other", QueueTier.CONTEXT),
+            song("now", QueueTier.AUTOPLAY),
+            song("other", QueueTier.AUTOPLAY),
+        )
+        val tracks = splitQueue(songs, 1, showHistory = true)
+        assertEquals(listOf(4, 5, 6), tracks.duplicates().map { it.timelineIndex })
+        val selection = QueueSelectionState()
+        selection.start()
+        selection.selectDuplicates(tracks.duplicates())
+        assertEquals(tracks.duplicates(), selection.selected(tracks.selectable))
+    }
+
+    @Test
+    fun duplicateMatchingUsesExactTrackIdentityAndSkipsMissingIds() {
+        val track = song("first", QueueTier.CONTEXT)
+        val local = track.copy(localUri = "content://music/first")
+        val entries = listOf(track, track.copy(videoId = "second"), track.copy(videoId = ""),
+            track.copy(videoId = ""), local, local.copy(localUri = "content://music/second"), local)
+        assertEquals(listOf(6), splitQueue(entries, 0).duplicates().map { it.timelineIndex })
+    }
+
+    @Test
+    fun automaticallyPickedCopyIsUnpickedWhenItsOriginalIsRemoved() {
+        val first = song("copy", QueueTier.CONTEXT)
+        val second = first.copy(queueEntryId = "two")
+        val initial = splitQueue(queue + first + second, 1)
+        val selection = QueueSelectionState()
+        selection.start()
+        selection.selectDuplicates(initial.duplicates())
+        selection.toggle(initial.user.single())
+        val changed = splitQueue(queue + second, 1)
+        selection.retain(changed.selectable, changed.duplicates())
+        assertEquals(changed.user, selection.selected(changed.selectable))
+    }
+
+    @Test
     fun `every row but the playing one can be picked`() {
         val tracks = splitQueue(queue, currentIndex = 1, showHistory = true)
         assertEquals(listOf("old", "mine", "next", "auto"), tracks.selectable.map { it.song.videoId })

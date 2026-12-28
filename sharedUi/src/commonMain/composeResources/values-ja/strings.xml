@@ -231,4 +231,5 @@
     <string name="library_tags_edit">タグを編集</string>
     <string name="library_tag_empty">このタグが付いたプレイリストはまだありません。プレイリストを長押しして「タグ」を選ぶと追加できます。</string>
     <string name="home_chip_empty">今はここに何もありません。</string>
+    <string name="queue_select_duplicates">重複を選択</string>
 </resources>

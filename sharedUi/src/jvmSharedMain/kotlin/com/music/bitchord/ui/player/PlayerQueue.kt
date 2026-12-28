@@ -336,11 +336,12 @@ internal fun InlineQueue(
     val selection = remember { QueueSelectionState() }
     val selectable = remember(tracks) { tracks.selectable }
     val selecting = selection.active
+    val copies = remember(tracks, selecting) { if (selecting) tracks.duplicates() else emptyList() }
     val addToPlaylist: ((Song) -> Unit)? = onAddRowsToPlaylist?.let { add -> { song -> add(listOf(song)) } }
     // Rows that left the queue leave the selection, and a party host taking the
     // controls ends it: the queue is theirs to edit then.
-    LaunchedEffect(selectable, controlsLocked) {
-        selection.retain(selectable)
+    LaunchedEffect(selectable, copies, controlsLocked) {
+        selection.retain(selectable, copies)
         if (controlsLocked) selection.clear()
     }
     // Each visit starts outside Select, as it starts at Now playing.
@@ -398,6 +399,7 @@ internal fun InlineQueue(
             selectedCount = selection.selected(selectable).size,
             canSelectAll = selectable.isNotEmpty(),
             onSelectAll = { selection.selectAll(selectable) },
+            onSelectCopies = if (copies.isEmpty()) null else ({ selection.selectDuplicates(copies) }),
             onClose = selection::clear,
             reduceAnimation = reduceAnimation,
         )
@@ -700,6 +702,7 @@ private fun QueueSelectionHeading(
     selectedCount: Int,
     canSelectAll: Boolean,
     onSelectAll: () -> Unit,
+    onSelectCopies: (() -> Unit)?,
     onClose: () -> Unit,
     reduceAnimation: Boolean,
 ) {
@@ -721,14 +724,23 @@ private fun QueueSelectionHeading(
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(Res.string.queue_selected_count, selectedCount),
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.queue_selected_count, selectedCount),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (onSelectCopies != null) {
+                    QueueHeaderButton(
+                        text = stringResource(Res.string.queue_select_duplicates),
+                        enabled = true,
+                        style = MaterialTheme.typography.labelLarge,
+                        onClick = onSelectCopies,
+                    )
+                }
+            }
             QueueHeaderButton(
                 text = stringResource(Res.string.queue_select_all),
                 enabled = canSelectAll,

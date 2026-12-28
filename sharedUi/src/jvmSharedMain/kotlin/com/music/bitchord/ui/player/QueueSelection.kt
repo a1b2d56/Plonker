@@ -62,10 +62,12 @@ internal class QueueSelectionState {
     var active by mutableStateOf(false)
         private set
     private var keys by mutableStateOf(emptySet<String>())
+    private var pickedAsCopies = emptySet<String>()
 
     fun start() {
         active = true
         keys = emptySet()
+        pickedAsCopies = emptySet()
     }
 
     fun isSelected(track: QueueTrack): Boolean = track.key in keys
@@ -74,23 +76,57 @@ internal class QueueSelectionState {
     fun selected(rows: List<QueueTrack>): List<QueueTrack> = rows.filter(::isSelected)
 
     fun toggle(track: QueueTrack) {
+        pickedAsCopies = pickedAsCopies - track.key
         keys = if (track.key in keys) keys - track.key else keys + track.key
     }
 
     fun selectAll(rows: List<QueueTrack>) {
         keys = rows.mapTo(HashSet()) { it.key }
+        pickedAsCopies = emptySet()
     }
 
-    /** Forgets picks whose rows have left the queue. */
-    fun retain(rows: List<QueueTrack>) {
+    fun selectDuplicates(copies: List<QueueTrack>) {
+        selectAll(copies)
+        pickedAsCopies = keys
+    }
+
+    /** A reorder or playback advance can turn a picked copy into the only remaining entry. */
+    fun retain(rows: List<QueueTrack>, copies: List<QueueTrack> = emptyList()) {
         if (keys.isEmpty()) return
         val live = rows.mapTo(HashSet()) { it.key }
+        if (pickedAsCopies.isNotEmpty()) {
+            val stillCopies = copies.mapTo(HashSet()) { it.key }
+            live.removeAll(pickedAsCopies - stillCopies)
+            pickedAsCopies = pickedAsCopies.intersect(live)
+        }
         if (!live.containsAll(keys)) keys = keys.intersect(live)
     }
 
     fun clear() {
         active = false
         keys = emptySet()
+        pickedAsCopies = emptySet()
+    }
+}
+
+/** Keep the playing entry and the first occurrence of each other track in playback order. */
+internal fun QueueTracks.duplicates(): List<QueueTrack> {
+    val seen = HashSet<String>()
+    fun first(track: QueueTrack): Boolean {
+        val song = track.song
+        val uri = song.localUri
+        val id = when {
+            !uri.isNullOrBlank() -> "file:$uri"
+            song.videoId.isNotBlank() -> "id:${song.videoId}"
+            else -> return true
+        }
+        return seen.add(id)
+    }
+    nowPlaying?.let(::first)
+    return buildList {
+        for (section in QueueSection.entries) {
+            for (track in this@duplicates[section]) if (!first(track)) add(track)
+        }
     }
 }
 
