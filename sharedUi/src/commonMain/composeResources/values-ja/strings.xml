@@ -233,4 +233,6 @@
     <string name="home_chip_empty">今はここに何もありません。</string>
     <string name="queue_select_duplicates">重複を選択</string>
     <string name="queue_time_left">残り %1$s</string>
+    <string name="queue_search">キューを検索</string>
+    <string name="queue_no_matches">該当する曲がありません</string>
 </resources>

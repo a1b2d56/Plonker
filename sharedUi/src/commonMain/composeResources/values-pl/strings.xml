@@ -233,4 +233,6 @@
     <string name="home_chip_empty">Na razie nic tu nie ma.</string>
     <string name="queue_select_duplicates">Zaznacz duplikaty</string>
     <string name="queue_time_left">Pozostało %1$s</string>
+    <string name="queue_search">Szukaj w kolejce</string>
+    <string name="queue_no_matches">Brak pasujących utworów</string>
 </resources>

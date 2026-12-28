@@ -233,4 +233,6 @@
     <string name="home_chip_empty">Rien ici pour le moment.</string>
     <string name="queue_select_duplicates">Choisir les doublons</string>
     <string name="queue_time_left">Reste %1$s</string>
+    <string name="queue_search">Rechercher dans la file</string>
+    <string name="queue_no_matches">Aucun morceau trouvé</string>
 </resources>

@@ -233,4 +233,6 @@
     <string name="home_chip_empty">这里暂时没有内容。</string>
     <string name="queue_select_duplicates">选择重复项</string>
     <string name="queue_time_left">剩余 %1$s</string>
+    <string name="queue_search">搜索播放队列</string>
+    <string name="queue_no_matches">没有匹配的歌曲</string>
 </resources>

@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -312,6 +313,7 @@ internal fun InlineQueue(
      * scroll position for as long as the queue is composed.
      */
     queueVisit: Int? = null,
+    queueOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
@@ -339,6 +341,7 @@ internal fun InlineQueue(
     val selection = remember { QueueSelectionState() }
     val selectable = remember(tracks) { tracks.selectable }
     val selecting = selection.active
+    var searching by remember(queueVisit, queueOpen) { mutableStateOf(false) }
     val copies = remember(tracks, selecting) { if (selecting) tracks.duplicates() else emptyList() }
     val addToPlaylist: ((Song) -> Unit)? = onAddRowsToPlaylist?.let { add -> { song -> add(listOf(song)) } }
     // Rows that left the queue leave the selection, and a party host taking the
@@ -382,7 +385,15 @@ internal fun InlineQueue(
         }
     }
 
-    Column(modifier.fillMaxWidth()) {
+    QueueSearchLayout(
+        searching = searching,
+        tracks = tracks,
+        controlsLocked = controlsLocked,
+        reduceAnimation = reduceAnimation,
+        onJumpTo = onJumpTo,
+        onClose = { searching = false },
+        modifier = modifier,
+    ) {
         QueueStadiumControls(
             shuffleEnabled = shuffleEnabled,
             onToggleShuffle = onToggleShuffle,
@@ -450,7 +461,21 @@ internal fun InlineQueue(
                             title = stringResource(Res.string.now_playing),
                             subtitle = { QueueSummary(tracks, position, durationMs, repeatMode) },
                             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
-                        )
+                        ) {
+                            if (!selecting && selectable.isNotEmpty()) {
+                                IconButton(onClick = {
+                                    drag.held?.let { drag.end(it.key) }
+                                    searching = true
+                                }) {
+                                    Icon(
+                                        BitChordIcons.Search,
+                                        contentDescription = stringResource(Res.string.queue_search),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                     item(key = nowPlaying.key) {
                         InlineQueueRow(
@@ -1033,11 +1058,11 @@ private class QueueDrag(private val listState: LazyListState) {
 }
 
 @Composable
-private fun InlineQueueRow(
+internal fun InlineQueueRow(
     song: Song,
     isCurrent: Boolean,
     onClick: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** @see InlineQueue */
     locked: Boolean = false,
@@ -1083,7 +1108,7 @@ private fun InlineQueueRow(
     }
 
     // Left takes the row out of the queue; right files its song in a playlist.
-    val canRemove = !isCurrent && !locked && !lifted && selected == null
+    val canRemove = onRemove != null && !isCurrent && !locked && !lifted && selected == null
     val canAdd = !isCurrent && !lifted && selected == null && onAddToPlaylist != null
     val swipeGesture = if (canRemove || canAdd) {
         Modifier.pointerInput(canRemove, canAdd) {
@@ -1097,7 +1122,7 @@ private fun InlineQueueRow(
                             QueueSwipe.REMOVE -> scope.launch {
                                 haptics.play(Haptic.Tap)
                                 swipeOffset.animateTo(-1200f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
-                                currentOnRemove()
+                                currentOnRemove?.invoke()
                             }
                             QueueSwipe.ADD_TO_PLAYLIST -> {
                                 haptics.play(Haptic.Tap)
@@ -1269,7 +1294,7 @@ private fun InlineQueueRow(
                     modifier = Modifier.size(22.dp),
                 )
             }
-        } else if (!locked) {
+        } else if (!locked && onRemove != null) {
             Box(
                 modifier = Modifier
                     .size(32.dp)

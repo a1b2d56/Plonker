@@ -313,4 +313,6 @@
     <string name="home_chip_empty">지금은 여기에 아무것도 없어요.</string>
     <string name="queue_select_duplicates">중복 곡 선택</string>
     <string name="queue_time_left">%1$s 남음</string>
+    <string name="queue_search">대기열 검색</string>
+    <string name="queue_no_matches">일치하는 곡 없음</string>
 </resources>

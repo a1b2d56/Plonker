@@ -2222,6 +2222,7 @@ fun NowPlayingScreen(
                             autoMixControl = queueAutoMixControl,
                             onOpenSleepTimer = onOpenSleepTimer,
                             queueVisit = queueVisit,
+                            queueOpen = queueOpen,
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
@@ -3947,6 +3948,7 @@ fun NowPlayingScreen(
                                     autoMixControl = queueAutoMixControl,
                                     onOpenSleepTimer = onOpenSleepTimer,
                                     queueVisit = queueVisit,
+                                    queueOpen = queueOpen,
                                     modifier = Modifier.weight(1f),
                                 )
                             }

@@ -332,4 +332,6 @@
     <string name="home_chip_empty">Nothing here for this one right now.</string>
     <string name="queue_select_duplicates">Select duplicates</string>
     <string name="queue_time_left">%1$s left</string>
+    <string name="queue_search">Search queue</string>
+    <string name="queue_no_matches">No matching tracks</string>
 </resources>

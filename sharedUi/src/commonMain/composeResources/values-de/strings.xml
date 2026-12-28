@@ -233,4 +233,6 @@
     <string name="home_chip_empty">Hierzu gibt es gerade nichts.</string>
     <string name="queue_select_duplicates">Duplikate auswählen</string>
     <string name="queue_time_left">Noch %1$s</string>
+    <string name="queue_search">Warteschlange durchsuchen</string>
+    <string name="queue_no_matches">Keine passenden Titel</string>
 </resources>

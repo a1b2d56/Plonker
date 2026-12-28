@@ -233,4 +233,6 @@
     <string name="home_chip_empty">Nada por aqui no momento.</string>
     <string name="queue_select_duplicates">Selecionar duplicatas</string>
     <string name="queue_time_left">Restam %1$s</string>
+    <string name="queue_search">Buscar na fila</string>
+    <string name="queue_no_matches">Nenhuma faixa encontrada</string>
 </resources>
