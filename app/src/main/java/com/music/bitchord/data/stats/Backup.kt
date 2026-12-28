@@ -11,7 +11,9 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.ZoneId
@@ -99,12 +101,7 @@ object Backup {
             val text = context.contentResolver.openInputStream(source)
                 ?.use(::readCapped)
                 ?: error("Couldn't open that file")
-            val file = runCatching { json.decodeFromString(BackupFile.serializer(), text) }
-                .getOrElse { error("That doesn't look like a BitChord backup") }
-            require(file.app == APP_TAG) { "That backup is from another app" }
-            require(file.version <= SCHEMA_VERSION) {
-                "That backup was written by a newer version of BitChord"
-            }
+            val file = decode(text)
 
             // Read before anything is replaced, for the same reason: a
             // playlist document that can't be read refuses the whole file. A
@@ -134,6 +131,18 @@ object Backup {
                 at = file.exportedAt,
             )
         }
+    }
+
+    internal fun decode(text: String): BackupFile {
+        val file = try {
+            json.decodeFromString(BackupFile.serializer(), text)
+        } catch (error: SerializationException) {
+            throw IllegalArgumentException("That doesn't look like a Plonker backup", error)
+        }
+        require(file.app == APP_TAG) { "That backup is from another app" }
+        require(file.version > 0) { "Invalid backup version" }
+        require(file.version <= SCHEMA_VERSION) { "That backup was written by a newer version of Plonker" }
+        return file
     }
 
     /**
@@ -169,20 +178,21 @@ object Backup {
 
     /**
      * Bump when the shape below stops being readable by an older build. A file
-     * from a *newer* schema is refused rather than partially read; one from an
-     * older schema is read as-is, since every field has a default.
+     * from a *newer* schema is refused rather than partially read. Every
+     * version writes the four required fields, even for an empty library.
+     * Defaulting them on read would let unrelated JSON clear this device.
      */
     private const val SCHEMA_VERSION = 1
 
     @Serializable
     data class BackupFile(
-        val app: String = APP_TAG,
-        val version: Int = SCHEMA_VERSION,
+        @Required val app: String = APP_TAG,
+        @Required val version: Int = SCHEMA_VERSION,
         /** Which build wrote it — for the reader, not for any logic here. */
         val versionName: String = "",
         val exportedAt: String = "",
-        val settings: Map<String, PrefValue> = emptyMap(),
-        val listening: List<StoredBucket> = emptyList(),
+        @Required val settings: Map<String, PrefValue> = emptyMap(),
+        @Required val listening: List<StoredBucket> = emptyList(),
         /**
          * The playlists imported from Spotify and the ones made of files on
          * the device, each as the document its own store keeps, and the songs

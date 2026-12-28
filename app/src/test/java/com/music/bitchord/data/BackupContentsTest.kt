@@ -6,8 +6,11 @@ import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.recognition.RecognitionHistoryEntry
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** What a backup file carries beyond settings and listening, and how an older one reads. */
@@ -60,10 +63,7 @@ class BackupContentsTest {
             offlinePlaylists = OfflinePlaylists.encode(offline),
             recognised = listOf(Backup.Recognised(trackKey = "name:t|u", title = "T", artist = "U", recognizedAt = 5)),
         )
-        val read = json.decodeFromString(
-            Backup.BackupFile.serializer(),
-            json.encodeToString(Backup.BackupFile.serializer(), file),
-        )
+        val read = Backup.decode(json.encodeToString(Backup.BackupFile.serializer(), file))
         assertEquals(playlists, LocalPlaylistStore.parse(read.localPlaylists!!))
         assertEquals(offline, OfflinePlaylists.parse(read.offlinePlaylists!!))
         assertEquals(file.recognised, read.recognised)
@@ -72,10 +72,36 @@ class BackupContentsTest {
     @Test
     fun `a backup from before playlists were carried has nothing to say about them`() {
         val old = """{"app":"bitchord","version":1,"versionName":"1.9.0","settings":{},"listening":[]}"""
-        val read = json.decodeFromString(Backup.BackupFile.serializer(), old)
+        val read = Backup.decode(old)
         // Null, not empty: an import leaves this device's playlists alone.
         assertNull(read.localPlaylists)
         assertNull(read.offlinePlaylists)
         assertNull(read.recognised)
+    }
+
+    @Test
+    fun unrelatedOrIncompleteFilesCannotResetSettingsOrHistory() {
+        val fields = json.encodeToJsonElement(Backup.BackupFile.serializer(), Backup.BackupFile()).jsonObject
+        for (missing in listOf("app", "version", "settings", "listening")) {
+            val text = JsonObject(fields - missing).toString()
+            assertThrows(IllegalArgumentException::class.java) { Backup.decode(text) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { Backup.decode("{}") }
+        assertThrows(IllegalArgumentException::class.java) { Backup.decode("""{"other":"document"}""") }
+    }
+
+    @Test
+    fun backupIdentityAndSchemaAreCheckedBeforeRestore() {
+        for (invalid in listOf(
+            Backup.BackupFile(app = "another app"),
+            Backup.BackupFile(version = 0),
+            Backup.BackupFile(version = 2),
+        )) {
+            val text = json.encodeToString(Backup.BackupFile.serializer(), invalid)
+            assertThrows(IllegalArgumentException::class.java) { Backup.decode(text) }
+        }
+        // Even an encoder omitting optional defaults must write the core fields.
+        val empty = Backup.BackupFile()
+        assertEquals(empty, Backup.decode(Json.encodeToString(Backup.BackupFile.serializer(), empty)))
     }
 }
