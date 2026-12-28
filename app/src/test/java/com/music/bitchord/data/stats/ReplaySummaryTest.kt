@@ -1,0 +1,78 @@
+package com.music.bitchord.data.stats
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class ReplaySummaryTest {
+    private val today = LocalDate.of(2026, 1, 2) // Friday
+
+    @Test
+    fun weeklyCalendarIncludesMondayThroughTodayAcrossNewYear() {
+        val week = ListeningStats.MergedBucket(ReplayPeriod.THIS_WEEK, today)
+        week.add(StoredBucket(month = "2025-12", days = mapOf(28 to 999L, 29 to 10L, 31 to 20L)))
+        week.add(StoredBucket(month = "2026-01", days = mapOf(1 to 40L, 2 to 30L, 3 to 999L)))
+        week.add(StoredBucket(month = "2026-01", days = mapOf(2 to 15L)))
+        val summary = week.toSummary()
+        // Calendar totals also include plays no longer on the track chart.
+        assertEquals(115L, summary.totalMs)
+        assertEquals("2026-01-02", summary.busiestDay)
+        assertEquals(45L, summary.busiestDayMs)
+        assertEquals(4, week.days.size)
+    }
+
+    @Test
+    fun weeklyChartsReadOldLocalDigitsAndExcludeOtherDays() {
+        val breakdown = mutableMapOf(
+            "2025-١٢-٢٩" to DayStats(50, 1),
+            "2025-12-29" to DayStats(70, 2),
+            "2025-12-28" to DayStats(400, 3),
+        )
+        val month = StoredBucket(
+            month = "2025-12",
+            tracks = listOf(TrackEntry("id", artist = "Singer", ms = 520, plays = 6, days = breakdown)),
+            artists = listOf(NameEntry(name = "Singer", ms = 520, plays = 6, days = breakdown)),
+            albums = listOf(NameEntry(name = "Album", ms = 520, plays = 6, days = breakdown)),
+            days = mapOf(29 to 120L, 28 to 400L),
+        )
+        val week = ListeningStats.MergedBucket(ReplayPeriod.THIS_WEEK, today)
+        week.add(month)
+        val result = week.toSummary()
+        assertEquals(120L, result.songs.single().ms)
+        assertEquals(3, result.totalPlays)
+        assertEquals(120L, result.artists.single().ms)
+        assertEquals(3, result.albums.single().plays)
+        assertEquals("2025-12-29", result.busiestDay)
+    }
+
+    @Test
+    fun repeatedMergesDoNotModifyTheSourceMonthOrItsDailyCounters() {
+        val day = DayStats(80, 1)
+        val track = TrackEntry("a", ms = 80, plays = 1, days = mutableMapOf("2026-01-02" to day))
+        val bucket = StoredBucket(month = "2026-01", tracks = listOf(track), days = mapOf(2 to 80L))
+        for (period in ReplayPeriod.entries) {
+            val chart = ListeningStats.MergedBucket(period, today)
+            repeat(2) { chart.add(bucket) }
+            val result = chart.toSummary()
+            assertEquals(160L, result.songs.single().ms)
+            assertEquals(2, result.totalPlays)
+            assertEquals(DayStats(80, 1), day)
+        }
+    }
+
+    @Test
+    fun legacyMonthlyTotalsDoNotFillAWeekWithNoListens() {
+        val week = ListeningStats.MergedBucket(ReplayPeriod.THIS_WEEK, today)
+        week.add(StoredBucket(
+            month = "2025-12",
+            tracks = listOf(TrackEntry("old", ms = 900, plays = 1)),
+            days = mapOf(6 to 900L, 32 to 99L),
+        ))
+        val result = week.toSummary()
+        assertTrue(result.songs.isEmpty())
+        assertEquals(0L, result.totalMs)
+        assertNull(result.busiestDay)
+    }
+}
