@@ -32,6 +32,25 @@ class BoundedContextRequestsTest {
     }
 
     @Test
+    fun aFixedQueueNeverTakesOverPageLoading() {
+        val token = BoundedContextRequests.put(request("one"))
+        val taken = requireNotNull(BoundedContextRequests.take(token))
+        assertFalse(taken.followsPage)
+        assertTrue(BoundedContextRequests.publish(taken, listOf(song("one")), null))
+        assertFalse(requireNotNull(BoundedContextRequests.snapshot.value).request.followsPage)
+    }
+
+    @Test
+    fun theFinalContinuationStillUpdatesThePage() {
+        val token = BoundedContextRequests.put(request("one", continuation = "last"))
+        val taken = requireNotNull(BoundedContextRequests.take(token))
+        assertTrue(BoundedContextRequests.publish(taken, listOf(song("one"), song("two")), null))
+        val snapshot = requireNotNull(BoundedContextRequests.snapshot.value)
+        assertNull(snapshot.continuationToken)
+        assertTrue(snapshot.request.followsPage)
+    }
+
+    @Test
     fun `publish grows the process snapshot and rejects a stale handoff`() {
         val token = BoundedContextRequests.put(request("one", continuation = "next"))
         val taken = requireNotNull(BoundedContextRequests.take(token))

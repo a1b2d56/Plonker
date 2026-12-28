@@ -323,10 +323,10 @@ fun DetailScreen(
     page: DetailPage,
     currentSong: Song?,
     isPlaying: Boolean,
-    onSongClick: (List<Song>, Int) -> Unit,
+    onSongClick: (List<Song>, Int, DetailPlaybackOrder) -> Unit,
     onSongLongPress: (Song) -> Unit,
     onSongSwipe: (Song, SongSwipeAction) -> Unit,
-    onShuffle: (List<Song>) -> Unit,
+    onShuffle: (List<Song>, DetailPlaybackOrder) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
     onArtistClick: (String, String) -> Unit,
     onAddSuggested: (Song) -> Unit,
@@ -471,6 +471,7 @@ fun DetailScreen(
     // in the filtered list.
     val folderState = folder?.state
     val onSongs = folderState == null || folderState.tab == LocalFolderTab.SONGS
+    val playbackOrder = detailPlaybackOrder(page.type, songSort, query, folder != null)
     val rows = remember(songs) { songs.withIndex().toList() }
     val filteredRows = rememberMusicMatches(rows, searching && onSongs, query) { it.value.musicSearchText() }
     val matches = filteredRows.orEmpty()
@@ -692,8 +693,8 @@ fun DetailScreen(
                         fullBleed = fullBleedSleeve,
                         canvas = canvas,
                         songs = songs,
-                        onPlay = { onSongClick(songs, 0) },
-                        onShuffle = { onShuffle(songs) },
+                        onPlay = { onSongClick(songs, 0, playbackOrder) },
+                        onShuffle = { onShuffle(songs, playbackOrder) },
                         // A folder's credit says where its tracks live, not who made them.
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
@@ -718,8 +719,8 @@ fun DetailScreen(
             if (songs.isNotEmpty() && isArtist) {
                 item(key = "actions") {
                     ActionRow(
-                        onPlay = { onSongClick(songs, 0) },
-                        onShuffle = { onShuffle(songs) },
+                        onPlay = { onSongClick(songs, 0, playbackOrder) },
+                        onShuffle = { onShuffle(songs, playbackOrder) },
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
@@ -814,7 +815,7 @@ fun DetailScreen(
                         palette = palette,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
-                        onSongClick = onSongClick,
+                        onSongClick = { list, index -> onSongClick(list, index, DetailPlaybackOrder.VISIBLE) },
                         onSongLongPress = onSongLongPress,
                         onSongSwipe = onSongSwipe,
                         itemRevealModifier = Modifier.mornyeLoadedReveal(songsLoadedAlpha),
@@ -849,7 +850,7 @@ fun DetailScreen(
                                             CompactSongRow(
                                                 song = song,
                                                 palette = palette,
-                                                onClick = { onSongClick(top, top.indexOf(song)) },
+                                                onClick = { onSongClick(top, top.indexOf(song), DetailPlaybackOrder.VISIBLE) },
                                                 onLongPress = { onSongLongPress(song) },
                                                 downloadedTint = downloadedTint,
                                                 isCurrent = isCurrentRow(song),
@@ -889,7 +890,7 @@ fun DetailScreen(
                                     song.copy(thumbnailUrl = song.thumbnailUrl ?: page.thumbnailUrl)
                                 },
                                 onClick = {
-                                    onSongClick(queue, position)
+                                    onSongClick(queue, position, playbackOrder)
                                 },
                                 onLongPress = { onSongLongPress(song) },
                                 onSwipeAction = { onSongSwipe(song, it) },
@@ -935,7 +936,7 @@ fun DetailScreen(
                         SuggestedSongRow(
                             song = song,
                             palette = palette,
-                            onClick = { onSongClick(suggested, index) },
+                            onClick = { onSongClick(suggested, index, DetailPlaybackOrder.VISIBLE) },
                             onLongPress = { onSongLongPress(song) },
                             onAdd = { onAddSuggested(song) },
                             downloadedTint = downloadedTint,

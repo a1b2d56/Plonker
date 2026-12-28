@@ -24,7 +24,6 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.withoutExplicit
-import com.music.bitchord.data.model.withoutExplicitSongs
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
@@ -35,12 +34,13 @@ import com.music.bitchord.isDeviceFolder
 import com.music.bitchord.playback.QueueShuffle
 import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.playback.cast.CastController
-import com.music.bitchord.playback.contextEntryKey
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.ReorderPlaylistPage
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
+import com.music.bitchord.ui.screens.DetailPlaybackOrder
 import com.music.bitchord.ui.screens.DetailScreen
+import com.music.bitchord.ui.screens.detailPlayback
 import com.music.bitchord.ui.screens.LocalFolder
 import com.music.bitchord.ui.screens.LocalFolderState
 import com.music.bitchord.ui.screens.LocalFolderTab
@@ -197,14 +197,7 @@ fun ReleasePage(
             song
         }
     }
-    // The visible list can be one render behind the page
-    // while fill-in is completing. For a local release
-    // handoff, cancel that fill and use the newest complete
-    // page snapshot; Cast deliberately keeps the old full
-    // queue path.
-    fun playDetailSongs(songs: List<Song>, index: Int) {
-        // Do not cancel a page's fill-in merely because a
-        // listener tapped while the host owns playback.
+    fun playDetailSongs(songs: List<Song>, index: Int, order: DetailPlaybackOrder) {
         if (ListenTogether.state.value.controlsLocked) {
             actions.refusedByHost()
             return
@@ -214,35 +207,16 @@ fun ReleasePage(
             PlaybackSourceType.BROWSE,
             page.browseId,
         )
-        val selected = songs.getOrNull(index)
-        val pageSongKeys =
-            (page.songs as? UiState.Success)?.data.orEmpty().mapTo(HashSet()) { it.contextEntryKey() }
-        val useBounded =
-            (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST) &&
-                selected?.contextEntryKey()?.let(pageSongKeys::contains) == true &&
-                !CastController.state.value.casting
-        val latestPage = if (useBounded) {
-            viewModel.takePlaybackContext(page.browseId)
-        } else {
-            null
-        }
-        val latestSongs = latestPage
-            ?.let { (it.songs as? UiState.Success)?.data.orEmpty() }
-            ?.let { if (filterExplicit) it.withoutExplicitSongs() else it }
-            ?.map(withAlbum)
-            ?.takeIf { it.isNotEmpty() }
-        val queue = latestSongs ?: songs.map(withAlbum)
-        if (queue.isEmpty()) return
-        val queueIndex = selected?.let { tapped ->
-            queue.indexOfFirst { it.contextEntryKey() == tapped.contextEntryKey() }
-        }?.takeIf { it >= 0 } ?: index
+        val playback = detailPlayback(songs, index, order, CastController.state.value.casting, filterExplicit) {
+            viewModel.takePlaybackContext(page.browseId) ?: page
+        } ?: return
         actions.playFrom(
-        queue,
-        queueIndex.coerceIn(queue.indices),
-        source,
-        /* boundedContext = */ useBounded,
-        /* continuationToken = */ latestPage?.continuation ?: page.continuation,
-    )
+            if (page.type == BrowseType.ALBUM) playback.songs.map(withAlbum) else playback.songs,
+            playback.startIndex,
+            source,
+            playback.bounded,
+            playback.continuation,
+        )
     }
     // This page's songs being rearranged, drawn in place of its list.
     val reordering = reorder.target?.takeIf { it.browseId == page.browseId }
@@ -261,13 +235,13 @@ fun ReleasePage(
         onSongClick = ::playDetailSongs,
         onSongLongPress = { actions.openSongMenu(withAlbum(it)) },
         onSongSwipe = { song, action -> actions.onSongSwipe(withAlbum(song), action) },
-        onShuffle = { songs ->
+        onShuffle = { songs, order ->
             if (songs.isNotEmpty()) {
                 // Shuffle goes on first so the queue is built shuffled
                 // as it is set — the random pick here only decides
                 // which track leads it.
                 QueueShuffle.enableForNextQueue()
-                playDetailSongs(songs, songs.indices.random())
+                playDetailSongs(songs, songs.indices.random(), order)
             }
         },
         onSectionItemClick = { item ->

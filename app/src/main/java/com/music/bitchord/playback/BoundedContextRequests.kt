@@ -24,6 +24,9 @@ object BoundedContextRequests {
         val shuffle: Boolean,
         /** Opaque handoff id, filled by [put] and returned by [take]. */
         val handoffToken: String? = null,
+        /** Only a queue that took over pagination can update the open page.
+         * Keep this flag when the final page exhausts the continuation. */
+        val followsPage: Boolean = continuationToken != null,
     )
 
     /**

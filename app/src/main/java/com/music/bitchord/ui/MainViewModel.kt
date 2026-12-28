@@ -3925,6 +3925,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * page that appears to stop growing as soon as playback starts.
      */
     private fun applyBoundedContextSnapshot(snapshot: BoundedContextRequests.Snapshot) {
+        // A long filtered or sorted list also uses a bounded queue. It has no
+        // authority to append songs to the original page or clear its token.
+        if (!snapshot.request.followsPage) return
         val browseId = snapshot.request.source.id ?: return
         val stack = _detailStack.value
         val index = stack.indexOfLast { it.browseId == browseId }
