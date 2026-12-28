@@ -64,6 +64,8 @@ fun stableRowKeys(ids: List<String>): List<String> {
     return ids.map { id ->
         val before = seen[id] ?: 0
         seen[id] = before + 1
-        if (before == 0) id else "$id#$before"
+        // Literal '#' in a source id must never alias the suffix of a repeated row.
+        val key = if ('#' in id) id.replace("#", "##") else id
+        if (before == 0) key else "$key#$before"
     }
 }

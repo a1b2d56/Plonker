@@ -12,6 +12,12 @@ class StableRowKeysTest {
         assertEquals(keys.size, keys.toSet().size)
     }
 
+    @Test fun idsWithLiteralSuffixesCannotCollideWithRepeatedRows() {
+        val keys = stableRowKeys(listOf("a", "a", "a#1", "a#1", "a#", "a#", "a##1"))
+        assertEquals(keys.size, keys.toSet().size)
+        assertEquals(stableRowKeys(listOf("a#1")).single(), keys[2])
+    }
+
     @Test fun removingARowLeavesEveryOtherKeyAlone() {
         val before = stableRowKeys(listOf("a", "b", "c", "d"))
         val after = stableRowKeys(listOf("a", "c", "d"))
