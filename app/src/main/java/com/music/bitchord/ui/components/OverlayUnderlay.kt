@@ -15,8 +15,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -100,7 +100,7 @@ val LocalOverlayUnderlayController = compositionLocalOf<OverlayUnderlayControlle
 /**
  * Wraps the main scaffold content so foreground modal cards (such as `SettingsSheetHost`) smoothly
  * recede the underlying app via GPU-clipped `RoundedCornerShape`, top-aligned scaling, and a dim
- * scrim read strictly during `graphicsLayer` and `drawBehind`.
+ * scrim. Both layers follow depth without re-recording the page's draw commands.
  */
 @Composable
 fun OverlayUnderlayContainer(
@@ -153,15 +153,15 @@ fun OverlayUnderlayContainer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawBehind {
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         val transform = computeOverlayUnderlayTransform(
                             depth = controller.liveDepthProgress(),
                             statusBarTopPx = statusBarTopPx,
                         )
-                        if (transform.scrimAlpha > 0.001f) {
-                            drawRect(Color.Black.copy(alpha = transform.scrimAlpha))
-                        }
-                    },
+                        alpha = transform.scrimAlpha
+                    }
+                    .background(Color.Black),
             )
         }
     }

@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -69,11 +70,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.components.BlockingOverlayRegistry
 import com.music.bitchord.ui.components.LocalBlockingOverlayRegistry
 import com.music.bitchord.ui.components.LocalEffectiveDialogHazeState
@@ -81,7 +79,6 @@ import com.music.bitchord.ui.components.LocalPageHazeState
 import com.music.bitchord.ui.components.MORNYE_GLASS_SCALE
 import com.music.bitchord.ui.components.OverlayUnderlayController
 import com.music.bitchord.ui.components.mornyeGlassPress
-import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.motion.PROGRESS_VISIBILITY_THRESHOLD
@@ -434,8 +431,9 @@ fun SettingsSheetHost(
                     val baseY = (1f - openProgress.value) * closedTravel
                     val predictiveY = h * SETTINGS_SHEET_PREDICTIVE_DROP_FRACTION * predictiveProgress
                     translationY = (baseY + dragOffsetPx + predictiveY).coerceAtLeast(0f)
+                    shape = sheetShape
+                    clip = true
                 }
-                .clip(sheetShape)
                 .background(surface)
                 .border(0.5.dp, rimColor, sheetShape)
                 .nestedScroll(sheetNestedScroll),
@@ -513,7 +511,6 @@ fun SettingsSheetHost(
                     },
                     onHeaderDragEnd = settleOrDismissDrag,
                     backgroundColor = surface,
-                    hazeState = settingsHazeState,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -529,7 +526,6 @@ private fun SettingsSheetHeader(
     onHeaderDragDelta: (Float) -> Unit,
     onHeaderDragEnd: (Float) -> Unit,
     backgroundColor: Color,
-    hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val pace = rememberMotionPace()
@@ -574,10 +570,7 @@ private fun SettingsSheetHeader(
                 enter = fadeIn(fadeSpec) + scaleIn(initialScale = 0.85f, animationSpec = fadeSpec),
                 exit = fadeOut(fadeSpec) + scaleOut(targetScale = 0.85f, animationSpec = fadeSpec),
             ) {
-                SettingsSheetCirclePill(
-                    onClick = onBack,
-                    hazeState = hazeState,
-                ) {
+                SettingsSheetCirclePill(onClick = onBack) {
                     Icon(
                         imageVector = SfIcons.ArrowBack,
                         contentDescription = stringResource(R.string.back),
@@ -589,10 +582,7 @@ private fun SettingsSheetHeader(
 
             Spacer(Modifier.weight(1f))
 
-            SettingsSheetCirclePill(
-                onClick = onDismiss,
-                hazeState = hazeState,
-            ) {
+            SettingsSheetCirclePill(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.close),
@@ -605,33 +595,23 @@ private fun SettingsSheetHeader(
     }
 }
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun SettingsSheetCirclePill(
     onClick: () -> Unit,
-    hazeState: HazeState,
     content: @Composable () -> Unit,
 ) {
     val onBackground = MaterialTheme.colorScheme.onBackground
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val pillFill = onBackground.copy(alpha = if (dark) 0.11f else 0.08f)
+    val surface = MaterialTheme.colorScheme.background
+    val dark = surface.luminance() < 0.5f
+    // The header already paints a near-opaque gradient. Match its tint without
+    // sampling the scrolling page separately for each 44dp button.
+    val pillFill = onBackground.copy(alpha = if (dark) 0.11f else 0.08f).compositeOver(surface)
     val rimColor = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
     Box(
         modifier = Modifier
             .size(44.dp)
             .mornyeGlassPress(pressedScale = MORNYE_GLASS_SCALE)
             .clip(CircleShape)
-            .then(
-                if (!reduceDynamicBlur) {
-                    Modifier.optimizedHazeEffect(
-                        state = hazeState,
-                        style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
-                    )
-                } else {
-                    Modifier
-                },
-            )
             .background(pillFill)
             .border(0.5.dp, rimColor, CircleShape)
             .clickable(onClick = onClick),
