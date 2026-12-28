@@ -38,8 +38,8 @@ private const val MAX_M3U_BYTES = 4 * 1024 * 1024
  * written.
  */
 internal suspend fun shareM3u(context: Context, playlist: LocalPlaylist): Boolean {
-    val text = LocalPlaylistStore.exportM3u(playlist.id) ?: return false
     val uri = withContext(Dispatchers.IO) {
+        val text = LocalPlaylistStore.exportM3u(playlist.id) ?: return@withContext null
         runCatching {
             // cache/shared is the one folder the FileProvider hands out (res/xml/file_paths.xml).
             val folder = File(context.cacheDir, "shared").apply { mkdirs() }
@@ -66,14 +66,15 @@ internal suspend fun shareM3u(context: Context, playlist: LocalPlaylist): Boolea
 internal suspend fun importM3u(context: Context, uri: Uri): LocalPlaylist? = withContext(Dispatchers.IO) {
     runCatching {
         val text = readCapped(context, uri) ?: return@runCatching null
-        if (LocalPlaylistStore.parseM3uSongs(text).isEmpty()) return@runCatching null
+        val songs = LocalPlaylistStore.parseM3uSongs(text)
+        if (songs.isEmpty()) return@runCatching null
         val title = text.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.startsWith("#PLAYLIST:") }
             ?.removePrefix("#PLAYLIST:")?.trim()?.takeIf { it.isNotEmpty() }
             ?: displayName(context, uri)?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() }
             ?: context.getString(R.string.m3u_import_default_title)
-        LocalPlaylistStore.importM3u(title, text)
+        LocalPlaylistStore.savePlaylist(title, songs)
     }.getOrNull()
 }
 

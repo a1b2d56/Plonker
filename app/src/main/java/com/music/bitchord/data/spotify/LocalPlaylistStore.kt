@@ -3,6 +3,8 @@ package com.music.bitchord.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.model.durationSecondsOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -124,16 +126,12 @@ object LocalPlaylistStore {
 
     /** Puts [song] at the end of the playlist at [browseId], unless it is there already. */
     fun addSong(browseId: String, song: Song) {
-        val target = getPlaylist(browseId)?.id ?: return
-        val updated = _playlists.value.map { playlist ->
-            if (playlist.id != target || playlist.songs.any { it.videoId == song.videoId }) {
-                playlist
-            } else {
-                playlist.copy(songs = playlist.songs + song)
-            }
+        mutate { current ->
+            val playlist = getPlaylist(browseId) ?: return
+            if (playlist.songs.any { it.videoId == song.videoId }) return
+            val updated = playlist.copy(songs = playlist.songs + song)
+            current.map { if (it === playlist) updated else it }
         }
-        _playlists.value = updated
-        persist(updated)
     }
 
     fun getPlaylist(id: String): LocalPlaylist? {
@@ -151,39 +149,34 @@ object LocalPlaylistStore {
      */
     fun exportM3u(id: String): String? {
         val playlist = getPlaylist(id) ?: return null
-        val sb = StringBuilder()
-        sb.appendLine("#EXTM3U")
-        sb.appendLine("#PLAYLIST:${playlist.title}")
-        for (song in playlist.songs) {
-            val durationSec = song.durationText?.let { parseDurationSeconds(it) } ?: -1
-            val trackInfo = if (song.artist.isNotBlank()) "${song.artist} - ${song.title}" else song.title
-            sb.appendLine("#EXTINF:$durationSec,$trackInfo")
-            val targetUri = when {
-                song.videoId.startsWith("webdav:") || song.videoId.startsWith("http") ||
-                    song.videoId.startsWith("content://") || song.videoId.startsWith("file://") -> song.videoId
-                else -> "https://music.youtube.com/watch?v=${song.videoId}"
-            }
-            sb.appendLine(targetUri)
-        }
-        return sb.toString()
+        return encodeM3u(playlist)
     }
 
-    /**
-     * Parses and imports an Extended M3U / M3U8 string into a new local playlist.
-     */
-    fun importM3u(title: String, m3uContent: String): LocalPlaylist {
-        val songs = parseM3uSongs(m3uContent)
-        return savePlaylist(title, songs)
+    internal fun encodeM3u(playlist: LocalPlaylist): String = buildString {
+        appendLine("#EXTM3U")
+        appendLine("#PLAYLIST:${playlist.title.singleLine()}")
+        for (song in playlist.songs) {
+            val durationSec = song.durationText?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+                ?: durationSecondsOrNull(song.durationMillis()) ?: -1
+            val trackInfo = if (song.artist.isNotBlank()) "${song.artist} - ${song.title}" else song.title
+            appendLine("#EXTINF:$durationSec,${trackInfo.singleLine()}")
+            // Files and URLs imported from M3U already have a usable location.
+            val id = song.videoId.singleLine()
+            appendLine(if (VIDEO_ID.matches(id)) "https://music.youtube.com/watch?v=$id" else id)
+        }
     }
+
+    private val VIDEO_ID = Regex("[A-Za-z0-9_-]+")
+
+    private fun String.singleLine(): String = replace('\r', ' ').replace('\n', ' ')
 
     internal fun parseM3uSongs(m3uContent: String): List<Song> {
-        val lines = m3uContent.lines()
         val songs = mutableListOf<Song>()
         var currentArtist = ""
         var currentTitle = ""
         var currentDurationText: String? = null
 
-        for (rawLine in lines) {
+        for (rawLine in m3uContent.lineSequence()) {
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith("#PLAYLIST:") || line.startsWith("#EXT-X-")) continue
             if (line.startsWith("#EXTINF:")) {
@@ -233,15 +226,6 @@ object LocalPlaylistStore {
             return trimmed.substringAfter("youtu.be/").substringBefore('?')
         }
         return trimmed
-    }
-
-    private fun parseDurationSeconds(text: String): Int {
-        val parts = text.split(':')
-        return when (parts.size) {
-            2 -> (parts[0].toIntOrNull() ?: 0) * 60 + (parts[1].toIntOrNull() ?: 0)
-            3 -> (parts[0].toIntOrNull() ?: 0) * 3600 + (parts[1].toIntOrNull() ?: 0) * 60 + (parts[2].toIntOrNull() ?: 0)
-            else -> text.toIntOrNull() ?: -1
-        }
     }
 
     private fun formatDurationSeconds(sec: Int): String {
