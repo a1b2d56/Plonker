@@ -148,11 +148,9 @@ internal class PlaybackHistoryAndSleepTimer(
         val durationMs = exoPlayer.duration.takeIf { it > 0 }
         scrobbleManager?.onPlayerStateChanged(isPlaying, song, durationMs)
 
-        // The listening record has to be told a pause happened, not merely
-        // stop being told about play: its sampler measures the gap between
-        // ticks, and an unclosed one across a pause is an afternoon on the
-        // lock screen arriving as an afternoon of listening.
-        if (!isPlaying) ListeningRecorder.onStopped()
+        // Pauses and buffering interrupt the clock but keep the same listen.
+        if (isPlaying && song != null) ListeningRecorder.onPlaying(song)
+        else ListeningRecorder.onPaused()
 
         // ListenBrainz: "now playing" on play/resume too, not just on
         // transition — a track started from idle or resumed from pause
@@ -172,6 +170,7 @@ internal class PlaybackHistoryAndSleepTimer(
     /** The last track finished with nothing after it. */
     fun onQueueEnded(exoPlayer: ExoPlayer) {
         scrobbleManager?.onSongStop()
+        ListeningRecorder.onStopped()
         // The queue ran dry, so no transition will ever close the last
         // track out. Without this its history entry keeps whatever
         // watchtime the 30-second sampler happened to have reported and
@@ -224,6 +223,7 @@ internal class PlaybackHistoryAndSleepTimer(
         val durationMs = exoPlayer.duration.takeIf { it > 0 }
         if (exoPlayer.isPlaying) {
             scrobbleManager?.onSongStart(newSong, durationMs)
+            newSong?.let(ListeningRecorder::onPlaying)
         }
 
         // ListenBrainz: submit finished for old song, playing_now for new song.
