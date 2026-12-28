@@ -22,6 +22,34 @@ class ReplayMonthFilesTest {
     private fun entry(ms: Long) = StoredBucket(month = key, days = mapOf(1 to ms))
 
     @Test
+    fun samplingDuringAWriteCannotChangeAnAlreadyCapturedMonth() {
+        val date = "$key-01"
+        fun counters() = mutableMapOf(date to DayStats(100, 1))
+        val month = StoredBucket(
+            month = key,
+            tracks = listOf(TrackEntry("t", ms = 100, days = counters())),
+            artists = listOf(NameEntry(name = "Artist", ms = 100, days = counters())),
+            albums = listOf(NameEntry(name = "Album", ms = 100, days = counters())),
+            trackDays = counters(),
+            artistDays = counters(),
+            albumDays = counters(),
+        )
+        val live = ListeningStats.OpenBucket.of(temp.newFile(), month)
+        val captured = live.snapshot()
+        val before = BucketMath.canonicalBytes(captured)
+        live.tracks.getValue("t").ms += 10
+        listOf(
+            live.tracks.getValue("t").days, live.artists.values.single().days, live.albums.values.single().days,
+            live.trackDays, live.artistDays, live.albumDays,
+        ).forEach {
+            it.getValue(date).ms += 10
+            it["$key-02"] = DayStats(5, 0)
+        }
+        assertTrue(before.contentEquals(BucketMath.canonicalBytes(captured)))
+        assertFalse(before.contentEquals(BucketMath.canonicalBytes(live.snapshot())))
+    }
+
+    @Test
     fun replacementAppearsAsOneLibraryAndCanRestoreAnEmptyLibrary() {
         val folder = temp.newFolder("history")
         val store = ReplayMonthFiles(folder, Json)

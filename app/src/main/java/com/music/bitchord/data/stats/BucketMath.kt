@@ -4,6 +4,13 @@ import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.Locale
 
+/** The player keeps updating the live counters while a snapshot is encoded. */
+internal fun Map<String, DayStats>.copyDays() = mapValuesTo(mutableMapOf()) { it.value.copy() }
+
+internal fun TrackEntry.deepCopy() = copy(days = days.copyDays())
+
+internal fun NameEntry.deepCopy(key: String? = this.key) = copy(key = key, days = days.copyDays())
+
 /**
  * Arithmetic on months of listening, for moving them between devices.
  *
@@ -125,10 +132,6 @@ object BucketMath {
     private val SEPARATOR = Char(31).toString()
 
     // ---- Plumbing ---------------------------------------------------------
-
-    private fun TrackEntry.deepCopy() = copy(days = days.mapValuesTo(mutableMapOf()) { it.value.copy() })
-
-    private fun NameEntry.deepCopy() = copy(days = days.mapValuesTo(mutableMapOf()) { it.value.copy() })
 
     private fun NameEntry.minus(old: NameEntry?): NameEntry? {
         if (old == null) return deepCopy()

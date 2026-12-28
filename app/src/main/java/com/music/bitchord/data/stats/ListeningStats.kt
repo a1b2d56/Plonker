@@ -4,8 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,7 +100,7 @@ object ListeningStats {
     @Volatile
     private var version = 0L
 
-    /** Counts imports; a write queued under an earlier one is dropped. See [write]. */
+    /** Counts imports. A write queued under an earlier one is dropped. */
     @Volatile
     private var epoch = 0
 
@@ -255,49 +257,41 @@ object ListeningStats {
      * than re-serialising a month every time a track ticks over.
      */
     fun flush() {
+        scheduleFlush()
+    }
+
+    /** The previous flush may still be queued even when there are no new samples. */
+    private suspend fun flushAndAwait(): Boolean = scheduleFlush()?.await() ?: true
+
+    private var pendingWrite: Deferred<Boolean>? = null
+
+    private fun scheduleFlush(): Deferred<Boolean>? = synchronized(lock) {
+        if (dirty) open?.let(::queueWrite)
+        pendingWrite
+    }
+
+    /** Called with [lock] held. Keep disk writes in sample order, including a month rollover. */
+    private fun queueWrite(bucket: OpenBucket) {
+        dirty = false
         val at = epoch
-        pending()?.let { (file, snapshot) -> writer.launch { write(file, snapshot, at) } }
-    }
-
-    /** As [flush], for a caller that is about to read back what it wrote. */
-    private suspend fun flushAndAwait() {
-        val at = epoch
-        pending()?.let { (file, snapshot) -> writer.launch { write(file, snapshot, at) }.join() }
-    }
-
-    /** The open month as bytes-to-be, or null when nothing has changed. */
-    private fun pending(): Pair<File, StoredBucket>? {
-        if (!ready) return null
-        return synchronized(lock) {
-            if (!dirty) return null
-            val bucket = open ?: return null
-            dirty = false
-            bucket.file to bucket.snapshot()
-        }
-    }
-
-    /**
-     * Serialises a month and swaps it into place.
-     *
-     * Never on the caller's thread. The caller is the playback service's
-     * sampler, which runs on the main thread — see its `reportProgress` — so
-     * encoding a month of listening and writing it there was a JSON pass and a
-     * file write on the UI thread every thirty seconds of playback, growing
-     * with the size of the month.
-     *
-     * Written aside and renamed, so a kill mid-write leaves the previous
-     * month rather than a truncated one.
-     */
-    private suspend fun write(file: File, snapshot: StoredBucket, at: Int) = writeLock.withLock {
-        // Taken before an import replaced everything: writing it now would put
-        // a month of the old history back over the restored one.
-        if (at != epoch) return@withLock
-        runCatching {
-            files.save(file, snapshot)
-            version++
-        }.onFailure {
-            synchronized(lock) { if (open?.file == file) dirty = true }
-            Log.w(TAG, "Could not write listening bucket ${snapshot.month}", it)
+        val previous = pendingWrite
+        pendingWrite = writer.async {
+            previous?.join()
+            writeLock.withLock {
+                if (at != epoch) return@withLock true
+                try {
+                    // Freeze all mutable counters on the worker. Playback can
+                    // keep recording while JSON is encoded and written to disk.
+                    val snapshot = synchronized(lock) { bucket.snapshot() }
+                    files.save(bucket.file, snapshot)
+                    version++
+                    true
+                } catch (error: Exception) {
+                    synchronized(lock) { if (open === bucket) dirty = true }
+                    Log.w(TAG, "Could not write listening bucket ${bucket.key}", error)
+                    false
+                }
+            }
         }
     }
 
@@ -307,11 +301,7 @@ object ListeningStats {
         open?.takeIf { it.key == key }?.let { return it }
         // The month rolled over mid-session. Whatever the last one still held
         // has to reach disk before it is dropped on the floor.
-        open?.let { previous ->
-            val stale = previous.snapshot()
-            val at = epoch
-            writer.launch { write(previous.file, stale, at) }
-        }
+        if (dirty) open?.let(::queueWrite)
         val (file, loaded) = files.open(month)
         return OpenBucket.of(file, loaded).also {
             open = it
@@ -506,7 +496,7 @@ object ListeningStats {
 
     internal suspend fun snapshotForSync(): ReplayMonthFiles.Snapshot {
         check(ready)
-        flushAndAwait()
+        check(flushAndAwait()) { "Could not save the latest Replay history" }
         return writeLock.withLock { files.snapshot() }
     }
 
@@ -527,6 +517,7 @@ object ListeningStats {
                 synchronized(lock) {
                     files.installStaged()
                     epoch++
+                    pendingWrite = null
                     open = null
                     dirty = false
                     version++
@@ -552,7 +543,7 @@ object ListeningStats {
      * wants to be a `var` in a map, and a file format wants to be immutable and
      * boring.
      */
-    private class OpenBucket(
+    internal class OpenBucket(
         val file: File,
         val key: String,
         val tracks: MutableMap<String, TrackEntry>,
@@ -567,14 +558,14 @@ object ListeningStats {
     ) {
         fun snapshot() = StoredBucket(
             month = key,
-            tracks = tracks.values.toList(),
-            artists = artists.map { (key, entry) -> entry.copy(key = key) },
-            albums = albums.map { (key, entry) -> entry.copy(key = key) },
+            tracks = tracks.values.map { it.deepCopy() },
+            artists = artists.map { (key, entry) -> entry.deepCopy(key) },
+            albums = albums.map { (key, entry) -> entry.deepCopy(key) },
             hours = hours.toList(),
             days = days.toMap(),
-            trackDays = trackDays.mapValues { it.value },
-            artistDays = artistDays.mapValues { it.value },
-            albumDays = albumDays.mapValues { it.value },
+            trackDays = trackDays.copyDays(),
+            artistDays = artistDays.copyDays(),
+            albumDays = albumDays.copyDays(),
         )
 
         companion object {
