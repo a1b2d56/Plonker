@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,6 +84,25 @@ class QueueSearchTest {
         work.join()
         assertTrue(work.isCancelled)
         assertTrue("Visited $reads rows", reads in 10 until rows.size)
+    }
+
+    @Test
+    fun returnControlAppearsBeyondThePlayingRowAndItsHeading() {
+        val header = nowPlayingItemIndex(splitQueue(songs, 1))
+        assertEquals(0, header)
+        assertFalse(queuePlayingOffscreen(header, 0, 4))
+        assertFalse(queuePlayingOffscreen(header, 1, 5))
+        assertTrue(queuePlayingOffscreen(header, 2, 5))
+    }
+
+    @Test
+    fun returnControlAlsoWorksAboveThePlayingRowInHistory() {
+        val header = nowPlayingItemIndex(splitQueue(songs, 3, showHistory = true))
+        assertEquals(4, header)
+        assertTrue(queuePlayingOffscreen(header, 0, 3))
+        assertFalse(queuePlayingOffscreen(header, 1, 4))
+        assertFalse(queuePlayingOffscreen(header, 5, 6))
+        assertTrue(queuePlayingOffscreen(header, 6, 7))
     }
 
     @Test

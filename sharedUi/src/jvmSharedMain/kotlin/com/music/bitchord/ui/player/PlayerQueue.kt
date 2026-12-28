@@ -80,6 +80,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -355,6 +356,10 @@ internal fun InlineQueue(
     val selecting = selection.active
     val selectable = remember(tracks, selecting) { if (selecting) tracks.selectable else emptyList() }
     var searching by remember(queueVisit, queueOpen) { mutableStateOf(false) }
+    val openSearch = {
+        drag.held?.let { drag.end(it.key) }
+        searching = true
+    }
     val copies = remember(tracks, selecting) { if (selecting) tracks.duplicates() else emptyList() }
     val addToPlaylist: ((Song) -> Unit)? = onAddRowsToPlaylist?.let { add -> { song -> add(listOf(song)) } }
     // Rows that left the queue leave the selection, and a party host taking the
@@ -389,7 +394,7 @@ internal fun InlineQueue(
         val nowPlayingRow = nowPlayingItemIndex(tracks)
         val scrolledAway = listState.firstVisibleItemIndex != nowPlayingRow || listState.firstVisibleItemScrollOffset != 0
         if (!selection.active && drag.held == null && nowPlaying != null && scrolledAway) {
-            if (hasScrolledOnce) {
+            if (hasScrolledOnce && queueOpen && !reduceAnimation) {
                 listState.animateScrollToItem(nowPlayingRow)
             } else {
                 listState.scrollToItem(nowPlayingRow)
@@ -397,6 +402,17 @@ internal fun InlineQueue(
             }
         }
     }
+
+    val scope = rememberCoroutineScope()
+    val headerIndex = nowPlayingItemIndex(tracks)
+    val awayFromCurrent by remember(listState, headerIndex) {
+        derivedStateOf {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            visible.isNotEmpty() && queuePlayingOffscreen(headerIndex, visible.first().index, visible.last().index)
+        }
+    }
+    val showJump = queueOpen && !searching && !selecting && drag.held == null &&
+        nowPlaying != null && tracks.hasSelectable && awayFromCurrent
 
     QueueSearchLayout(
         searching = searching,
@@ -446,7 +462,12 @@ internal fun InlineQueue(
                     // drag on itself and slides the whole player away.
                     .nestedScroll(keepScroll)
                     .then(if (collapsePlayerOnScroll) Modifier.nestedScroll(controlsOnScroll) else Modifier),
-                contentPadding = PaddingValues(horizontal = PLAYER_GUTTER),
+                // The final track can scroll clear of the floating controls.
+                contentPadding = PaddingValues(
+                    start = PLAYER_GUTTER,
+                    end = PLAYER_GUTTER,
+                    bottom = if (awayFromCurrent) 84.dp else 0.dp,
+                ),
             ) {
                 if (tracks.history.isNotEmpty()) {
                     item(key = "header-history") {
@@ -476,17 +497,7 @@ internal fun InlineQueue(
                             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
                         ) {
                             if (!selecting && tracks.hasSelectable) {
-                                IconButton(onClick = {
-                                    drag.held?.let { drag.end(it.key) }
-                                    searching = true
-                                }) {
-                                    Icon(
-                                        BitChordIcons.Search,
-                                        contentDescription = stringResource(Res.string.queue_search),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                                QueueSearchButton(onClick = openSearch)
                             }
                         }
                     }
@@ -545,6 +556,18 @@ internal fun InlineQueue(
                     queueSection(rows, section, drag, sectionLocked, onJumpTo, onRemove, selection, addToPlaylist)
                 }
             }
+            QueueJumpPill(
+                visible = showJump,
+                reduceAnimation = reduceAnimation,
+                onSearch = openSearch,
+                onJump = {
+                    scope.launch {
+                        if (reduceAnimation) listState.scrollToItem(headerIndex)
+                        else listState.animateScrollToItem(headerIndex)
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = PLAYER_GUTTER, vertical = 28.dp),
+            )
             // The held row, drawn over the list where the finger is. Positioned
             // from the finger alone, so nothing the list does underneath — a
             // swap, a relayout, a scroll — can move it.
@@ -586,8 +609,66 @@ internal fun InlineQueue(
 }
 
 /** Where the Now playing heading sits in the list: after history's heading and rows, when they're shown. */
-private fun nowPlayingItemIndex(tracks: QueueTracks): Int =
+internal fun nowPlayingItemIndex(tracks: QueueTracks): Int =
     if (tracks.history.isEmpty()) 0 else tracks.history.size + 1
+
+/** The heading and playing track occupy adjacent slots. Both must have left the viewport. */
+internal fun queuePlayingOffscreen(header: Int, first: Int, last: Int): Boolean =
+    last < header || first > header + 1
+
+@Composable
+private fun QueueSearchButton(onClick: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(
+            BitChordIcons.Search,
+            contentDescription = stringResource(Res.string.queue_search),
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun QueueJumpPill(
+    visible: Boolean,
+    reduceAnimation: Boolean,
+    onSearch: () -> Unit,
+    onJump: () -> Unit,
+    modifier: Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = if (reduceAnimation) EnterTransition.None else fadeIn(tween(150)),
+        exit = if (reduceAnimation) ExitTransition.None else fadeOut(tween(110)),
+        label = "queueJump",
+    ) {
+        Row(
+            modifier = Modifier.clip(CircleShape).background(Color(0xEB242426)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f, fill = false)
+                    .clickable(enabled = visible, role = Role.Button, onClick = onJump)
+                    .height(48.dp)
+                    .padding(start = 16.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Text(
+                    text = stringResource(Res.string.now_playing),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(1.dp).height(18.dp).background(Color.White.copy(alpha = 0.22f)))
+            QueueSearchButton(onClick = onSearch, enabled = visible)
+        }
+    }
+}
 
 /**
  * One section's rows. The row being dragged stays in the list as an invisible
