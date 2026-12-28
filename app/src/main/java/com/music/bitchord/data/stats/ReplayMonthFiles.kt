@@ -19,7 +19,53 @@ import java.util.UUID
 internal class ReplayMonthFiles(private val directory: File, private val json: Json) {
     data class Snapshot(val complete: List<StoredBucket>, val unreadable: Set<String>)
 
+    private val staging = File(directory.parentFile, directory.name + ".import")
+    private val previous = File(directory.parentFile, directory.name + ".previous")
+
+    /** A process death between the two directory renames leaves the old library here. */
+    @Synchronized
+    private fun recoverIfNeeded() {
+        if (!directory.exists() && previous.exists() && !previous.renameTo(directory)) {
+            throw IOException("Cannot recover the previous Replay history")
+        }
+    }
+
+    /** The writer holds its mutex from staging through cleanup, including for Drive restores. */
+    fun stage(buckets: List<StoredBucket>) {
+        recoverIfNeeded()
+        val seen = HashSet<String>()
+        for (bucket in buckets) {
+            val key = YearMonth.parse(bucket.month).toString()
+            require(key == bucket.month && seen.add(key)) { "Invalid or repeated Replay month" }
+        }
+        if (!previous.deleteRecursively() || !staging.deleteRecursively() || !staging.mkdir()) {
+            throw IOException("Cannot prepare the Replay import")
+        }
+        for (bucket in buckets) {
+            File(staging, "${bucket.month}.json").writeText(json.encodeToString(StoredBucket.serializer(), bucket))
+        }
+    }
+
+    /** Only these renames need to block the playback sampler. */
+    @Synchronized
+    fun installStaged() {
+        if (directory.exists() && !directory.renameTo(previous)) {
+            throw IOException("Cannot set aside the current Replay history")
+        }
+        if (!staging.renameTo(directory)) {
+            recoverIfNeeded()
+            throw IOException("Cannot install the new Replay history")
+        }
+    }
+
+    fun cleanUpImport() {
+        staging.deleteRecursively()
+        // A failed rollback may still need the old folder on the next launch.
+        if (directory.isDirectory) previous.deleteRecursively()
+    }
+
     fun months(strict: Boolean = false): Map<YearMonth, List<File>> {
+        if (!directory.exists()) recoverIfNeeded()
         if (!directory.exists()) return emptyMap()
         val files = directory.listFiles() ?: run {
             if (strict) throw IOException("Cannot list Replay months")
@@ -47,6 +93,7 @@ internal class ReplayMonthFiles(private val directory: File, private val json: J
     }
 
     fun save(file: File, bucket: StoredBucket) {
+        if (!directory.exists()) recoverIfNeeded()
         directory.mkdirs()
         val temporary = File(directory, file.name + ".tmp")
         try {

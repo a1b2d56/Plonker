@@ -2,13 +2,17 @@ package com.music.bitchord.data.stats
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.time.YearMonth
+import java.time.format.DateTimeParseException
 
 class ReplayMonthFilesTest {
     @get:Rule val temp = TemporaryFolder()
@@ -16,6 +20,64 @@ class ReplayMonthFilesTest {
     private val key = month.toString()
     private val files get() = ReplayMonthFiles(temp.root, Json)
     private fun entry(ms: Long) = StoredBucket(month = key, days = mapOf(1 to ms))
+
+    @Test
+    fun replacementAppearsAsOneLibraryAndCanRestoreAnEmptyLibrary() {
+        val folder = temp.newFolder("history")
+        val store = ReplayMonthFiles(folder, Json)
+        store.save(File(folder, "$key.json"), entry(10))
+        val replacement = listOf(StoredBucket(month = "2026-11"), entry(100))
+        store.stage(replacement)
+        assertEquals(listOf(entry(10)), store.snapshot().complete)
+        store.installStaged()
+        // Restart after the second rename, before the old copy is removed.
+        assertEquals(replacement, ReplayMonthFiles(folder, Json).snapshot().complete)
+        store.cleanUpImport()
+        assertFalse(File(temp.root, "history.previous").exists())
+        store.stage(emptyList())
+        store.installStaged()
+        store.cleanUpImport()
+        assertTrue(store.months().isEmpty())
+    }
+
+    @Test
+    fun restartBetweenRenamesRecoversPreviousMonthsBeforeRecordingMorePlays() {
+        val folder = temp.newFolder("history")
+        val store = ReplayMonthFiles(folder, Json)
+        store.save(File(folder, "$key.json"), entry(50))
+        store.stage(listOf(entry(200)))
+        assertTrue(folder.renameTo(File(temp.root, "history.previous")))
+        val restarted = ReplayMonthFiles(folder, Json)
+        val (target, current) = restarted.open(month)
+        assertEquals(entry(50), current)
+        restarted.save(target, entry(75))
+        assertEquals(listOf(entry(75)), restarted.snapshot().complete)
+    }
+
+    @Test
+    fun failedInstallationRollsBackWithoutLosingTheOriginalFiles() {
+        val folder = temp.newFolder("history")
+        val store = ReplayMonthFiles(folder, Json)
+        store.save(File(folder, "$key.json"), entry(50))
+        store.stage(listOf(entry(200)))
+        assertTrue(File(temp.root, "history.import").renameTo(File(temp.root, "missing")))
+        assertThrows(IOException::class.java) { store.installStaged() }
+        store.cleanUpImport()
+        assertEquals(entry(50), store.read(month))
+    }
+
+    @Test
+    fun invalidAndDuplicateMonthsCannotSilentlyDropHistory() {
+        val folder = temp.newFolder("history")
+        val store = ReplayMonthFiles(folder, Json)
+        store.save(File(folder, "$key.json"), entry(50))
+        assertThrows(DateTimeParseException::class.java) {
+            store.stage(listOf(entry(200), StoredBucket(month = "2026-13")))
+        }
+        assertThrows(IllegalArgumentException::class.java) { store.stage(listOf(entry(100), entry(200))) }
+        store.cleanUpImport()
+        assertEquals(listOf(entry(50)), store.snapshot().complete)
+    }
 
     @Test
     fun newPlaysDoNotOverwriteUnreadableHistoryEvenAfterRestart() {

@@ -58,7 +58,6 @@ import java.util.Locale
  */
 object ListeningStats {
 
-    private lateinit var directory: File
     private lateinit var files: ReplayMonthFiles
 
     private val json = Json {
@@ -115,8 +114,7 @@ object ListeningStats {
     )
 
     fun init(context: Context) {
-        directory = File(context.filesDir, DIRECTORY)
-        files = ReplayMonthFiles(directory, json)
+        files = ReplayMonthFiles(File(context.filesDir, DIRECTORY), json)
         // Other devices' months, added in by [summary]; see PeerListening.
         PeerListening.init(context)
         // Opening a month means reading and parsing it, and the first thing to
@@ -126,7 +124,7 @@ object ListeningStats {
         writer.launch { synchronized(lock) { bucketFor(YearMonth.now()) } }
     }
 
-    private val ready: Boolean get() = this::directory.isInitialized
+    private val ready: Boolean get() = this::files.isInitialized
 
     // ── Writing ─────────────────────────────────────────────────────────────
 
@@ -546,44 +544,27 @@ object ListeningStats {
      */
     suspend fun importAll(buckets: List<StoredBucket>): Boolean {
         if (!ready) return false
-        // Every month is written out beside the real directory first. Only
-        // when all of them are on disk is anything that exists touched, so a
-        // full disk or a kill part-way leaves the old history whole.
-        val staging = File(directory.parentFile, directory.name + ".import")
-        staging.deleteRecursively()
-        val staged = runCatching {
-            staging.mkdirs()
-            buckets.mapNotNull { bucket ->
-                val key = runCatching { YearMonth.parse(bucket.month).toString() }.getOrNull()
-                    ?: return@mapNotNull null
-                File(staging, "$key.json").also {
-                    it.writeText(json.encodeToString(StoredBucket.serializer(), bucket))
+        // Serialize imports as well as writes. Keep the current sampler and
+        // pending writes valid until the complete replacement is in place.
+        return writeLock.withLock {
+            try {
+                files.stage(buckets)
+                synchronized(lock) {
+                    files.installStaged()
+                    epoch++
+                    open = null
+                    dirty = false
+                    version++
+                    cached = null
                 }
-            }
-        }.getOrElse {
-            Log.w(TAG, "Could not stage the listening import", it)
-            staging.deleteRecursively()
-            return false
-        }
-        // Under the writer's lock as well as the state's, so a flush already
-        // in progress finishes before the swap rather than landing on top of it.
-        writeLock.withLock {
-            synchronized(lock) {
-                epoch++
-                open = null
-                dirty = false
-                directory.listFiles()?.forEach { it.delete() }
-                directory.mkdirs()
-                staged.forEach { file ->
-                    val target = File(directory, file.name)
-                    if (!file.renameTo(target)) file.copyTo(target, overwrite = true)
-                }
-                version++
-                cached = null
+                true
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not restore the listening history", error)
+                false
+            } finally {
+                files.cleanUpImport()
             }
         }
-        staging.deleteRecursively()
-        return true
     }
 
     // ── Shapes ──────────────────────────────────────────────────────────────
