@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.IntOffset
-import com.music.bitchord.ui.components.stableRowKeys
 import com.music.bitchord.ui.components.trackRowMotion
 import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.motion.rememberMotionPace
@@ -91,7 +90,6 @@ import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.model.playingRowMatcher
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
 import com.music.bitchord.download.DownloadState
@@ -286,7 +284,8 @@ internal fun LazyListScope.localFolderItems(
     query: String,
     columns: Int,
     palette: ArtworkPalette,
-    currentSong: Song?,
+    isCurrentRow: (Song) -> Boolean,
+    songKey: (Int) -> String,
     isPlaying: Boolean,
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
@@ -351,10 +350,9 @@ internal fun LazyListScope.localFolderItems(
         if (folder.selectable && group.type != BrowseType.OTHER) state.select(group) else folder.onGroupLongPress(group)
     }
 
-    val isCurrentRow = playingRowMatcher(songs, currentSong)
     when (state.tab) {
         LocalFolderTab.SONGS -> if (grid) {
-            gridRows(songs.indices.toList(), columns, key = { "song-${songs[it].videoId}-$it" }) { index ->
+            gridRows(songs.size, columns, key = songKey) { index ->
                 val song = songs[index]
                 Box(itemRevealModifier) {
                     SongGridCard(
@@ -369,10 +367,7 @@ internal fun LazyListScope.localFolderItems(
                 }
             }
         } else {
-            // Keyed on the row, not its index, so deleting a selection slides
-            // the rest up: see [stableRowKeys].
-            val rowKeys = stableRowKeys(songs.map { it.videoId })
-            itemsIndexed(songs, key = { index, _ -> "song-${rowKeys[index]}" }) { index, song ->
+            itemsIndexed(songs, key = { index, _ -> "song-${songKey(index)}" }) { index, song ->
                 Column(trackRowMotion().then(itemRevealModifier)) {
                     SongRow(
                         song = song,
@@ -399,7 +394,8 @@ internal fun LazyListScope.localFolderItems(
         }
 
         LocalFolderTab.ARTISTS -> if (grid) {
-            gridRows(groups, columns, key = { it.browseId }) { group ->
+            gridRows(groups.size, columns, key = { groups[it].browseId }) { index ->
+                val group = groups[index]
                 ArtistGridCard(group, palette, onClick = { groupClick(group) }, onLongPress = { groupHold(group) })
             }
         } else {
@@ -410,7 +406,8 @@ internal fun LazyListScope.localFolderItems(
         }
 
         LocalFolderTab.ALBUMS, LocalFolderTab.PLAYLISTS, LocalFolderTab.FOLDERS -> if (grid) {
-            gridRows(groups, columns, key = { it.browseId }) { group ->
+            gridRows(groups.size, columns, key = { groups[it].browseId }) { index ->
+                val group = groups[index]
                 AlbumGridCard(
                     group = group,
                     palette = palette,
@@ -484,14 +481,15 @@ private fun NewPlaylistRow(palette: ArtworkPalette, onClick: () -> Unit) {
  * A short last row keeps its cards the width of the rest rather than
  * stretching them across the gap.
  */
-private fun <T> LazyListScope.gridRows(
-    items: List<T>,
+private fun LazyListScope.gridRows(
+    count: Int,
     columns: Int,
-    key: (T) -> Any,
-    card: @Composable (T) -> Unit,
+    key: (Int) -> String,
+    card: @Composable (Int) -> Unit,
 ) {
-    val rows = items.chunked(columns.coerceAtLeast(1))
-    items(rows.size, key = { "grid-$it-${key(rows[it].first())}" }) { row ->
+    val width = columns.coerceAtLeast(1)
+    val rowCount = if (count == 0) 0 else 1 + (count - 1) / width
+    items(rowCount, key = { "grid-$it-${key(it * width)}" }) { row ->
         val pace = rememberMotionPace()
         val reduceMotion = rememberReduceMotion()
         Row(
@@ -509,8 +507,10 @@ private fun <T> LazyListScope.gridRows(
                 .padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
         ) {
-            rows[row].forEach { entry -> Box(Modifier.weight(1f)) { card(entry) } }
-            repeat(columns - rows[row].size) { Spacer(Modifier.weight(1f)) }
+            val first = row * width
+            val filled = minOf(width, count - first)
+            repeat(filled) { column -> Box(Modifier.weight(1f)) { card(first + column) } }
+            repeat(width - filled) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

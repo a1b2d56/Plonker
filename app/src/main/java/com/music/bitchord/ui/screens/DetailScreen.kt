@@ -393,18 +393,16 @@ fun DetailScreen(
     // A folder keeps its own sort — the one its top bar menu sets — rather
     // than the per-page one a release takes.
     val folderSort = folder?.sort
-    val songs = remember(rawSongs, songSort, folderSort) {
-        if (folderSort != null) rawSongs.sortedForLibrary(folderSort) else rawSongs.sortedForDetail(songSort)
+    val sourceSongs = remember(rawSongs, folderSort) {
+        if (folderSort != null) rawSongs.sortedForLibrary(folderSort) else rawSongs
     }
-    // What a numbered row shows regardless of [songSort] — an album's track
-    // numbers are the sleeve's own and must not relabel themselves to match
-    // wherever a sort put the row. An album grouped off a device's files
-    // numbers from its tags where they say, since a release with a track
-    // missing must not renumber the rest.
-    val originalTrackNumbers = remember(rawSongs) {
-        val byTag = rawSongs.useTrackTags()
-        rawSongs.withIndex().associate { (i, s) -> s.videoId to ((if (byTag) s.trackNumber else null) ?: (i + 1)) }
+    // Index before sorting. Two appearances of one song can have different track numbers.
+    val order = if (folderSort == null) songSort else SongSort.DEFAULT
+    val rows = remember(sourceSongs, order) { sourceSongs.indexedForDetail(order) }
+    val songs = remember(rows, order) {
+        if (order == SongSort.DEFAULT) sourceSongs else rows.map { it.value }
     }
+    val useTags = page.type == BrowseType.ALBUM && remember(rawSongs) { rawSongs.useTrackTags() }
     val isArtist = page.type == BrowseType.ARTIST
     val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
     // Whether the top release card's album is already saved isn't on the shelf
@@ -472,17 +470,17 @@ fun DetailScreen(
     val folderState = folder?.state
     val onSongs = folderState == null || folderState.tab == LocalFolderTab.SONGS
     val playbackOrder = detailPlaybackOrder(page.type, songSort, query, folder != null)
-    val rows = remember(songs) { songs.withIndex().toList() }
     val filteredRows = rememberMusicMatches(rows, searching && onSongs, query) { it.value.musicSearchText() }
     val matches = filteredRows.orEmpty()
-    // One list key per row of [songs], which is what each match's index
-    // points into: built over the whole sorted list, so a row keeps its key
-    // whatever the filter leaves standing. See [stableRowKeys].
-    val rowKeys = remember(songs) { stableRowKeys(songs.map { it.videoId }) }
+    // Resolve keys against the original list even when searching or changing the sort.
+    val rowKeys = remember(sourceSongs) { stableRowKeys(sourceSongs.map { it.videoId }) }
     // What a tap plays: the filtered set of tracks currently standing in the
     // list. When no filter is active, matches contains the full running order
     // and plays the complete release/playlist from the tapped position.
     val queue = remember(matches) { if (matches === rows) songs else matches.map { it.value } }
+    val matchesPlayback = remember(queue, currentSong, onSongs, isArtist) {
+        playingRowMatcher(queue, currentSong.takeIf { onSongs && !isArtist })
+    }
     // Never a track the playlist already holds: one added from elsewhere
     // while the page is open leaves the suggestions it was in.
     val candidates = remember(page.suggestedSongs, songs) {
@@ -813,7 +811,8 @@ fun DetailScreen(
                         query = query,
                         columns = gridColumns,
                         palette = palette,
-                        currentSong = currentSong,
+                        isCurrentRow = matchesPlayback,
+                        songKey = { rowKeys[matches[it].index] },
                         isPlaying = isPlaying,
                         onSongClick = { list, index -> onSongClick(list, index, DetailPlaybackOrder.VISIBLE) },
                         onSongLongPress = onSongLongPress,
@@ -867,7 +866,6 @@ fun DetailScreen(
                     // already the largest thing on the page — Apple Music
                     // numbers those rows instead, and so does this.
                     val numbered = page.type == BrowseType.ALBUM
-                    val isCurrentRow = playingRowMatcher(queue, currentSong)
                     if (matches.isEmpty() && state.data.isNotEmpty()) {
                         item(key = "no-matches") {
                             MessageState(stringResource(R.string.nothing_matches, query))
@@ -881,7 +879,7 @@ fun DetailScreen(
                         key = { _, entry -> "track:${rowKeys[entry.index]}" },
                     ) { position, entry ->
                         val song = entry.value
-                        val isCurrent = isCurrentRow(song)
+                        val isCurrent = matchesPlayback(song)
                         Column(trackRowMotion().mornyeLoadedReveal(songsLoadedAlpha)) {
                             SongRow(
                                 song = if (numbered) {
@@ -897,7 +895,7 @@ fun DetailScreen(
                                 rowBackground = Color.Transparent,
                                 // The track's place on the release, not its place in
                                 // what the filter — or a sort — left standing.
-                                trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
+                                trackNumber = if (numbered) entry.albumTrackNumber(useTags) else null,
                                 subtitleColor = palette.onBackgroundVariant,
                                 downloadedTint = downloadedTint,
                                 isCurrent = isCurrent,
@@ -1355,10 +1353,16 @@ private fun DetailPageBody(
     }
 }
 
-internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort) {
-    SongSort.DEFAULT -> this
-    SongSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-    SongSort.TITLE_DESC -> sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+internal fun IndexedValue<Song>.albumTrackNumber(useTags: Boolean): Int =
+    value.trackNumber?.takeIf { useTags } ?: (index + 1)
+
+internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> =
+    if (sort == SongSort.DEFAULT) this else indexedForDetail(sort).map { it.value }
+
+internal fun List<Song>.indexedForDetail(sort: SongSort): List<IndexedValue<Song>> = when (sort) {
+    SongSort.DEFAULT -> withIndex().toList()
+    SongSort.TITLE_ASC -> withIndex().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.value.title })
+    SongSort.TITLE_DESC -> withIndex().sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.value.title })
     // A catalogue row carries no added date, so its place in the running
     // order stands in for one: a playlist is appended to as songs are added,
     // and reversed that puts the most recent addition on top. Rows that do
@@ -1370,14 +1374,12 @@ internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort
                 song.localDateAddedSeconds ?: Long.MAX_VALUE
             }.thenBy { (position, _) -> position },
         )
-        .map { it.value }
     SongSort.DATE_ADDED_DESC -> withIndex()
         .sortedWith(
             compareByDescending<IndexedValue<Song>> { (_, song) ->
                 song.localDateAddedSeconds ?: Long.MIN_VALUE
             }.thenByDescending { (position, _) -> position },
         )
-        .map { it.value }
 }
 
 /**

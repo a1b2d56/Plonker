@@ -6,8 +6,11 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.ui.screens.DetailPlaybackOrder
+import com.music.bitchord.ui.screens.albumTrackNumber
 import com.music.bitchord.ui.screens.detailPlayback
 import com.music.bitchord.ui.screens.detailPlaybackOrder
+import com.music.bitchord.ui.screens.indexedForDetail
+import com.music.bitchord.ui.screens.sortedForDetail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,6 +31,28 @@ class DetailPlaybackTest {
         type = BrowseType.PLAYLIST,
         continuation = "next",
     )
+
+    @Test
+    fun repeatedTracksKeepOriginalAlbumNumbersThroughSortAndFilter() {
+        val album = listOf(first, other, first)
+        val sorted = album.indexedForDetail(SongSort.DATE_ADDED_DESC)
+        val matches = sorted.filter { it.value.videoId == first.videoId }
+        assertEquals(listOf(3, 1), matches.map { it.albumTrackNumber(false) })
+        val tagged = first.copy(trackNumber = 8)
+        assertEquals(8, IndexedValue(2, tagged).albumTrackNumber(true))
+        assertEquals(3, IndexedValue(2, tagged).albumTrackNumber(false))
+    }
+
+    @Test
+    fun detailRowsAndTheMenuAgreeForEverySort() {
+        val songs = listOf(other, first, second)
+        for (sort in SongSort.entries) {
+            val entries = songs.indexedForDetail(sort)
+            assertEquals(songs.sortedForDetail(sort), entries.map { it.value })
+            for (entry in entries) assertSame(songs[entry.index], entry.value)
+        }
+        assertEquals(listOf(1, 2, 0), songs.indexedForDetail(SongSort.TITLE_ASC).map { it.index })
+    }
 
     @Test
     fun aFilteredPlaylistOnlyPlaysTheMatchingRows() {
