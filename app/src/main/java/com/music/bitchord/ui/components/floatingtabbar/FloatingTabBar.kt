@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -195,7 +194,7 @@ fun FloatingTabBar(
     tabBarContentModifier: @Composable () -> Modifier = DefaultTabBarContentModifier,
     inlineAccessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)? = null,
     expandedAccessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)? = null,
-    continuousAccessory: (@Composable (Modifier, isInline: Boolean, foldFraction: Float) -> Unit)? = null,
+    continuousAccessory: (@Composable (Modifier, isInline: Boolean, foldFraction: () -> Float) -> Unit)? = null,
     colors: FloatingTabBarColors = FloatingTabBarDefaults.colors(),
     shapes: FloatingTabBarShapes = FloatingTabBarDefaults.shapes(),
     sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
@@ -238,7 +237,7 @@ fun FloatingTabBar(
     tabBarContentModifier: @Composable () -> Modifier = DefaultTabBarContentModifier,
     @Suppress("UNUSED_PARAMETER") inlineAccessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)? = null,
     @Suppress("UNUSED_PARAMETER") expandedAccessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)? = null,
-    continuousAccessory: (@Composable (Modifier, isInline: Boolean, foldFraction: Float) -> Unit)? = null,
+    continuousAccessory: (@Composable (Modifier, isInline: Boolean, foldFraction: () -> Float) -> Unit)? = null,
     colors: FloatingTabBarColors = FloatingTabBarDefaults.colors(),
     shapes: FloatingTabBarShapes = FloatingTabBarDefaults.shapes(),
     sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
@@ -268,7 +267,8 @@ fun FloatingTabBar(
 
     val isInlineCompact by remember { derivedStateOf { computeFoldAmount(fold.value) >= 0.5f } }
     val sideCirclesActive by remember { derivedStateOf { computeFoldAmount(fold.value) > 0f } }
-    val foldFractionNow by remember { derivedStateOf { computeFoldAmount(fold.value) } }
+    // The accessory reads progress during measurement and drawing, just like the side circles.
+    val foldFraction = remember(fold) { { computeFoldAmount(fold.value) } }
 
     var barWidthPx by remember { mutableFloatStateOf(0f) }
     var expandedTabsHeightPx by remember {
@@ -362,17 +362,20 @@ fun FloatingTabBar(
                                 }
                             },
                     ) {
-                        val elev = lerp(elevations.expandedElevation.value, elevations.inlineElevation.value, foldFractionNow).dp
-                        val targetMinHeight = lerp(MORNYE_MINI_EXPANDED_HEIGHT, MORNYE_COMPACT_CIRCLE_SIZE, foldFractionNow)
                         targetAccessory(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = targetMinHeight)
-                                .shadow(shape = shapes.accessoryShape, elevation = elev)
-                                .background(color = colors.accessoryBackgroundColor, shape = shapes.accessoryShape)
-                                .clip(shapes.accessoryShape),
+                                // The enclosing Box already propagates the animated minimum height.
+                                .graphicsLayer {
+                                    shape = shapes.accessoryShape
+                                    clip = true
+                                    shadowElevation = lerp(
+                                        elevations.expandedElevation, elevations.inlineElevation, foldFraction(),
+                                    ).toPx()
+                                }
+                                .background(color = colors.accessoryBackgroundColor),
                             isInlineCompact,
-                            foldFractionNow,
+                            foldFraction,
                         )
                     }
                 }

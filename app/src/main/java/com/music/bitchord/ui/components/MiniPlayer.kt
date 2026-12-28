@@ -465,7 +465,7 @@ internal fun Modifier.playerDockArt(dock: PlayerDock?, corner: Dp): Modifier {
 
 /** Reports the mini player's floating capsule surface bounds for container morphs into Now Playing. */
 @Composable
-internal fun Modifier.playerDockSurface(dock: PlayerDock?, corner: Dp): Modifier {
+internal fun Modifier.playerDockSurface(dock: PlayerDock?, corner: () -> Dp): Modifier {
     if (dock == null) return this
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(dock) {
@@ -477,7 +477,7 @@ internal fun Modifier.playerDockSurface(dock: PlayerDock?, corner: Dp): Modifier
             dock.releaseMiniSurface(prev)
         }
         placed[0] = coordinates
-        dock.reportMiniSurface(coordinates, corner)
+        dock.reportMiniSurface(coordinates, corner())
     }
 }
 
@@ -536,7 +536,7 @@ fun MiniPlayer(
                 onBlocked = onBlockedControl,
             )
             .mornyeGlassPress(MORNYE_LIQUID_GLASS_PILL_SCALE)
-            .playerDockSurface(dock, 28.dp)
+            .playerDockSurface(dock) { 28.dp }
             .clip(shape)
             .then(
                 if (reduceDynamicBlur) {

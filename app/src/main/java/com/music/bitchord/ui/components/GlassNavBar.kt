@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,10 +44,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -262,11 +269,26 @@ internal fun miniPlayerSkipReveal(fold: Float): Float {
     return 1f - t * t * (3f - 2f * t)
 }
 
+/** Defer changing dimensions to the measure pass. Keep the original size constraints for narrow windows. */
+private fun Modifier.foldWidth(width: () -> Dp): Modifier = layout { measurable, constraints ->
+    val w = constraints.constrainWidth(width().roundToPx())
+    val child = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+    layout(child.width, child.height) { child.placeRelative(0, 0) }
+}
+
+private fun Modifier.foldSquare(side: () -> Dp): Modifier = layout { measurable, constraints ->
+    val px = side().roundToPx()
+    val w = constraints.constrainWidth(px)
+    val h = constraints.constrainHeight(px)
+    val child = measurable.measure(constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h))
+    layout(child.width, child.height) { child.placeRelative(0, 0) }
+}
+
 /** A single dock for both the expanded and inline mini-player. */
 @Composable
 private fun GlassNowPlaying(
     song: Song,
-    foldFraction: Float,
+    foldFraction: () -> Float,
     isPlaying: Boolean,
     isLoading: Boolean,
     contentColor: Color,
@@ -295,9 +317,7 @@ private fun GlassNowPlaying(
         fontSize = ACCESSORY_ARTIST_SIZE,
         letterSpacing = ACCESSORY_ARTIST_TRACKING,
     )
-    val glyphSlot = lerp(40.dp, 34.dp, foldFraction)
-    val glyphSize = lerp(EXPANDED_GLYPH_SIZE, 24.dp, foldFraction)
-    val artCorner = lerp(28.dp, 26.dp, foldFraction)
+    val glyphSlot = remember(foldFraction) { { lerp(40.dp, 34.dp, foldFraction()) } }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -317,7 +337,7 @@ private fun GlassNowPlaying(
                 onBlocked = onBlockedControl,
             )
             .mornyeGlassPress(pressedScale = MORNYE_LIQUID_GLASS_PILL_SCALE)
-            .playerDockSurface(dock, artCorner)
+            .playerDockSurface(dock) { lerp(28.dp, 26.dp, foldFraction()) }
             .then(modifier)
             .clickable(
                 interactionSource = pressSource,
@@ -329,12 +349,16 @@ private fun GlassNowPlaying(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = lerp(16.dp, 12.dp, foldFraction),
-                    end = lerp(12.dp, 6.dp, foldFraction),
-                    top = 4.dp,
-                    bottom = 4.dp,
-                ),
+                .padding(vertical = 4.dp)
+                .layout { measurable, constraints ->
+                    val fold = foldFraction()
+                    val start = lerp(16.dp, 12.dp, fold).roundToPx()
+                    val end = lerp(12.dp, 6.dp, fold).roundToPx()
+                    val child = measurable.measure(constraints.offset(horizontal = -start - end))
+                    layout(constraints.constrainWidth(child.width + start + end), child.height) {
+                        child.placeRelative(start, 0)
+                    }
+                },
         ) {
             val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)
             val expandedArtWidth by animateDpAsState(
@@ -342,12 +366,12 @@ private fun GlassNowPlaying(
                 animationSpec = MornyeMotion.standardSpring(pace = pace, reduceMotion = reduceMotion),
                 label = "glassMiniArtWidth",
             )
-            val artWidth = lerp(expandedArtWidth, ACCESSORY_ART_SIZE, foldFraction)
             val remoteArt = rememberRemoteArtworkUrl(song)
             val artModel = remember(remoteArt) { remoteArt?.artworkAt(ROW_ART_PX) ?: remoteArt }
             Box(
                 modifier = Modifier
-                    .size(width = artWidth, height = ACCESSORY_ART_SIZE)
+                    .height(ACCESSORY_ART_SIZE)
+                    .foldWidth { lerp(expandedArtWidth, ACCESSORY_ART_SIZE, foldFraction()) }
                     .playerDockArt(dock, ACCESSORY_ART_CORNER)
                     .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
                     .background(if (artModel == null) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent),
@@ -369,7 +393,7 @@ private fun GlassNowPlaying(
                     )
                 }
             }
-            Spacer(Modifier.width(lerp(9.dp, 8.dp, foldFraction)))
+            Spacer(Modifier.foldWidth { lerp(9.dp, 8.dp, foldFraction()) })
             Column(Modifier.weight(1f)) {
                 val secondary = contentColor.copy(alpha = 0.7f)
                 ExplicitSongTitle(
@@ -386,11 +410,11 @@ private fun GlassNowPlaying(
                 )
             }
             if (isLoading) {
-                Box(Modifier.size(glyphSlot), contentAlignment = Alignment.Center) {
+                Box(Modifier.foldSquare(glyphSlot), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         color = contentColor,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(lerp(20.dp, 18.dp, foldFraction)),
+                        modifier = Modifier.foldSquare { lerp(20.dp, 18.dp, foldFraction()) },
                     )
                 }
             } else {
@@ -401,24 +425,26 @@ private fun GlassNowPlaying(
                     },
                     modifier = Modifier
                         .mornyeGlassPress(MORNYE_GLASS_SCALE)
-                        .size(glyphSlot),
+                        .foldSquare(glyphSlot),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
                         tint = contentColor,
-                        modifier = Modifier.size(glyphSize),
+                        modifier = Modifier.foldSquare { lerp(EXPANDED_GLYPH_SIZE, 24.dp, foldFraction()) },
                     )
                 }
             }
-            val reveal = miniPlayerSkipReveal(foldFraction)
-            if (reveal > 0f) {
-                val canSkip = !controlsLocked && reveal >= 0.5f
+            // Only change composition when the skip button enters, leaves or stops accepting taps.
+            val skipVisible by remember(foldFraction) { derivedStateOf { miniPlayerSkipReveal(foldFraction()) > 0f } }
+            val skipEnabled by remember(foldFraction) { derivedStateOf { miniPlayerSkipReveal(foldFraction()) >= 0.5f } }
+            if (skipVisible) {
+                val canSkip = !controlsLocked && skipEnabled
                 Row(
                     modifier = Modifier
-                        .width((glyphSlot + 4.dp) * reveal)
+                        .foldWidth { (glyphSlot() + 4.dp) * miniPlayerSkipReveal(foldFraction()) }
                         .clipToBounds()
-                        .graphicsLayer { alpha = reveal }
+                        .graphicsLayer { alpha = miniPlayerSkipReveal(foldFraction()) }
                         .wrapContentWidth(unbounded = true),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -431,7 +457,7 @@ private fun GlassNowPlaying(
                         enabled = canSkip,
                         modifier = Modifier
                             .mornyeGlassPress(MORNYE_GLASS_SCALE, enabled = canSkip)
-                            .size(glyphSlot),
+                            .foldSquare(glyphSlot),
                     ) {
                         MiniPlayerNextGlyph(
                             tint = contentColor.copy(alpha = if (controlsLocked) 0.3f else 1f),
