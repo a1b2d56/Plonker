@@ -120,6 +120,7 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.utils.sheetBoundLeftover
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.playback.autoplaySectionStart
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -270,6 +271,8 @@ internal fun InlineQueue(
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onClear: () -> Unit,
+    position: PlaybackPosition? = null,
+    durationMs: Long = 0L,
     /**
      * Takes the rows picked in Select out together, by timeline index. Null
      * leaves the queue without Select. Undo is the host's: see [undoNotice].
@@ -445,6 +448,7 @@ internal fun InlineQueue(
                     item(key = "header-now-playing") {
                         QueueHeading(
                             title = stringResource(Res.string.now_playing),
+                            subtitle = { QueueSummary(tracks, position, durationMs, repeatMode) },
                             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
                         )
                     }
@@ -592,15 +596,18 @@ private fun LazyListScope.queueSection(
 private fun QueueHeading(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: @Composable () -> Unit = {},
     trailing: @Composable () -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = 0.75f),
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.75f),
+            )
+            subtitle()
+        }
         trailing()
     }
 }

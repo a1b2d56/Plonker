@@ -232,4 +232,5 @@
     <string name="library_tag_empty">Aucune playlist n’a encore cette étiquette. Restez appuyé sur une playlist et choisissez Étiquettes pour l’ajouter.</string>
     <string name="home_chip_empty">Rien ici pour le moment.</string>
     <string name="queue_select_duplicates">Choisir les doublons</string>
+    <string name="queue_time_left">Reste %1$s</string>
 </resources>

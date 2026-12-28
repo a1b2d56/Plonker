@@ -232,4 +232,5 @@
     <string name="library_tag_empty">Noch keine Playlist hat dieses Tag. Halte eine Playlist gedrückt und wähle „Tags“, um es hinzuzufügen.</string>
     <string name="home_chip_empty">Hierzu gibt es gerade nichts.</string>
     <string name="queue_select_duplicates">Duplikate auswählen</string>
+    <string name="queue_time_left">Noch %1$s</string>
 </resources>

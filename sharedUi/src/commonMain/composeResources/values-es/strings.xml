@@ -232,4 +232,5 @@
     <string name="library_tag_empty">Ninguna lista tiene esta etiqueta todavía. Mantén pulsada una lista y elige Etiquetas para añadírsela.</string>
     <string name="home_chip_empty">Ahora mismo no hay nada aquí.</string>
     <string name="queue_select_duplicates">Elegir duplicados</string>
+    <string name="queue_time_left">Quedan %1$s</string>
 </resources>

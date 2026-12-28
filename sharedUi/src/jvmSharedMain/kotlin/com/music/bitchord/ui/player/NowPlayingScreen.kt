@@ -2201,6 +2201,8 @@ fun NowPlayingScreen(
                         InlineQueue(
                             queue = queue,
                             currentIndex = queueIndex,
+                            position = position,
+                            durationMs = durationMs,
                             autoplayEnabled = autoplayEnabled,
                             controlsLocked = controlsLocked,
                             onJumpTo = onJumpTo,
@@ -3920,6 +3922,8 @@ fun NowPlayingScreen(
                                 InlineQueue(
                                     queue = queue,
                                     currentIndex = queueIndex,
+                                    position = position,
+                                    durationMs = durationMs,
                                     autoplayEnabled = autoplayEnabled,
                                     controlsLocked = controlsLocked,
                                     onJumpTo = onJumpTo,

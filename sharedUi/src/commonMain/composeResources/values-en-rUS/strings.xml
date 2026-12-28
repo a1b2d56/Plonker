@@ -331,4 +331,5 @@
     <string name="library_tag_empty">No playlists have this tag yet. Hold a playlist and choose Tags to add it.</string>
     <string name="home_chip_empty">Nothing here for this one right now.</string>
     <string name="queue_select_duplicates">Select duplicates</string>
+    <string name="queue_time_left">%1$s left</string>
 </resources>
