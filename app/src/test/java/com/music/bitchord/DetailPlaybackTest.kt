@@ -7,6 +7,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.ui.screens.DetailPlaybackOrder
 import com.music.bitchord.ui.screens.albumTrackNumber
+import com.music.bitchord.ui.screens.artistSongColumns
 import com.music.bitchord.ui.screens.detailPlayback
 import com.music.bitchord.ui.screens.detailPlaybackOrder
 import com.music.bitchord.ui.screens.indexedForDetail
@@ -31,6 +32,19 @@ class DetailPlaybackTest {
         type = BrowseType.PLAYLIST,
         continuation = "next",
     )
+
+    @Test
+    fun topSongsStartAtTheTappedOccurrenceAcrossArtistColumns() {
+        val top = listOf(first, other, second, other, first)
+        val columns = top.artistSongColumns()
+        val tap = columns[1].single()
+        assertSame(first, tap.value)
+        val plan = detailPlayback(top, tap.index, DetailPlaybackOrder.VISIBLE, false, false) {
+            error("Top songs already contain the playback list")
+        }!!
+        assertEquals(4, plan.startIndex)
+        assertTrue(emptyList<Song>().artistSongColumns().isEmpty())
+    }
 
     @Test
     fun repeatedTracksKeepOriginalAlbumNumbersThroughSortAndFilter() {

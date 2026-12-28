@@ -823,8 +823,8 @@ fun DetailScreen(
                     // An artist's full song list would bury the album shelves, so
                     // it pages sideways four at a time and stops at twenty.
                     item {
-                        val top = state.data.take(MAX_ARTIST_SONGS)
-                        val isCurrentRow = playingRowMatcher(top, currentSong)
+                        val top = remember(state.data) { state.data.take(MAX_ARTIST_SONGS) }
+                        val isCurrentRow = remember(top, currentSong) { playingRowMatcher(top, currentSong) }
                         SectionHeading(
                             title = stringResource(R.string.top_songs),
                             palette = palette,
@@ -833,7 +833,7 @@ fun DetailScreen(
                         BoxWithConstraints {
                             val columnWidth = trackColumnWidth(maxWidth)
                             val topSongsState = rememberLazyListState()
-                            val chunkedTop = remember(top) { top.chunked(SONGS_PER_COLUMN) }
+                            val chunkedTop = remember(top) { top.artistSongColumns() }
                             LazyRow(
                                 state = topSongsState,
                                 modifier = Modifier.mornyeLoadedReveal(songsLoadedAlpha),
@@ -843,17 +843,18 @@ fun DetailScreen(
                             ) {
                                 // Index-suffixed: a song can head two columns, and a
                                 // repeated key crashes the row.
-                                itemsIndexed(chunkedTop, key = { index, column -> "${column.firstOrNull()?.videoId}_$index" }) { _, column ->
+                                itemsIndexed(chunkedTop, key = { index, column -> "${column.first().value.videoId}_$index" }) { _, column ->
                                     Column(Modifier.width(columnWidth)) {
-                                        column.forEach { song ->
+                                        column.forEach { (position, song) ->
+                                            val current = isCurrentRow(song)
                                             CompactSongRow(
                                                 song = song,
                                                 palette = palette,
-                                                onClick = { onSongClick(top, top.indexOf(song), DetailPlaybackOrder.VISIBLE) },
+                                                onClick = { onSongClick(top, position, DetailPlaybackOrder.VISIBLE) },
                                                 onLongPress = { onSongLongPress(song) },
                                                 downloadedTint = downloadedTint,
-                                                isCurrent = isCurrentRow(song),
-                                                isPlaying = isCurrentRow(song) && isPlaying,
+                                                isCurrent = current,
+                                                isPlaying = current && isPlaying,
                                             )
                                         }
                                     }
@@ -1352,6 +1353,10 @@ private fun DetailPageBody(
         BoxWithConstraints(Modifier.fillMaxSize(), content = content)
     }
 }
+
+/** Keep each tap tied to its position even if a song appears in two columns. */
+internal fun List<Song>.artistSongColumns(): List<List<IndexedValue<Song>>> =
+    withIndex().chunked(SONGS_PER_COLUMN)
 
 internal fun IndexedValue<Song>.albumTrackNumber(useTags: Boolean): Int =
     value.trackNumber?.takeIf { useTags } ?: (index + 1)
