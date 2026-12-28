@@ -82,9 +82,8 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
         val dimensions = MediaWidget.dimensionsDp(
             this, manager, appWidgetId, if (providerClass == MediaWidgetWide::class.java.name) 280 else 156,
         )
-        val wide = dimensions.width >= MediaWidget.WIDE_LAYOUT_MIN_DP
-        val previewWidthDp = dimensions.width.coerceIn(110, 340)
-        val previewHeightDp = dimensions.height.coerceIn(96, 180)
+        val previewWidthDp = dimensions.width.coerceIn(110, 288)
+        val previewHeightDp = dimensions.height.coerceIn(96, 288)
 
         setContent {
             val themeMode = AppSettings.themeMode.value
@@ -101,9 +100,7 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
                 val density = resources.displayMetrics.density
                 val wPx = (previewWidthDp * density).roundToInt().coerceAtLeast(1)
                 val hPx = (previewHeightDp * density).roundToInt().coerceAtLeast(1)
-                val bandPx = resources.getDimensionPixelSize(
-                    if (wide) R.dimen.widget_band_wide else R.dimen.widget_band_compact,
-                )
+                val bandPx = resources.getDimensionPixelSize(dimensions.bandHeightRes)
                 val cornerPx = resources.getDimension(R.dimen.widget_corner_radius)
                 val key = snapshot.artworkUrl ?: "preview"
                 withContext(Dispatchers.IO) {
@@ -195,7 +192,7 @@ class WidgetStyleConfigureActivity : ComponentActivity() {
                                         val remote = MediaWidget.buildViews(
                                             context = frame.context,
                                             snapshot = snapshot,
-                                            wide = wide,
+                                            dimensions = dimensions,
                                             style = style,
                                             art = art,
                                             disc = disc,

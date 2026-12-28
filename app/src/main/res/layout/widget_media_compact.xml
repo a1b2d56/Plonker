@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The 2×2 widget, and the shape either widget takes when it is narrower than
-  MediaWidget.WIDE_LAYOUT_MIN_DP: full-bleed artwork with the track name over
-  three centred transport buttons, in a band at the foot of it.
+  The 2×2 widget and taller sizes stack text over the three transport buttons.
+  The artist line appears when the widget has enough height for it.
 
   Stacked rather than set beside the buttons like widget_media_wide does it. Two
   cells is 110dp, of which the transport alone wants 40; a title sharing that
   line would have some 20dp left and show two or three characters, so it takes a
-  line of its own and the band grows to fit. No artist: one line of text is what
-  a square this size can carry legibly, and the song is the half of it worth
-  having.
+  line of its own and the band grows to fit.
 
   The band is the *only* thing laid over the artwork; the blur that makes it
   readable is baked into the bitmap widget_art shows, because RemoteViews has no
   way to blur anything at runtime. Its height therefore has to match the region
-  MediaWidgetArt blurred, which is why both read @dimen/widget_band_compact.
+  MediaWidgetArt blurred. The artist line adds 18dp to the compact band.
 
   The band is deliberately not clickable, so a tap on its empty space falls
   through to widget_art beneath and opens the app, like a tap anywhere else on
@@ -43,7 +40,8 @@
     <LinearLayout
         android:id="@+id/widget_band"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/widget_band_compact"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/widget_band_compact"
         android:layout_gravity="bottom"
         android:gravity="center_horizontal|bottom"
         android:orientation="vertical"
@@ -70,6 +68,20 @@
             android:paddingRight="4dp"
             android:textColor="#FFFFFFFF"
             android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/widget_artist"
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/sf_pro_display_regular"
+            android:gravity="center_horizontal"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:textColor="#B3FFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <!--
           Weighted rather than three fixed 40dp buttons centred: at two cells the

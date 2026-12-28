@@ -2,8 +2,7 @@
 <!--
   The 4×2 entry in the widget picker: same widget, placed four cells wide by
   default and so laid out with the track alongside the transport. See
-  widget_media_square for the grid arithmetic, why resizing is horizontal only,
-  and why maxResizeWidth is 288dp rather than four cells' nominal 250dp.
+  widget_media_square for the grid arithmetic and resize bounds.
 
   minResizeWidth lets this one be dragged back down to two cells, where it takes
   the compact layout — the two providers differ in the size they arrive at, not
@@ -13,13 +12,15 @@
     android:description="@string/widget_wide_description"
     android:configure="com.music.bitchord.widget.WidgetStyleConfigureActivity"
     android:initialLayout="@layout/widget_media_wide"
+    android:maxResizeHeight="288dp"
     android:maxResizeWidth="288dp"
     android:minHeight="110dp"
+    android:minResizeHeight="110dp"
     android:minResizeWidth="110dp"
     android:minWidth="250dp"
     android:previewImage="@drawable/widget_preview_wide"
     android:previewLayout="@layout/widget_media_wide_preview"
-    android:resizeMode="horizontal"
+    android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="4"
     android:updatePeriodMillis="0"

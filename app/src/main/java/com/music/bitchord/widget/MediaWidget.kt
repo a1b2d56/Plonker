@@ -25,6 +25,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
+/** Launcher dimensions in dp. Only Classic moves its transport in response to height. */
+internal data class MediaWidgetLayout(val width: Int, val height: Int) {
+    val wide = width >= MediaWidget.WIDE_LAYOUT_MIN_DP
+    // Three rows give the artwork room for a second line above the transport.
+    val stackedArtist = height >= 180 && height >= width
+    val classicWide = wide && !stackedArtist
+    val bandHeightRes: Int
+        get() = when {
+            classicWide -> R.dimen.widget_band_wide
+            stackedArtist -> R.dimen.widget_band_tall
+            else -> R.dimen.widget_band_compact
+        }
+}
+
 /**
  * The home-screen widget: the cover of what's playing, with a transport across
  * the foot of it.
@@ -32,12 +46,8 @@ import kotlin.math.roundToInt
  * Two providers, [MediaWidgetSquare] and [MediaWidgetWide], so the picker offers
  * a square one and a full-width one — but they are the same widget, and both can
  * be resized across the whole range. What they differ in is the size they arrive
- * at. Which of the two layouts a given instance draws is decided from its
- * *measured* width ([WIDE_LAYOUT_MIN_DP]), not from which provider it came from,
- * so a square dragged out to four cells sets its title beside the buttons and
- * picks up the artist, and a wide one squeezed back to two stacks the title over
- * them instead — rather than either being stuck with a layout its size doesn't
- * suit.
+ * at. [MediaWidgetLayout] uses both measured dimensions to place the title
+ * beside the transport on wide widgets and above it on square or tall ones.
  *
  * Everything visual except the transport itself is one bitmap, drawn by
  * [MediaWidgetArt] — see there for why the blur has to work that way.
@@ -222,12 +232,13 @@ abstract class MediaWidget : AppWidgetProvider() {
             if (style == WidgetStyle.UP_NEXT) progressWidgets.add(id) else progressWidgets.remove(id)
             // A newer song, button press or style change may have finished rendering first.
             fun currentSnapshot(): MediaWidgetSnapshot? = MediaWidgetSnapshot.load(context).takeIf {
-                it.artworkUrl == snapshot.artworkUrl && WidgetStyleStore.get(context, id) == style
+                it.artworkUrl == snapshot.artworkUrl && WidgetStyleStore.get(context, id) == style &&
+                    dimensionsDp(context, manager, id, fallbackWidthDp) == size.dimensions
             }
             if (style == WidgetStyle.CLASSIC) {
                 val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
                 if (cached == null) {
-                    manager.push(id, buildViews(context, snapshot, size.wide, style, lastArt[id], null))
+                    manager.push(id, buildViews(context, snapshot, size.dimensions, style, lastArt[id], null))
                 }
                 val art = cached ?: MediaWidgetArt.render(
                     context = context,
@@ -240,14 +251,14 @@ abstract class MediaWidget : AppWidgetProvider() {
                 )
                 val current = currentSnapshot() ?: return
                 lastArt[id] = art
-                manager.push(id, buildViews(context, current, size.wide, style, art, null))
+                manager.push(id, buildViews(context, current, size.dimensions, style, art, null))
             } else {
                 val discPx = (minOf(size.widthPx, size.heightPx) * 0.52f).roundToInt().coerceAtLeast(1)
-                val showDisc = style != WidgetStyle.UP_NEXT || size.wide
+                val showDisc = style != WidgetStyle.UP_NEXT || size.dimensions.wide
                 val cachedBg = MediaWidgetArt.peekPill(key, size.widthPx, size.heightPx, size.cornerRadiusPx)
                 val cachedDisc = if (showDisc) MediaWidgetArt.peekCircle(key, discPx) else null
                 if (cachedBg == null || (showDisc && cachedDisc == null)) {
-                    manager.push(id, buildViews(context, snapshot, size.wide, style, lastArt[id], lastDisc[id]))
+                    manager.push(id, buildViews(context, snapshot, size.dimensions, style, lastArt[id], lastDisc[id]))
                 }
                 val art = cachedBg ?: MediaWidgetArt.pill(
                     context = context,
@@ -266,7 +277,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                 val current = currentSnapshot() ?: return
                 lastArt[id] = art
                 if (disc == null) lastDisc.remove(id) else lastDisc[id] = disc
-                manager.push(id, buildViews(context, current, size.wide, style, art, disc))
+                manager.push(id, buildViews(context, current, size.dimensions, style, art, disc))
             }
         }
 
@@ -275,14 +286,15 @@ abstract class MediaWidget : AppWidgetProvider() {
         internal fun buildViews(
             context: Context,
             snapshot: MediaWidgetSnapshot,
-            wide: Boolean,
+            dimensions: MediaWidgetLayout,
             style: WidgetStyle,
             art: Bitmap?,
             disc: Bitmap?,
             preview: Boolean = false,
         ): RemoteViews {
+            val wide = dimensions.wide
             val layout = when (style) {
-                WidgetStyle.CLASSIC -> if (wide) R.layout.widget_media_wide else R.layout.widget_media_compact
+                WidgetStyle.CLASSIC -> if (dimensions.classicWide) R.layout.widget_media_wide else R.layout.widget_media_compact
                 WidgetStyle.TURNTABLE -> R.layout.widget_media_turntable
                 WidgetStyle.CONTROLS -> R.layout.widget_media_controls
                 WidgetStyle.UP_NEXT -> R.layout.widget_media_up_next
@@ -307,11 +319,12 @@ abstract class MediaWidget : AppWidgetProvider() {
                     context.getString(R.string.widget_nothing_played)
                 },
             )
-            if ((style == WidgetStyle.CLASSIC && wide) || style == WidgetStyle.CONTROLS || upNext) {
+            if (style == WidgetStyle.CLASSIC || style == WidgetStyle.CONTROLS || upNext) {
+                val showArtist = style != WidgetStyle.CLASSIC || wide || dimensions.stackedArtist
                 views.setTextViewText(R.id.widget_artist, snapshot.artist)
                 views.setViewVisibility(
                     R.id.widget_artist,
-                    if (snapshot.artist.isBlank()) View.GONE else View.VISIBLE,
+                    if (showArtist && snapshot.artist.isNotBlank()) View.VISIBLE else View.GONE,
                 )
             }
 
@@ -486,7 +499,7 @@ abstract class MediaWidget : AppWidgetProvider() {
         // ---- measuring ----
 
         private class WidgetSize(
-            val wide: Boolean,
+            val dimensions: MediaWidgetLayout,
             val widthPx: Int,
             val heightPx: Int,
             val bandPx: Int,
@@ -509,7 +522,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             manager: AppWidgetManager,
             id: Int,
             fallbackWidthDp: Int,
-        ): android.util.Size {
+        ): MediaWidgetLayout {
             val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
             val landscape =
                 context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -527,7 +540,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                     AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
                 },
             )?.takeIf { it > 0 } ?: FALLBACK_HEIGHT_DP
-            return android.util.Size(widthDp, heightDp)
+            return MediaWidgetLayout(widthDp, heightDp)
         }
 
         private fun measure(
@@ -539,7 +552,6 @@ abstract class MediaWidget : AppWidgetProvider() {
             val dimensions = dimensionsDp(context, manager, id, fallbackWidthDp)
             val widthDp = dimensions.width
             val heightDp = dimensions.height
-            val wide = widthDp >= WIDE_LAYOUT_MIN_DP
             val resources = context.resources
             val density = resources.displayMetrics.density
             val rawWidth = widthDp * density
@@ -550,11 +562,9 @@ abstract class MediaWidget : AppWidgetProvider() {
             // binds.
             val longest = maxOf(rawWidth, rawHeight)
             val scale = if (longest > MAX_BITMAP_PX) MAX_BITMAP_PX / longest else 1f
-            val band = resources.getDimensionPixelSize(
-                if (wide) R.dimen.widget_band_wide else R.dimen.widget_band_compact,
-            )
+            val band = resources.getDimensionPixelSize(dimensions.bandHeightRes)
             return WidgetSize(
-                wide = wide,
+                dimensions = dimensions,
                 widthPx = (rawWidth * scale).roundToInt().coerceAtLeast(1),
                 heightPx = (rawHeight * scale).roundToInt().coerceAtLeast(1),
                 // Scaled by the same factor as the bitmap, or the blurred region
