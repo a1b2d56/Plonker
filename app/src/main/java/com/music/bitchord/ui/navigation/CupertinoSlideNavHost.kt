@@ -27,14 +27,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -76,10 +75,67 @@ internal const val CUPERTINO_EDGE_SHADOW_ALPHA = 0.18f
 internal const val CUPERTINO_DRAG_COMMIT_FRACTION = 0.35f
 internal const val CUPERTINO_DRAG_FLING_DP_PER_SEC = 900f
 
-private fun Modifier.backSlideCorners(enabled: Boolean, displacement: Float): Modifier =
-    if (enabled && displacement > 0f) {
-        clip(RoundedCornerShape(28.dp * horizontalBackCornerFraction(displacement)))
-    } else this
+/** Progress is read only in layer blocks. Both pages keep their composition during a slide. */
+@Composable
+private fun HorizontalPageSlide(
+    progress: () -> Float,
+    predictive: Boolean,
+    pageColor: Color,
+    under: @Composable () -> Unit,
+    over: @Composable () -> Unit,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val direction = if (rtl) -1f else 1f
+    val shadow = remember(rtl) {
+        val edge = Color.Black.copy(alpha = CUPERTINO_EDGE_SHADOW_ALPHA)
+        Brush.horizontalGradient(if (rtl) listOf(edge, Color.Transparent) else listOf(Color.Transparent, edge))
+    }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            translationX = -CUPERTINO_UNDERLAY_PARALLAX * size.width * direction * progress()
+        },
+    ) {
+        under()
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = CUPERTINO_UNDERLAY_DIM_ALPHA * progress()
+                }
+                .background(Color.Black),
+        )
+    }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            translationX = size.width * direction * (1f - progress())
+        },
+    ) {
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(12.dp)
+                .graphicsLayer {
+                    val p = progress()
+                    translationX = -size.width * direction
+                    alpha = if (p in 0.002f..0.998f) 1f - p else 0f
+                }
+                .background(shadow),
+        )
+        Box(
+            Modifier.fillMaxSize()
+                .then(
+                    if (predictive) Modifier.graphicsLayer {
+                        val displacement = 1f - progress()
+                        clip = displacement > 0f
+                        if (clip) shape = RoundedCornerShape(28.dp * horizontalBackCornerFraction(displacement))
+                    } else Modifier,
+                )
+                .background(pageColor),
+        ) {
+            over()
+        }
+    }
+}
 
 internal fun decideTransitionKind(
     initialKey: String,
@@ -113,9 +169,6 @@ class CupertinoSlideNavHostState<T> internal constructor(
         internal set
 
     var isTransitioning: Boolean by mutableStateOf(false)
-        internal set
-
-    var topPresence: Float by mutableFloatStateOf(1f)
         internal set
 }
 
@@ -259,7 +312,6 @@ fun <T> CupertinoSlideNavHost(
     val edgeWidthPx = with(density) { CUPERTINO_EDGE_BACK_WIDTH_DP.dp.toPx() }
     val flingThresholdPxPerSec = with(density) { CUPERTINO_DRAG_FLING_DP_PER_SEC.dp.toPx() }
     val cardSwipeMaxCornerPx = with(density) { 40.dp.toPx() }
-    val edgeShadowWidth = 12.dp
 
     LaunchedEffect(currentKey, currentDepth) {
         val prev = settled
@@ -276,7 +328,6 @@ fun <T> CupertinoSlideNavHost(
             state.visualDestination = current
             if (pendingTransition == null && interactivePop == null) {
                 state.isTransitioning = false
-                state.topPresence = 1f
             }
             return@LaunchedEffect
         }
@@ -324,7 +375,6 @@ fun <T> CupertinoSlideNavHost(
             if (!isTabOf(prev) && isPop) slotCache.remove(prevKey)
             state.visualDestination = current
             state.isTransitioning = false
-            state.topPresence = 1f
             return@LaunchedEffect
         }
 
@@ -350,7 +400,6 @@ fun <T> CupertinoSlideNavHost(
         settled = current
         state.visualDestination = current
         state.isTransitioning = true
-        state.topPresence = progress.value
 
         // Wait one frame for Frame-0 layout placement of the newly mounted destination so the
         // spring starts on ready surfaces instead of skipping initial ticks.
@@ -386,7 +435,6 @@ fun <T> CupertinoSlideNavHost(
                     slotCache.remove(prevKey)
                 }
                 state.isTransitioning = false
-                state.topPresence = 1f
             }
         }
     }
@@ -397,14 +445,6 @@ fun <T> CupertinoSlideNavHost(
         if (liveKeys != null && keyOf(settled) == currentKey && pendingTransition == null && interactivePop == null) {
             val activeKeys = liveKeys + currentKey
             slotCache.keys.removeAll { it !in activeKeys && !it.startsWith("tab:") }
-        }
-    }
-
-    LaunchedEffect(pendingTransition, interactivePop) {
-        snapshotFlow {
-            pendingTransition?.progress?.value ?: interactivePop?.swipeProgress?.let { 1f - it } ?: 1f
-        }.collect { p ->
-            state.topPresence = p.coerceIn(0f, 1f)
         }
     }
 
@@ -485,7 +525,6 @@ fun <T> CupertinoSlideNavHost(
                         handoffPopTargetKey = null
                         if (!pop.targetIsTab) slotCache.remove(pop.targetKey)
                         state.isTransitioning = false
-                        state.topPresence = 1f
                     }
                 }
             }
@@ -511,14 +550,12 @@ fun <T> CupertinoSlideNavHost(
                                 maxCornerRadiusPx = cardSwipeMaxCornerPx,
                             )
                         }
-                        if (interactivePop === pop) state.topPresence = 1f - value
                     }
                 } finally {
                     // A quick second swipe may already own the foreground.
                     if (interactivePop === pop) {
                         interactivePop = null
                         state.isTransitioning = false
-                        state.topPresence = 1f
                     }
                 }
             }
@@ -685,192 +722,71 @@ fun <T> CupertinoSlideNavHost(
 
         when {
             active != null -> {
-                val p = active.progress.value.coerceIn(0f, 1f)
                 val underSlot = slotFor(active.under)
                 val overSlot = slotFor(active.over)
+                val progress = remember(active) { { active.progress.value.coerceIn(0f, 1f) } }
 
                 when (active.kind) {
-                    CupertinoNavTransitionKind.HORIZONTAL -> {
-                        // Underlay with -33% leading parallax and soft dim scrim
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    translationX = -CUPERTINO_UNDERLAY_PARALLAX * hostWidthPx * dirSign * p
-                                },
-                        ) {
-                            underSlot()
-                            if (p > 0.001f) {
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = CUPERTINO_UNDERLAY_DIM_ALPHA * p)),
-                                )
-                            }
-                        }
-
-                        // Overlay sliding in from trailing side + leading edge drop shadow
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    translationX = hostWidthPx * dirSign * (1f - p)
-                                },
-                        ) {
-                            if (p in 0.002f..0.998f) {
-                                val shadowAlpha = CUPERTINO_EDGE_SHADOW_ALPHA * (1f - p).coerceIn(0f, 1f)
-                                Box(
-                                    Modifier
-                                        .align(if (isRtl) Alignment.CenterEnd else Alignment.CenterStart)
-                                        .fillMaxHeight()
-                                        .width(edgeShadowWidth)
-                                        .graphicsLayer {
-                                            translationX = -edgeShadowWidth.toPx() * dirSign
-                                        }
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = if (isRtl) {
-                                                    listOf(Color.Black.copy(alpha = shadowAlpha), Color.Transparent)
-                                                } else {
-                                                    listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha))
-                                                },
-                                            ),
-                                        ),
-                                )
-                            }
-                            Box(
-                                Modifier.fillMaxSize()
-                                    .backSlideCorners(active.predictiveSlide, 1f - p)
-                                    .background(pageBackgroundColor),
-                            ) {
-                                overSlot()
-                            }
-                        }
-                    }
-
+                    CupertinoNavTransitionKind.HORIZONTAL -> HorizontalPageSlide(
+                        progress, active.predictiveSlide, pageBackgroundColor, underSlot, overSlot,
+                    )
                     CupertinoNavTransitionKind.CARD_ZOOM -> {
                         val zoomSource = active.zoomBounds
-                        Box(Modifier.fillMaxSize()) {
-                            underSlot()
-                        }
+                        Box(Modifier.fillMaxSize()) { underSlot() }
                         if (zoomSource != null) {
-                            val pose = resolveActiveZoomPose(
-                                progress = p,
-                                source = zoomSource,
-                                hostWidthPx = hostWidthPx,
-                                hostHeightPx = hostHeightPx,
-                                hostTopLeftInWindow = hostTopLeftInWindow,
-                                isClosing = active.isPop,
-                                frozenSwipePose = active.frozenSwipePose,
-                            )
-                            MornyeZoomDetailOverlay(pose = pose) {
-                                Box(Modifier.fillMaxSize().background(pageBackgroundColor)) {
-                                    overSlot()
+                            // The scrim and transform share one calculation per animation tick.
+                            val pose by remember(active) {
+                                derivedStateOf {
+                                    resolveActiveZoomPose(
+                                        progress = progress(),
+                                        source = zoomSource,
+                                        hostWidthPx = hostWidthPx,
+                                        hostHeightPx = hostHeightPx,
+                                        hostTopLeftInWindow = hostTopLeftInWindow,
+                                        isClosing = active.isPop,
+                                        frozenSwipePose = active.frozenSwipePose,
+                                    )
                                 }
+                            }
+                            MornyeZoomDetailOverlay(readPose = { pose }) {
+                                Box(Modifier.fillMaxSize().background(pageBackgroundColor)) { overSlot() }
                             }
                         } else {
                             Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { translationX = hostWidthPx * dirSign * (1f - p) }
+                                Modifier.fillMaxSize()
+                                    .graphicsLayer { translationX = size.width * dirSign * (1f - progress()) }
                                     .background(pageBackgroundColor),
-                            ) {
-                                overSlot()
-                            }
+                            ) { overSlot() }
                         }
                     }
-
                     CupertinoNavTransitionKind.FADE -> {
-                        Box(Modifier.fillMaxSize()) {
-                            underSlot()
-                        }
-                        if (p > 0.001f) {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { alpha = p }
-                                    .background(pageBackgroundColor),
-                            ) {
-                                overSlot()
-                            }
-                        }
+                        Box(Modifier.fillMaxSize()) { underSlot() }
+                        Box(
+                            Modifier.fillMaxSize()
+                                .graphicsLayer { alpha = progress() }
+                                .background(pageBackgroundColor),
+                        ) { overSlot() }
                     }
-
-                    CupertinoNavTransitionKind.INSTANT -> {
-                        Box(Modifier.fillMaxSize()) {
-                            slotFor(current)()
-                        }
-                    }
+                    CupertinoNavTransitionKind.INSTANT -> Box(Modifier.fillMaxSize()) { slotFor(current)() }
                 }
             }
 
             popState != null -> {
                 val underSlot = slotFor(popState.underlay)
                 val targetSlot = slotFor(popState.target)
-                val p = (1f - popState.swipeProgress).coerceIn(0f, 1f)
-
-                if (popState.kind == CupertinoNavTransitionKind.CARD_ZOOM && popState.cardPose != null) {
-                    Box(Modifier.fillMaxSize()) {
-                        underSlot()
-                    }
-                    MornyeZoomDetailOverlay(pose = popState.cardPose!!) {
-                        Box(Modifier.fillMaxSize().background(pageBackgroundColor)) {
-                            targetSlot()
-                        }
+                if (popState.kind == CupertinoNavTransitionKind.CARD_ZOOM) {
+                    Box(Modifier.fillMaxSize()) { underSlot() }
+                    MornyeZoomDetailOverlay(readPose = { popState.cardPose }) {
+                        Box(Modifier.fillMaxSize().background(pageBackgroundColor)) { targetSlot() }
                     }
                 } else {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                translationX = -CUPERTINO_UNDERLAY_PARALLAX * hostWidthPx * dirSign * p
-                            },
-                    ) {
-                        underSlot()
-                        if (p > 0.001f) {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = CUPERTINO_UNDERLAY_DIM_ALPHA * p)),
-                            )
-                        }
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                translationX = hostWidthPx * dirSign * (1f - p)
-                            },
-                    ) {
-                        if (p in 0.002f..0.998f) {
-                            val shadowAlpha = CUPERTINO_EDGE_SHADOW_ALPHA * (1f - p).coerceIn(0f, 1f)
-                            Box(
-                                Modifier
-                                    .align(if (isRtl) Alignment.CenterEnd else Alignment.CenterStart)
-                                    .fillMaxHeight()
-                                    .width(edgeShadowWidth)
-                                    .graphicsLayer {
-                                        translationX = -edgeShadowWidth.toPx() * dirSign
-                                    }
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = if (isRtl) {
-                                                listOf(Color.Black.copy(alpha = shadowAlpha), Color.Transparent)
-                                            } else {
-                                                listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha))
-                                            },
-                                        ),
-                                    ),
-                            )
-                        }
-                        Box(
-                            Modifier.fillMaxSize()
-                                .backSlideCorners(popState.interaction == InteractiveKind.PREDICTIVE_BACK, 1f - p)
-                                .background(pageBackgroundColor),
-                        ) {
-                            targetSlot()
-                        }
-                    }
+                    HorizontalPageSlide(
+                        progress = { (1f - popState.swipeProgress).coerceIn(0f, 1f) },
+                        predictive = popState.interaction == InteractiveKind.PREDICTIVE_BACK,
+                        pageColor = pageBackgroundColor,
+                        under = underSlot,
+                        over = targetSlot,
+                    )
                 }
             }
 

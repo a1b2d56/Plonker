@@ -1,11 +1,11 @@
 package com.music.bitchord.ui.navigation
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -27,22 +27,22 @@ private val ZoomTopCenterOrigin = TransformOrigin(0.5f, 0f)
  */
 @Composable
 internal fun BoxScope.MornyeZoomDetailOverlay(
-    pose: CardZoomPose,
+    readPose: () -> CardZoomPose?,
     scrimColor: Color = Color.Black,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    if (pose.scrimAlpha > 0.001f) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(scrimColor.copy(alpha = pose.scrimAlpha)),
-        )
-    }
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val opacity = readPose()?.scrimAlpha ?: 0f
+            if (opacity > 0.001f) drawRect(scrimColor, alpha = opacity)
+        },
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
+                val pose = readPose() ?: return@graphicsLayer
                 transformOrigin = ZoomTopCenterOrigin
                 scaleX = pose.scale
                 scaleY = pose.scale

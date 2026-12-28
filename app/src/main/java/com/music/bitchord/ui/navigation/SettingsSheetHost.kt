@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -188,7 +189,8 @@ fun SettingsSheetHost(
         predictiveBackProgress = predictiveProgress,
     )
 
-    val isVisibleInTree = hasRoutes || openProgress.value > 0.001f || isAnimatingOut
+    val aboveClosedThreshold by remember { derivedStateOf { openProgress.value > 0.001f } }
+    val isVisibleInTree = hasRoutes || isAnimatingOut || aboveClosedThreshold
 
     LaunchedEffect(entries, isVisibleInTree) {
         val activeKeys = entries.mapTo(HashSet()) { "sheet:${it.id}" }
