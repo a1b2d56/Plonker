@@ -28,6 +28,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.music.bitchord.ui.components.rememberPinchGridState
 import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.motion.mornyeLoadedReveal
@@ -154,7 +156,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.matchesSearch
+import com.music.bitchord.data.model.MusicSearchIndex
+import com.music.bitchord.data.model.musicSearchText
 import com.music.bitchord.data.sortedForLibrary
 import com.music.bitchord.data.useTrackTags
 import com.music.bitchord.ui.components.CoverPlaceholder
@@ -468,7 +471,11 @@ fun DetailScreen(
     // Each surviving row still knows where it sat in the full running order, so
     // an album's track numbers stay the album's rather than becoming positions
     // in the filtered list.
-    val matches = remember(songs, query) { songs.matching(query) }
+    val folderState = folder?.state
+    val onSongs = folderState == null || folderState.tab == LocalFolderTab.SONGS
+    val rows = remember(songs) { songs.withIndex().toList() }
+    val filteredRows = rememberMusicMatches(rows, searching && onSongs, query) { it.value.musicSearchText() }
+    val matches = filteredRows.orEmpty()
     // One list key per row of [songs], which is what each match's index
     // points into: built over the whole sorted list, so a row keeps its key
     // whatever the filter leaves standing. See [stableRowKeys].
@@ -476,23 +483,26 @@ fun DetailScreen(
     // What a tap plays: the filtered set of tracks currently standing in the
     // list. When no filter is active, matches contains the full running order
     // and plays the complete release/playlist from the tapped position.
-    val queue = remember(matches) { matches.map { it.value } }
+    val queue = remember(matches) { if (matches === rows) songs else matches.map { it.value } }
     // Never a track the playlist already holds: one added from elsewhere
     // while the page is open leaves the suggestions it was in.
-    val suggested = remember(page.suggestedSongs, songs, query) {
-        val inPlaylist = songs.mapTo(HashSet()) { it.videoId }
-        page.suggestedSongs.filterNot { it.videoId in inPlaylist }.matching(query).map { it.value }
+    val candidates = remember(page.suggestedSongs, songs) {
+        if (page.suggestedSongs.isEmpty()) emptyList() else {
+            val inPlaylist = songs.mapTo(HashSet()) { it.videoId }
+            page.suggestedSongs.filterNot { it.videoId in inPlaylist }
+        }
     }
+    val suggested = rememberMusicMatches(candidates, searching, query, Song::musicSearchText).orEmpty()
 
     // A device folder's tab and Downloads selection. The selection answers
     // Back before the search does: it is registered after it, so it is asked
     // first while it is on.
-    val folderState = folder?.state
-    val folderGroups = if (folder != null && folderState != null) {
-        rememberLocalFolderGroups(page.browseId, folder, folderState.tab, rawSongs, query)
+    val filteredGroups = if (folder != null && folderState != null) {
+        rememberLocalFolderGroups(page.browseId, folder, folderState.tab, rawSongs, searching, query)
     } else {
         emptyList()
     }
+    val folderGroups = filteredGroups.orEmpty()
     BackHandler(enabled = folderState?.selecting == true) { folderState?.clear() }
 
     // What marks a row as already downloaded, tinted from the sleeve like the
@@ -793,7 +803,9 @@ fun DetailScreen(
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
                 is UiState.Error -> item { MessageState(state.message) }
-                is UiState.Success -> if (folder != null && folderState != null) {
+                is UiState.Success -> if (filteredRows == null || filteredGroups == null) {
+                    detailSkeleton(isArtist)
+                } else if (folder != null && folderState != null) {
                     localFolderItems(
                         folder = folder,
                         state = folderState,
@@ -856,7 +868,7 @@ fun DetailScreen(
                     // already the largest thing on the page — Apple Music
                     // numbers those rows instead, and so does this.
                     val numbered = page.type == BrowseType.ALBUM
-                    val isCurrentRow = playingRowMatcher(matches.map { it.value }, currentSong)
+                    val isCurrentRow = playingRowMatcher(queue, currentSong)
                     if (matches.isEmpty() && state.data.isNotEmpty()) {
                         item(key = "no-matches") {
                             MessageState(stringResource(R.string.nothing_matches, query))
@@ -1369,15 +1381,21 @@ internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort
         .map { it.value }
 }
 
-/**
- * The rows a typed query leaves standing, each still carrying its place in the
- * full list — see the track numbers on an album, which are the release's own
- * and not positions in whatever the filter left.
- */
-internal fun List<Song>.matching(query: String): List<IndexedValue<Song>> {
-    val all = withIndex().toList()
-    if (query.isBlank()) return all
-    return all.filter { (_, song) -> song.matchesSearch(query) }
+/** Precompute folded metadata off the UI thread while the keyboard opens. Null means indexing. */
+@Composable
+internal fun <T> rememberMusicMatches(
+    rows: List<T>,
+    enabled: Boolean,
+    query: String,
+    text: (T) -> String,
+): List<T>? {
+    if (!enabled || rows.isEmpty()) return rows
+    var index by remember(rows) { mutableStateOf<MusicSearchIndex<T>?>(null) }
+    LaunchedEffect(rows) {
+        index = withContext(Dispatchers.Default) { MusicSearchIndex(rows, text) }
+    }
+    if (query.isBlank()) return rows
+    return remember(index, query) { index?.matching(query) }
 }
 
 /**

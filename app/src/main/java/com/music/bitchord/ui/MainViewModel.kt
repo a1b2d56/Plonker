@@ -112,6 +112,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -131,7 +132,8 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.matchesSearch
+import com.music.bitchord.data.model.MusicSearchIndex
+import com.music.bitchord.data.model.musicSearchText
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -323,6 +325,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Every track in the Local Music folder, read when the Library source is picked. */
     private val _librarySongs = MutableStateFlow<UiState<List<Song>>>(UiState.Loading)
+    private val libraryIndex = _librarySongs.map { state ->
+        when (state) {
+            is UiState.Success -> UiState.Success(MusicSearchIndex(state.data, Song::musicSearchText))
+            is UiState.Error -> state
+            UiState.Loading -> UiState.Loading
+        }
+    }
 
     /**
      * The Library source's answer for the current query: the Local Music
@@ -330,12 +339,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * places never disagree about what is on the device. Null while the field
      * is empty — there is nothing asked yet.
      */
-    val libraryResults: StateFlow<UiState<List<Song>>?> = combine(_librarySongs, _query) { state, query ->
-        val term = query.trim()
-        when {
-            term.isEmpty() -> null
-            state is UiState.Success -> UiState.Success(state.data.filter { it.matchesSearch(term) })
-            else -> state
+    val libraryResults: StateFlow<UiState<List<Song>>?> = combine(libraryIndex, _query) { state, query ->
+        if (query.isBlank()) null else when (state) {
+            is UiState.Success -> UiState.Success(state.data.matching(query))
+            is UiState.Error -> state
+            UiState.Loading -> UiState.Loading
         }
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

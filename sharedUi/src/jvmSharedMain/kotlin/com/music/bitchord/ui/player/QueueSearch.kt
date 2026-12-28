@@ -29,7 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.data.model.normalizedArtistName
+import com.music.bitchord.data.model.MusicSearchIndex
+import com.music.bitchord.data.model.musicSearchText
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.SearchField
 import kotlinx.coroutines.Dispatchers
@@ -43,21 +44,9 @@ internal class QueueSearchIndex(val tracks: QueueTracks) {
         tracks.nowPlaying?.let { add(it) }
         for (section in QueueSection.entries) addAll(tracks[section])
     }
-    private val terms = rows.map { row ->
-        val song = row.song
-        normalizedArtistName(buildString {
-            append(song.title).append(' ').append(song.artist)
-            song.artists.forEach { append(' ').append(it.name) }
-            song.albumName?.let { append(' ').append(it) }
-        })
-    }
+    private val index = MusicSearchIndex(rows) { it.song.musicSearchText() }
 
-    fun matching(query: String): List<QueueTrack> {
-        val search = normalizedArtistName(query)
-        if (search.isEmpty()) return rows
-        val words = search.split(' ')
-        return rows.filterIndexed { index, _ -> words.all { it in terms[index] } }
-    }
+    fun matching(query: String): List<QueueTrack> = index.matching(query)
 }
 
 /** Search has its own list state so cancelling leaves the original queue at the same row. */

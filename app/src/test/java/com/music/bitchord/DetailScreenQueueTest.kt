@@ -1,17 +1,21 @@
 package com.music.bitchord
 
 import com.music.bitchord.data.listentogether.PartyTrack
+import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.model.MusicSearchIndex
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.musicSearchText
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import com.music.bitchord.playback.QueueSource
-import com.music.bitchord.ui.screens.matching
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DetailScreenQueueTest {
+
+    private fun List<Song>.searchIndex() = MusicSearchIndex(withIndex().toList()) { it.value.musicSearchText() }
 
     private fun testSong(
         id: String,
@@ -37,7 +41,7 @@ class DetailScreenQueueTest {
         }
 
         // When query is blank, matching("") preserves all items and indices in order
-        val matches = playlistSongs.matching("")
+        val matches = playlistSongs.searchIndex().matching("")
         assertEquals(50, matches.size)
         matches.forEachIndexed { idx, entry ->
             assertEquals(idx, entry.index)
@@ -94,7 +98,7 @@ class DetailScreenQueueTest {
             }
         }
 
-        val matches = playlistSongs.matching("Taylor")
+        val matches = playlistSongs.searchIndex().matching("Taylor")
         assertEquals(3, matches.size)
 
         // The original track positions are retained on entry.index for UI numbering
@@ -140,8 +144,30 @@ class DetailScreenQueueTest {
             testSong(id = "4", title = "Unrelated", artist = "Unknown", album = "Unknown"),
         )
 
-        val matches = songs.matching("city")
+        val matches = songs.searchIndex().matching("city")
         assertEquals(listOf("1", "2", "3"), matches.map { it.value.videoId })
+    }
+
+    @Test
+    fun searchCombinesWordsAcrossCreditsTitleAndAlbumPreservingRepeats() {
+        val song = testSong("a", "Café de nuit", "Léa", "夜空").copy(artists = listOf(ArtistRef("Björn")))
+        val index = listOf(song, testSong("b", "Café de nuit", "Léa"), song).searchIndex()
+        assertEquals(listOf(0, 2), index.matching("  夜空   CAFE  bjorn lea ").map { it.index })
+        assertEquals(listOf(0, 1, 2), index.matching("lea\tcafe").map { it.index })
+        assertEquals(0, index.matching("夜空 missing").size)
+        assertEquals(3, index.matching(" \t ").size)
+    }
+
+    @Test
+    fun typingDoesNotRebuildSearchTextForEachKeystroke() {
+        var reads = 0
+        val songs = List(100) { testSong("id-$it", artist = "García") }
+        val index = MusicSearchIndex(songs) {
+            reads++
+            it.musicSearchText()
+        }
+        for (word in listOf("g", "ga", "gar", "garcia")) assertEquals(100, index.matching(word).size)
+        assertEquals(songs.size, reads)
     }
 
     @Test

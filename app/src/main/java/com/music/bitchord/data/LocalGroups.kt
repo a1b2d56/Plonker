@@ -244,16 +244,6 @@ object LocalGroups {
     }
 }
 
-/**
- * Whether this track is a hit for a query typed into a page's filter box — or
- * into the Search tab with its Library source picked, which has to find the
- * same tracks a folder would.
- */
-fun Song.matchesSearch(query: String): Boolean =
-    title.contains(query, ignoreCase = true) ||
-        artist.contains(query, ignoreCase = true) ||
-        albumName?.contains(query, ignoreCase = true) == true
-
 /** A device folder's running order, per the sort its top bar menu picked. */
 fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order) {
     LocalMusicSort.TITLE_ASC -> sortedByTitle()
