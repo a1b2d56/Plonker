@@ -209,7 +209,7 @@ internal fun PlayerLikeOverlay(motion: PlayerLikeMotion, modifier: Modifier = Mo
                             controlsYLocal = controlsY,
                             overlayW = host.size.width.toFloat(),
                             overlayH = host.size.height.toFloat(),
-                            buttonWidth = button?.size?.width?.toFloat() ?: (GLYPH_TOUCH_DP * dpPx),
+                            buttonWidth = button.size.width.toFloat(),
                             iconSizePx = iconPx,
                             dpPx = dpPx,
                             halves = halves,
@@ -1332,6 +1332,3 @@ private const val GLYPH_SHARE = 24f / 40f
 
 /** The heart's size, for a button that hasn't reported its own yet: [TITLE_GLYPH_SIZE]. */
 private const val GLYPH_SIZE_DP = 24f
-
-/** The button's width, likewise: [TITLE_GLYPH_TOUCH]. */
-private const val GLYPH_TOUCH_DP = 40f
