@@ -69,10 +69,17 @@ object PlayFromRules {
      * never will); those are dropped and the rest keep their order.
      */
     fun playable(allSongs: List<Song>, allIndex: Int): Pair<List<Song>, Int>? {
-        val tapped = allSongs.getOrNull(allIndex)
-        if (tapped?.isUnresolvedSpotify == true) return null
-        val songs = allSongs.filterNot { it.isUnresolvedSpotify }
-        return songs to songs.indexOf(tapped).coerceAtLeast(0)
+        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return null
+        val index = if (allIndex in allSongs.indices) allIndex else 0
+        if (allSongs.none { it.isUnresolvedSpotify }) return allSongs to index
+        // Equal rows can occupy different slots. Only skipped rows before the tap shift it.
+        var skipped = 0
+        val playable = allSongs.filterIndexed { i, song ->
+            val missing = song.isUnresolvedSpotify
+            if (missing && i < index) skipped++
+            !missing
+        }
+        return playable to (index - skipped)
     }
 
     /**

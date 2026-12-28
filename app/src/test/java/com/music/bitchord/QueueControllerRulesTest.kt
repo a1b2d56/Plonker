@@ -9,6 +9,7 @@ import com.music.bitchord.playback.PlayRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,6 +39,26 @@ class QueueControllerRulesTest {
         val (playable, index) = PlayFromRules.playable(songs, 3)!!
         assertEquals(listOf("a", "b", "c"), playable.map { it.videoId })
         assertEquals(1, index)
+    }
+
+    @Test
+    fun equalRowsKeepTheirOwnPositionWithoutCopyingAPlayableList() {
+        val repeated = song("same")
+        val songs = listOf(repeated, song("other"), repeated)
+        val (playable, index) = PlayFromRules.playable(songs, 2)!!
+        assertSame(songs, playable)
+        assertEquals(2, index)
+    }
+
+    @Test
+    fun onlyUnavailableTracksBeforeTheTappedCopyShiftItsIndex() {
+        val repeated = song("same")
+        val missing = song(SPOTIFY_MISSING_PREFIX + "x")
+        val songs = listOf(missing, repeated, song("other"), missing, repeated, missing)
+        val (playable, index) = PlayFromRules.playable(songs, 4)!!
+        assertEquals(listOf(repeated, song("other"), repeated), playable)
+        assertEquals(2, index)
+        assertEquals(0, PlayFromRules.playable(songs, 12)!!.second)
     }
 
     @Test
