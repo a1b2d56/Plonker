@@ -1793,4 +1793,8 @@
     <string name="loop_mark_start">Définir le début A</string>
     <string name="loop_mark_end">Définir la fin B</string>
     <string name="loop_clear">Effacer la boucle</string>
+    <string name="tap_tempo">Battre le tempo</string>
+    <string name="reset_tempo">Réinitialiser le tempo saisi</string>
+    <string name="tempo_slower">Réduire de 1 BPM</string>
+    <string name="tempo_faster">Augmenter de 1 BPM</string>
 </resources>

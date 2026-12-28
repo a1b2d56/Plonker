@@ -1621,4 +1621,8 @@
     <string name="loop_mark_start">시작점 A 설정</string>
     <string name="loop_mark_end">종료점 B 설정</string>
     <string name="loop_clear">구간 반복 해제</string>
+    <string name="tap_tempo">탭 템포</string>
+    <string name="reset_tempo">탭한 템포 초기화</string>
+    <string name="tempo_slower">1 BPM 낮추기</string>
+    <string name="tempo_faster">1 BPM 높이기</string>
 </resources>

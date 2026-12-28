@@ -173,7 +173,7 @@ fun SongActionsMenu(
      */
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
-    bookmarkPlayer: Player? = null,
+    menuPlayer: Player? = null,
     onBookmarkJump: () -> Unit = {},
     /**
      * Opens on the sleep timer page instead of the rows, for the queue's
@@ -248,7 +248,7 @@ fun SongActionsMenu(
     val chosenSleepTimer by SleepTimer.minutes.collectAsStateWithLifecycle()
     val customMinutes = chosenSleepTimer?.takeIf { it !in SleepTimer.PRESETS }
     val mainScrollState = rememberScrollState()
-    val canBookmark = rememberCanBookmark(bookmarkPlayer, song.videoId)
+    val canBookmark = rememberCanBookmark(menuPlayer, song.videoId)
     val showRepeat = canBookmark && sectionRepeatAvailable()
     LaunchedEffect(canBookmark) {
         if (!canBookmark && currentSubmenu == SongSubmenu.Bookmarks) currentSubmenu = SongSubmenu.Main
@@ -626,9 +626,9 @@ fun SongActionsMenu(
                 }
                 SongSubmenu.Bookmarks -> {
                     MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
-                        if (bookmarkPlayer != null) {
+                        if (menuPlayer != null) {
                             TrackBookmarksPage(
-                                player = bookmarkPlayer,
+                                player = menuPlayer,
                                 mediaId = song.videoId,
                                 showRepeat = showRepeat,
                                 onBack = { currentSubmenu = SongSubmenu.Main },
@@ -641,6 +641,8 @@ fun SongActionsMenu(
                     MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
                         PlaybackSpeedPicker(
                             palette = palette,
+                            player = menuPlayer?.takeIf { canBookmark },
+                            mediaId = song.videoId,
                             onBack = { currentSubmenu = SongSubmenu.Main },
                         )
                     }
@@ -1090,7 +1092,7 @@ private fun CustomSleepTimerPage(
 }
 
 @Composable
-private fun StepButton(
+internal fun StepButton(
     label: String,
     contentDescription: String,
     enabled: Boolean,
@@ -1337,7 +1339,7 @@ private fun playbackSpeedDisplay(): String {
 }
 
 @Composable
-private fun PlaybackSpeedPicker(palette: ArtworkPalette, onBack: () -> Unit) {
+private fun PlaybackSpeedPicker(palette: ArtworkPalette, player: Player?, mediaId: String, onBack: () -> Unit) {
     val currentSpeed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val colors = iosMenuColors()
@@ -1398,6 +1400,7 @@ private fun PlaybackSpeedPicker(palette: ArtworkPalette, onBack: () -> Unit) {
 
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
 
+        if (player != null) TrackTempoControls(mediaId, player, currentSpeed)
         speedPresets.forEach { preset ->
             SleepOption(
                 label = if (preset == 1.0f) stringResource(R.string.playback_speed_normal) else "${preset}×",

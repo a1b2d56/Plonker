@@ -1756,4 +1756,8 @@
     <string name="loop_mark_start">设置起点 A</string>
     <string name="loop_mark_end">设置终点 B</string>
     <string name="loop_clear">取消循环</string>
+    <string name="tap_tempo">点击测速</string>
+    <string name="reset_tempo">重置手动节拍</string>
+    <string name="tempo_slower">降低 1 BPM</string>
+    <string name="tempo_faster">增加 1 BPM</string>
 </resources>

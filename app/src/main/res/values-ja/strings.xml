@@ -1757,4 +1757,8 @@
     <string name="loop_mark_start">始点 A を設定</string>
     <string name="loop_mark_end">終点 B を設定</string>
     <string name="loop_clear">リピートを解除</string>
+    <string name="tap_tempo">タップで計測</string>
+    <string name="reset_tempo">タップしたテンポをリセット</string>
+    <string name="tempo_slower">1 BPM 下げる</string>
+    <string name="tempo_faster">1 BPM 上げる</string>
 </resources>

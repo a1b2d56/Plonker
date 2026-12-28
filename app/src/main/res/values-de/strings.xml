@@ -1787,4 +1787,8 @@
     <string name="loop_mark_start">Start A setzen</string>
     <string name="loop_mark_end">Ende B setzen</string>
     <string name="loop_clear">Schleife löschen</string>
+    <string name="tap_tempo">Tempo tippen</string>
+    <string name="reset_tempo">Getipptes Tempo zurücksetzen</string>
+    <string name="tempo_slower">Um einen BPM verringern</string>
+    <string name="tempo_faster">Um einen BPM erhöhen</string>
 </resources>

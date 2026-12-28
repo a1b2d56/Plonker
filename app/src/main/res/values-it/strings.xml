@@ -1735,4 +1735,8 @@
     <string name="loop_mark_start">Imposta inizio A</string>
     <string name="loop_mark_end">Imposta fine B</string>
     <string name="loop_clear">Rimuovi loop</string>
+    <string name="tap_tempo">Batti il tempo</string>
+    <string name="reset_tempo">Reimposta tempo battuto</string>
+    <string name="tempo_slower">Riduci di 1 BPM</string>
+    <string name="tempo_faster">Aumenta di 1 BPM</string>
 </resources>

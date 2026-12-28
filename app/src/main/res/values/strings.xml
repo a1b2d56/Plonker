@@ -1839,4 +1839,8 @@
     <string name="loop_mark_start">Set start A</string>
     <string name="loop_mark_end">Set end B</string>
     <string name="loop_clear">Clear loop</string>
+    <string name="tap_tempo">Tap tempo</string>
+    <string name="reset_tempo">Reset tapped tempo</string>
+    <string name="tempo_slower">Decrease by one BPM</string>
+    <string name="tempo_faster">Increase by one BPM</string>
 </resources>

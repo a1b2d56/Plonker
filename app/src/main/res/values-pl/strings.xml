@@ -1843,4 +1843,8 @@
     <string name="loop_mark_start">Ustaw początek A</string>
     <string name="loop_mark_end">Ustaw koniec B</string>
     <string name="loop_clear">Usuń pętlę</string>
+    <string name="tap_tempo">Wystukaj tempo</string>
+    <string name="reset_tempo">Zresetuj wystukane tempo</string>
+    <string name="tempo_slower">Zmniejsz o 1 BPM</string>
+    <string name="tempo_faster">Zwiększ o 1 BPM</string>
 </resources>

@@ -1797,4 +1797,8 @@
     <string name="loop_mark_start">Definir início A</string>
     <string name="loop_mark_end">Definir fim B</string>
     <string name="loop_clear">Remover repetição</string>
+    <string name="tap_tempo">Marcar ritmo</string>
+    <string name="reset_tempo">Redefinir ritmo marcado</string>
+    <string name="tempo_slower">Diminuir em 1 BPM</string>
+    <string name="tempo_faster">Aumentar em 1 BPM</string>
 </resources>

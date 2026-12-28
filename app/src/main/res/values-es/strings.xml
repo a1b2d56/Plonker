@@ -1764,4 +1764,8 @@
     <string name="loop_mark_start">Fijar inicio A</string>
     <string name="loop_mark_end">Fijar fin B</string>
     <string name="loop_clear">Quitar bucle</string>
+    <string name="tap_tempo">Marcar tempo</string>
+    <string name="reset_tempo">Restablecer tempo marcado</string>
+    <string name="tempo_slower">Bajar un BPM</string>
+    <string name="tempo_faster">Subir un BPM</string>
 </resources>
