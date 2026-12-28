@@ -159,6 +159,21 @@ class DetailScreenQueueTest {
     }
 
     @Test
+    fun punctuationInsideWordsIsOptionalWithoutMergingSeparateWordsOrDroppingSymbols() {
+        val songs = listOf(
+            testSong("a", "Don’t Stop", "AC/DC", "After‑Hours"),
+            testSong("b", "Do Not Stop", "Other", "Before Midnight"),
+            testSong("c", "C++", "M.I.A.", "Volume #2"),
+        )
+        val index = songs.searchIndex()
+        assertEquals(0, index.matching("dont ACDC afterhours").single().index)
+        assertEquals(0, index.matching("don't ac/dc after-hours").single().index)
+        assertEquals(2, index.matching("mia C++ #2").single().index)
+        assertEquals(2, index.matching("+").single().index)
+        assertEquals(0, index.matching("donot").size)
+    }
+
+    @Test
     fun typingDoesNotRebuildSearchTextForEachKeystroke() {
         var reads = 0
         val songs = List(100) { testSong("id-$it", artist = "García") }

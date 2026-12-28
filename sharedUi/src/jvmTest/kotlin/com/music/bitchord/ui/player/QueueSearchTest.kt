@@ -34,6 +34,14 @@ class QueueSearchTest {
     }
 
     @Test
+    fun searchFindsTitlesWithAndWithoutTypographicPunctuation() {
+        val track = repeated.copy(title = "L’été à Paris", artist = "Jean-Luc")
+        val index = QueueSearchIndex(splitQueue(listOf(songs[1], track, track), 0))
+        assertEquals(listOf(1, 2), index.matching("lete jeanluc").map { it.timelineIndex })
+        assertEquals(listOf(1, 2), index.matching("l'ete jean-luc").map { it.timelineIndex })
+    }
+
+    @Test
     fun onlyVisibleHistoryIsSearchedAndClearingRestoresVisibleOrder() {
         assertTrue(search("yesterday").isEmpty())
         assertEquals(0, search("yesterday", history = true).single().timelineIndex)
