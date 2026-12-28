@@ -59,6 +59,7 @@ import java.util.Locale
 object ListeningStats {
 
     private lateinit var directory: File
+    private lateinit var files: ReplayMonthFiles
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -115,6 +116,7 @@ object ListeningStats {
 
     fun init(context: Context) {
         directory = File(context.filesDir, DIRECTORY)
+        files = ReplayMonthFiles(directory, json)
         // Other devices' months, added in by [summary]; see PeerListening.
         PeerListening.init(context)
         // Opening a month means reading and parsing it, and the first thing to
@@ -259,23 +261,23 @@ object ListeningStats {
      */
     fun flush() {
         val at = epoch
-        pending()?.let { (key, snapshot) -> writer.launch { write(key, snapshot, at) } }
+        pending()?.let { (file, snapshot) -> writer.launch { write(file, snapshot, at) } }
     }
 
     /** As [flush], for a caller that is about to read back what it wrote. */
     private suspend fun flushAndAwait() {
         val at = epoch
-        pending()?.let { (key, snapshot) -> writer.launch { write(key, snapshot, at) }.join() }
+        pending()?.let { (file, snapshot) -> writer.launch { write(file, snapshot, at) }.join() }
     }
 
     /** The open month as bytes-to-be, or null when nothing has changed. */
-    private fun pending(): Pair<String, StoredBucket>? {
+    private fun pending(): Pair<File, StoredBucket>? {
         if (!ready) return null
         return synchronized(lock) {
             if (!dirty) return null
             val bucket = open ?: return null
             dirty = false
-            bucket.key to bucket.snapshot()
+            bucket.file to bucket.snapshot()
         }
     }
 
@@ -291,22 +293,17 @@ object ListeningStats {
      * Written aside and renamed, so a kill mid-write leaves the previous
      * month rather than a truncated one.
      */
-    private suspend fun write(key: String, snapshot: StoredBucket, at: Int) = writeLock.withLock {
+    private suspend fun write(file: File, snapshot: StoredBucket, at: Int) = writeLock.withLock {
         // Taken before an import replaced everything: writing it now would put
         // a month of the old history back over the restored one.
         if (at != epoch) return@withLock
         runCatching {
-            directory.mkdirs()
-            val file = File(directory, "$key.json")
-            val temporary = File(directory, "$key.json.tmp")
-            temporary.writeText(json.encodeToString(StoredBucket.serializer(), snapshot))
-            if (!temporary.renameTo(file)) {
-                // renameTo will not replace on some filesystems; the delete is
-                // the only thing standing between that and a .tmp per flush.
-                if (file.delete() && temporary.renameTo(file)) Unit else temporary.delete()
-            }
+            files.save(file, snapshot)
             version++
-        }.onFailure { Log.w(TAG, "Could not write listening bucket $key", it) }
+        }.onFailure {
+            synchronized(lock) { if (open?.file == file) dirty = true }
+            Log.w(TAG, "Could not write listening bucket ${snapshot.month}", it)
+        }
     }
 
     /** The bucket for [month], loading or creating it and retiring the last one. */
@@ -318,10 +315,10 @@ object ListeningStats {
         open?.let { previous ->
             val stale = previous.snapshot()
             val at = epoch
-            writer.launch { write(previous.key, stale, at) }
+            writer.launch { write(previous.file, stale, at) }
         }
-        val loaded = read(key) ?: StoredBucket(month = key)
-        return OpenBucket.of(key, loaded).also {
+        val (file, loaded) = files.open(month)
+        return OpenBucket.of(file, loaded).also {
             open = it
             prune()
         }
@@ -350,6 +347,7 @@ object ListeningStats {
             it.period == period && it.version == version && it.facts == facts && it.day == today
         }?.let { return@withContext it.summary }
 
+        val reading = version
         val merged = MergedBucket()
         when {
             period.needsDayFilter() -> {
@@ -367,7 +365,7 @@ object ListeningStats {
             }
         }
         merged.toSummary(period, today).also {
-            cached = Cached(period, version, facts, today, it)
+            cached = Cached(period, reading, facts, today, it)
         }
     }
 
@@ -439,16 +437,12 @@ object ListeningStats {
      * one this phone can open.
      */
     private fun bucketsOf(month: YearMonth): List<StoredBucket> =
-        listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
+        listOfNotNull(files.read(month)) + PeerListening.buckets(month.toString())
 
     /** Every month with a file, oldest first. */
     fun months(): List<YearMonth> {
         if (!ready) return emptyList()
-        val files = directory.listFiles() ?: return emptyList()
-        return files.mapNotNull { file ->
-            file.name.removeSuffix(".json").takeIf { it != file.name }
-                ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
-        }.sorted()
+        return files.months().keys.toList()
     }
 
     /**
@@ -473,14 +467,6 @@ object ListeningStats {
     /** Bumped by [peersChanged], for a page that should redraw when it does. */
     val peerRevision: StateFlow<Int> = _peerRevision.asStateFlow()
 
-    private fun read(key: String): StoredBucket? {
-        val file = File(directory, "$key.json")
-        if (!file.exists()) return null
-        return runCatching { json.decodeFromString(StoredBucket.serializer(), file.readText()) }
-            .onFailure { Log.w(TAG, "Discarding unreadable listening bucket $key", it) }
-            .getOrNull()
-    }
-
     // ── Housekeeping ────────────────────────────────────────────────────────
 
     /**
@@ -492,11 +478,9 @@ object ListeningStats {
      * appear on any page this data exists to draw.
      */
     private fun prune() {
-        val existing = months()
+        val existing = files.months().values.toList()
         if (existing.size > KEEP_MONTHS) {
-            existing.take(existing.size - KEEP_MONTHS).forEach {
-                File(directory, "$it.json").delete()
-            }
+            existing.take(existing.size - KEEP_MONTHS).flatten().forEach { it.delete() }
         }
         val bucket = open ?: return
         bucket.tracks.trimTo(MAX_TRACKS) { it.ms }
@@ -542,8 +526,15 @@ object ListeningStats {
     /** Every bucket, for [Backup]. */
     suspend fun exportAll(): List<StoredBucket> {
         if (!ready) return emptyList()
+        val snapshot = snapshotForSync()
+        check(snapshot.unreadable.isEmpty()) { "Could not read all Replay months" }
+        return snapshot.complete
+    }
+
+    internal suspend fun snapshotForSync(): ReplayMonthFiles.Snapshot {
+        check(ready)
         flushAndAwait()
-        return months().mapNotNull { read(it.toString()) }
+        return writeLock.withLock { files.snapshot() }
     }
 
     /**
@@ -606,6 +597,7 @@ object ListeningStats {
      * boring.
      */
     private class OpenBucket(
+        val file: File,
         val key: String,
         val tracks: MutableMap<String, TrackEntry>,
         val artists: MutableMap<String, NameEntry>,
@@ -630,8 +622,9 @@ object ListeningStats {
         )
 
         companion object {
-            fun of(key: String, stored: StoredBucket) = OpenBucket(
-                key = key,
+            fun of(file: File, stored: StoredBucket) = OpenBucket(
+                file = file,
+                key = stored.month,
                 tracks = stored.tracks.associateByTo(LinkedHashMap()) { it.id },
                 // Re-keyed on the lead artist, so entries a previous build
                 // filed under a whole credit fold into the person on read
@@ -863,7 +856,7 @@ object ListeningStats {
             return ReplaySummary(
                 period = period,
                 label = period.label(today),
-                totalMs = rankedSongs.sumOf { it.ms } + podcastMs,
+                totalMs = if (days.isEmpty()) rankedSongs.sumOf { it.ms } + podcastMs else days.values.sum(),
                 totalPlays = rankedSongs.sumOf { it.plays },
                 songs = rankedSongs,
                 artists = rankedArtists,

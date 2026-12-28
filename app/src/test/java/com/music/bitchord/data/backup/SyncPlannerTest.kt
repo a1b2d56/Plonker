@@ -7,6 +7,18 @@ import org.junit.Test
 
 /** What a sync uploads, downloads and drops — and that doing it twice does nothing. */
 class SyncPlannerTest {
+    @Test
+    fun unreadableLocalMonthsAreNeitherDeletedNorOverwrittenOnDrive() {
+        val plan = SyncPlanner.push(
+            local = mapOf("partial" to "small", "good" to "new"),
+            synced = emptyMap(),
+            remote = setOf("partial", "broken", "expired"),
+            unreadable = setOf("partial", "broken"),
+        )
+        assertEquals(listOf("good"), plan.upload)
+        assertEquals(listOf("expired"), plan.delete)
+    }
+
 
     @Test
     fun push_uploadsChangedAndMissingMonths_deletesPrunedOnes() {
