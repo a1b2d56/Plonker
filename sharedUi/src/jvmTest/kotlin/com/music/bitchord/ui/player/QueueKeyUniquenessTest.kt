@@ -24,6 +24,39 @@ class QueueKeyUniquenessTest {
     }
 
     @Test
+    fun hiddenHistoryIsNotScannedWhenEntriesHaveIds() {
+        val queue = object : AbstractList<Song>() {
+            override val size = 10_000
+            var reads = 0
+            override fun get(index: Int): Song {
+                reads++
+                return song("track-$index", "entry-$index")
+            }
+        }
+        val tracks = splitQueue(queue, queue.lastIndex - 1)
+        assertEquals("autoplay_entry-9999", tracks.autoplay.single().key)
+        assertTrue("Read ${queue.reads} rows for just two displayed entries", queue.reads < 10)
+    }
+
+    @Test
+    fun fallbackKeysStillCountHiddenAndIdentifiedOccurrences() {
+        val queue = listOf(song("a", "first"), song("a", null), song("a", "now"), song("a", null))
+        assertEquals("autoplay_a#3", splitQueue(queue, 2).autoplay.single().key)
+        assertEquals("autoplay_a#3", splitQueue(queue, 2, showHistory = true).autoplay.single().key)
+    }
+
+    @Test
+    fun duplicateSuffixesSkipRealEntryIdsAndStayUniqueForLongRuns() {
+        val queue = listOf(song("now", "np"), song("a", "dup"), song("b", "dup~1")) +
+            List(3_000) { song("copy", "dup") } + song("c", "dup~1")
+        val keys = splitQueue(queue, 0).autoplay.map { it.key }
+        assertEquals("autoplay_dup~2", keys[2])
+        assertEquals("autoplay_dup~3001", keys[keys.lastIndex - 1])
+        assertEquals("autoplay_dup~1~1", keys.last())
+        assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test
     fun `unique entry ids keep their plain keys`() {
         val queue = listOf(song("now", "np", QueueTier.CONTEXT), song("a", "x"), song("b", "y"))
         assertEquals(listOf("autoplay_x", "autoplay_y"), splitQueue(queue, 0).autoplay.map { it.key })

@@ -56,9 +56,22 @@ class QueueSelectionTest {
         selection.start()
         selection.selectDuplicates(initial.duplicates())
         selection.toggle(initial.user.single())
+        assertEquals(2, selection.selectedCount)
         val changed = splitQueue(queue + second, 1)
         selection.retain(changed.selectable, changed.duplicates())
+        assertEquals(1, selection.selectedCount)
         assertEquals(changed.user, selection.selected(changed.selectable))
+    }
+
+    @Test
+    fun availabilityIncludesVisibleHistoryAndExcludesNowPlaying() {
+        val last = splitQueue(queue, queue.lastIndex)
+        assertFalse(last.hasSelectable)
+        val history = splitQueue(queue, queue.lastIndex, showHistory = true)
+        assertTrue(history.hasSelectable)
+        assertEquals(0, history.upcomingCount)
+        assertEquals(history.history, history.selectable)
+        assertTrue(splitQueue(queue, 1).hasSelectable)
     }
 
     @Test
@@ -76,8 +89,10 @@ class QueueSelectionTest {
         assertTrue(selection.selected(rows).isEmpty())
         selection.toggle(rows[0])
         selection.toggle(rows[2])
+        assertEquals(2, selection.selectedCount)
         assertEquals(listOf(rows[0], rows[2]), selection.selected(rows))
         selection.toggle(rows[0])
+        assertEquals(1, selection.selectedCount)
         assertEquals(listOf(rows[2]), selection.selected(rows))
     }
 
@@ -110,7 +125,9 @@ class QueueSelectionTest {
         val selection = QueueSelectionState()
         selection.start()
         selection.selectAll(rows)
+        assertEquals(rows.size, selection.selectedCount)
         selection.clear()
+        assertEquals(0, selection.selectedCount)
         assertFalse(selection.active)
         selection.start()
         assertTrue(selection.selected(rows).isEmpty())

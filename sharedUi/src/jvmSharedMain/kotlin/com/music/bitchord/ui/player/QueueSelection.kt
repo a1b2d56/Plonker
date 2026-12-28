@@ -63,6 +63,7 @@ internal class QueueSelectionState {
         private set
     private var keys by mutableStateOf(emptySet<String>())
     private var pickedAsCopies = emptySet<String>()
+    val selectedCount: Int get() = keys.size
 
     fun start() {
         active = true
@@ -146,7 +147,12 @@ data class QueueUndoNotice(
 
 /** The rows every Select action applies to: everything but what's playing. */
 internal val QueueTracks.selectable: List<QueueTrack>
-    get() = history + user + context + autoplay
+    get() = buildList(history.size + upcomingCount) {
+        addAll(history)
+        addAll(user)
+        addAll(context)
+        addAll(autoplay)
+    }
 
 @Composable
 internal fun QueueSelectionBar(

@@ -205,6 +205,9 @@ internal class QueueTracks(
     val autoplay: List<QueueTrack>,
     val history: List<QueueTrack> = emptyList(),
 ) {
+    val upcomingCount: Int get() = user.size + context.size + autoplay.size
+    val hasSelectable: Boolean get() = history.isNotEmpty() || upcomingCount > 0
+
     operator fun get(section: QueueSection): List<QueueTrack> = when (section) {
         QueueSection.USER -> user
         QueueSection.CONTEXT -> context
@@ -222,21 +225,31 @@ internal fun splitQueue(queue: List<Song>, currentIndex: Int, showHistory: Boole
     // Entries without one (a party's tracks, a queue restored from before ids
     // existed) fall back to the song plus how many times it has come up so far
     // — never its position, which changes on every swap and would end the drag.
-    val seen = HashMap<String, Int>()
-    val occurrence = IntArray(queue.size) { i ->
-        val id = queue[i].videoId
-        seen.getOrDefault(id, 0).also { seen[id] = it + 1 }
+    // Only a missing id needs this pass over the timeline, including hidden history.
+    val occurrence by lazy(LazyThreadSafetyMode.NONE) {
+        val seen = HashMap<String, Int>()
+        IntArray(queue.size) { i ->
+            val id = queue[i].videoId
+            seen.getOrDefault(id, 0).also { seen[id] = it + 1 }
+        }
     }
     // A lazy list throws on a repeated key, and two rows can share an entry id
     // (a queue restored twice, an add replayed); the repeat gets a suffix
     // instead of taking the whole player down.
-    val usedKeys = HashSet<String>()
+    val nextSuffix = HashMap<String, Int>()
     fun track(index: Int, prefix: String): QueueTrack {
         val song = queue[index]
         val base = prefix + "_" + (song.queueEntryId ?: "${song.videoId}#${occurrence[index]}")
         var key = base
-        var repeat = 1
-        while (!usedKeys.add(key)) key = base + "~" + repeat++
+        nextSuffix[base]?.let { next ->
+            // Resume after the last copy, skipping suffixes used by real entry ids.
+            var suffix = next
+            do {
+                key = "$base~${suffix++}"
+            } while (key in nextSuffix)
+            nextSuffix[base] = suffix
+        }
+        nextSuffix[key] = 1
         return QueueTrack(index, song, key)
     }
     val user = ArrayList<QueueTrack>()
@@ -339,14 +352,14 @@ internal fun InlineQueue(
     val haptics = rememberHaptics()
     // Owned here, not by the rows, so scrolling never drops a pick.
     val selection = remember { QueueSelectionState() }
-    val selectable = remember(tracks) { tracks.selectable }
     val selecting = selection.active
+    val selectable = remember(tracks, selecting) { if (selecting) tracks.selectable else emptyList() }
     var searching by remember(queueVisit, queueOpen) { mutableStateOf(false) }
     val copies = remember(tracks, selecting) { if (selecting) tracks.duplicates() else emptyList() }
     val addToPlaylist: ((Song) -> Unit)? = onAddRowsToPlaylist?.let { add -> { song -> add(listOf(song)) } }
     // Rows that left the queue leave the selection, and a party host taking the
     // controls ends it: the queue is theirs to edit then.
-    LaunchedEffect(selectable, copies, controlsLocked) {
+    LaunchedEffect(tracks, selecting, controlsLocked) {
         selection.retain(selectable, copies)
         if (controlsLocked) selection.clear()
     }
@@ -358,7 +371,7 @@ internal fun InlineQueue(
     val contextSong = tracks.context.firstOrNull()?.song
     // Continue Playing heads whichever section plays next, or says there is
     // nothing to come; the sections after it are headed by where they're from.
-    val nothingUpcoming = tracks.user.isEmpty() && tracks.context.isEmpty() && tracks.autoplay.isEmpty()
+    val nothingUpcoming = tracks.upcomingCount == 0
     val showAutoplaySection = !nothingUpcoming && (autoplayEnabled || tracks.autoplay.isNotEmpty())
     val primarySection = when {
         tracks.user.isNotEmpty() -> QueueSection.USER
@@ -410,8 +423,8 @@ internal fun InlineQueue(
         Spacer(Modifier.height(4.dp))
         QueueSelectionHeading(
             visible = selecting,
-            selectedCount = selection.selected(selectable).size,
-            canSelectAll = selectable.isNotEmpty(),
+            selectedCount = selection.selectedCount,
+            canSelectAll = tracks.hasSelectable,
             onSelectAll = { selection.selectAll(selectable) },
             onSelectCopies = if (copies.isEmpty()) null else ({ selection.selectDuplicates(copies) }),
             onClose = selection::clear,
@@ -462,7 +475,7 @@ internal fun InlineQueue(
                             subtitle = { QueueSummary(tracks, position, durationMs, repeatMode) },
                             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
                         ) {
-                            if (!selecting && selectable.isNotEmpty()) {
+                            if (!selecting && tracks.hasSelectable) {
                                 IconButton(onClick = {
                                     drag.held?.let { drag.end(it.key) }
                                     searching = true
@@ -497,7 +510,7 @@ internal fun InlineQueue(
                         sourceMaxLines = if (primarySection == null || primarySection == QueueSection.AUTOPLAY) Int.MAX_VALUE else 2,
                         modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
                     ) {
-                        if (!selecting && onRemoveRows != null && primarySection != null && selectable.isNotEmpty()) {
+                        if (!selecting && onRemoveRows != null && primarySection != null && tracks.hasSelectable) {
                             QueueHeaderButton(
                                 text = stringResource(Res.string.queue_select),
                                 enabled = !controlsLocked,
@@ -552,7 +565,7 @@ internal fun InlineQueue(
         QueueUndoBar(undoNotice.takeUnless { selecting }, reduceAnimation)
         QueueSelectionBar(
             visible = selecting,
-            selectedCount = selection.selected(selectable).size,
+            selectedCount = selection.selectedCount,
             reduceAnimation = reduceAnimation,
             canAddToPlaylist = onAddRowsToPlaylist != null,
             canDownload = onDownloadRows != null,
