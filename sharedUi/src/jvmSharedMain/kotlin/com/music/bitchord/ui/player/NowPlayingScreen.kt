@@ -3923,7 +3923,8 @@ fun NowPlayingScreen(
                                 InlineQueue(
                                     queue = queue,
                                     currentIndex = queueIndex,
-                                    position = position,
+                                    // Keep the panel warm without ticking its time-left label off screen.
+                                    position = position.takeIf { queuePanelVisible },
                                     durationMs = durationMs,
                                     autoplayEnabled = autoplayEnabled,
                                     controlsLocked = controlsLocked,

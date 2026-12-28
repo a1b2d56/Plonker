@@ -3,9 +3,12 @@ package com.music.bitchord.ui.player
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import com.music.bitchord.data.model.durationMillis
@@ -13,6 +16,8 @@ import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.queue_time_left
 import com.music.bitchord.sharedui.resources.up_next
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 /** Duration of the loaded music, excluding history and any future AutoPlay additions. */
@@ -26,7 +31,7 @@ internal data class QueueTiming(val count: Int, val upcomingMs: Long?) {
 }
 
 internal fun QueueTracks.timing(): QueueTiming {
-    val count = user.size + context.size + autoplay.size
+    val count = upcomingCount
     var total = 0L
     for (section in QueueSection.entries) {
         for (row in this[section]) {
@@ -41,18 +46,26 @@ internal fun QueueTracks.timing(): QueueTiming {
 
 @Composable
 internal fun QueueSummary(tracks: QueueTracks, position: PlaybackPosition?, durationMs: Long, repeatMode: Int) {
-    val timing = remember(tracks) { tracks.timing() }
-    if (timing.count == 0) return
-    val remaining by remember(timing, position, durationMs, repeatMode) {
+    if (tracks.upcomingCount == 0) return
+    // Show the count immediately. Never carry a previous queue's time across an edit.
+    var timing by remember(tracks) { mutableStateOf<QueueTiming?>(null) }
+    val showTime = position != null && durationMs > 0L && repeatMode == RepeatModes.OFF
+    LaunchedEffect(tracks, showTime) {
+        if (showTime && timing == null) {
+            timing = withContext(Dispatchers.Default) { tracks.timing() }
+        }
+    }
+    val remaining by remember(tracks, position, durationMs, showTime) {
         derivedStateOf {
-            if (position == null || repeatMode != RepeatModes.OFF) null
-            else timing.remainingMs(position.positionMs, durationMs)?.let { ms ->
+            val total = timing
+            if (!showTime || total?.upcomingMs == null) null
+            else total.remainingMs(position.positionMs, durationMs)?.let { ms ->
                 // Only invalidate this label once per second, even on a fast playhead.
                 remainingShownMs(0L, ms)
             }
         }
     }
-    val count = stringResource(Res.string.up_next) + " · " + timing.count
+    val count = stringResource(Res.string.up_next) + " · " + tracks.upcomingCount
     val timeLeft = remaining?.let { ms ->
         val time = scrubberEndTime(0L, ms, showTotal = true)
         stringResource(Res.string.queue_time_left, time)
