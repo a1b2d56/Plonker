@@ -47,6 +47,7 @@ import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -125,6 +126,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -250,13 +252,6 @@ private val RELEASE_ACTION_GAP = 14.dp
 /** Past this the Play pill stops growing, so a tablet doesn't get a bar. */
 private val RELEASE_ACTIONS_MAX_WIDTH = 420.dp
 
-/**
- * Where the search field sits once it is open — directly under the header,
- * which is item zero. The one place that has to know, so that opening the
- * search can carry the page up to it.
- */
-private const val SEARCH_ITEM_INDEX = 1
-
 /** The inset the header text and the action pills share. */
 private val HEADER_GUTTER = PAGE_GUTTER + 8.dp
 
@@ -346,7 +341,7 @@ fun DetailScreen(
      */
     onSectionItemLongPress: ((ShelfItem) -> Unit)? = null,
     /**
-     * Whether the filter box is open under the header. Owned by the caller
+     * Whether the filter is pinned below the top bar. Owned by the caller
      * because the control that opens it sits in the top bar, beside the sort
      * and overflow buttons, not on this page.
      */
@@ -464,18 +459,7 @@ fun DetailScreen(
         keyColors = if (disableArtistVideo) appleArt?.stillKeyColors else appleArt?.keyColors(),
     )
 
-    // Narrowing the running order in place — the release equivalent of the
-    // filter box on the Local Music tab, and the one thing a long track list
-    // needs that scrolling can't give it. [searching] says whether it is open;
-    // the text itself is the page's, and goes when the box does: a filter left
-    // on an album that was closed and reopened would be a page that appears to
-    // have lost most of its tracks.
-    var query by rememberSaveable(page.browseId) { mutableStateOf("") }
-    // Whether the field still owes the keyboard an appearance. Held here rather
-    // than in the field, which is a row in a lazy list: scrolled out of sight it
-    // is disposed, and a field that asks for focus every time it is composed
-    // would throw the keyboard back up each time it scrolled into view.
-    var focusSearch by remember(page.browseId) { mutableStateOf(false) }
+    var query by rememberSaveable(page.browseId, searching) { mutableStateOf("") }
     val closeSearch = { onSearchingChange(false) }
     // Back closes the search first — this handler is registered after the one
     // that pops the page, so it is the one that answers while it's enabled.
@@ -546,24 +530,18 @@ fun DetailScreen(
         if (isArtist) canvas = artistVideo?.takeIf { canvasEnabled && !disableArtistVideo }?.let { CanvasArtwork(url = it) }
     }
 
-    // Opening the search carries the page up to it, so the field lands just
-    // clear of the frosted bar with the tracks under it rather than at the foot
-    // of a screen still filled with artwork. Done as an effect rather than in
-    // the tap, so the row it scrolls to is already in the list by the time it
-    // runs.
-    val searchStop = with(LocalDensity.current) { topBarContentPadding().roundToPx() }
-    val reduceMotion = rememberReduceMotion()
-    LaunchedEffect(searching, page.browseId) {
-        if (searching) {
-            // Let the list reach the field before the IME changes the viewport.
-            if (reduceMotion) listState.scrollToItem(SEARCH_ITEM_INDEX, -searchStop)
-            else listState.animateScrollToItem(SEARCH_ITEM_INDEX, -searchStop)
-            focusSearch = true
-        } else {
-            focusSearch = false
-            query = ""
+    // Results start at the first match. Closing search restores the page's own anchor.
+    val showSearch = searching && reorder == null
+    val visibleListState = if (showSearch) {
+        remember(page.browseId, query, folderState?.tab) { LazyListState() }
+    } else listState
+    if (showSearch) {
+        val focusManager = LocalFocusManager.current
+        LaunchedEffect(visibleListState.isScrollInProgress, folderState?.selecting) {
+            if (visibleListState.isScrollInProgress || folderState?.selecting == true) focusManager.clearFocus()
         }
     }
+    val reduceMotion = rememberReduceMotion()
 
     val pace = rememberMotionPace()
     val songsLoadedAlpha = rememberMornyeLoadedAlphaState(page.songs)
@@ -593,7 +571,9 @@ fun DetailScreen(
             // dissolve, so it takes the same [ArtworkPalette.background] the
             // bars at either end of the screen are already fading into.
             val pageColor = if (isArtist) palette.wash else palette.background
-            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+            DetailPageBody(pageColor, showSearch, query, onQueryChange = { query = it }) {
+                val toolsTop = if (showSearch) 0.dp else topBarContentPadding()
+                val selectionInset = if (showSearch && folderState?.selecting == true) 56.dp else 0.dp
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in
                 // landscape is the *whole* window. Straight off that width, the ratio hands back
@@ -677,9 +657,10 @@ fun DetailScreen(
                 if (reorder != null) {
                     reorder(palette)
                 } else LazyColumn(
-                    state = listState,
+                    state = visibleListState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(top = selectionInset)
                         .nestedScroll(heroPullConnection)
                         .then(
                             if (folder != null && folder.viewType == LibraryViewType.GRID) {
@@ -692,7 +673,7 @@ fun DetailScreen(
                     // a release header clears the bar itself, see [ReleaseHeader].
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                 ) {
-            item(key = "header") {
+            if (!showSearch) item(key = "header") {
                 if (isArtist) {
                     ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
                 } else {
@@ -720,17 +701,6 @@ fun DetailScreen(
                         monthlyListenerCount = page.monthlyListenerCount,
                         palette = palette,
                         centered = true,
-                    )
-                }
-            }
-
-            if (searching) {
-                item(key = "search") {
-                    DetailSearchField(
-                        query = query,
-                        onQueryChange = { query = it },
-                        autoFocus = focusSearch,
-                        onFocused = { focusSearch = false },
                     )
                 }
             }
@@ -818,7 +788,7 @@ fun DetailScreen(
                     }
                 }
             }
-            if (!isArtist) aboutItem()
+            if (!isArtist && !showSearch) aboutItem()
 
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
@@ -976,7 +946,7 @@ fun DetailScreen(
             // Albums / Singles & EPs carousels (artist pages).
             // Shelves and their cards are keyed with their index too: a title
             // or an item can repeat, and a repeated key crashes the list.
-            itemsIndexed(page.sections, key = { index, shelf -> "shelf:${shelf.title}_$index" }) { _, shelf ->
+            if (!showSearch) itemsIndexed(page.sections, key = { index, shelf -> "shelf:${shelf.title}_$index" }) { _, shelf ->
                 val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
                 val displayItems = remember(shelf.items) {
                     if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
@@ -1020,42 +990,43 @@ fun DetailScreen(
                     ) { -it } + fadeOut(MornyeMotion.effectsFastSpring(pace = pace, reduceMotion = reduceMotion)),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = topBarContentPadding(), start = PAGE_GUTTER, end = PAGE_GUTTER),
+                        .padding(top = toolsTop, start = PAGE_GUTTER, end = PAGE_GUTTER),
                 ) {
                     if (folder != null && folderState != null) {
                         LocalFolderSelectionBar(
                             folder = folder,
                             state = folderState,
                             songs = songs,
+                            visibleSongs = queue,
+                            visibleGroups = folderGroups,
                         )
                     }
                 }
 
                 if (folder != null && reorder == null) {
                     FastScrollBar(
-                        state = listState,
+                        state = visibleListState,
                         contentDescription = stringResource(R.string.local_music),
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
                             .padding(
-                                top = topBarContentPadding(),
+                                top = toolsTop + selectionInset,
                                 bottom = contentPadding.calculateBottomPadding(),
                             ),
                     )
                 }
-
+            }
+        } else {
+            ArtistShelfGridPage(
+                shelf = targetShelf,
+                palette = palette,
+                onItemClick = onSectionItemClick,
+                onItemLongPress = onSectionItemLongPress,
+                contentPadding = contentPadding,
+            )
+        }
     }
-} else {
-    ArtistShelfGridPage(
-        shelf = targetShelf,
-        palette = palette,
-        onItemClick = onSectionItemClick,
-        onItemLongPress = onSectionItemLongPress,
-        contentPadding = contentPadding,
-    )
-}
-}
 }
 
 /**
@@ -1345,29 +1316,32 @@ private fun ReleaseHeader(
     }
 }
 
-/** Use the same search capsule as Settings, filtering the current list as the user types. */
+/** Keep the field outside the lazy list so scrolling never disposes it or moves it under the bar. */
 @Composable
-private fun DetailSearchField(
+private fun DetailPageBody(
+    color: Color,
+    showSearch: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
-    autoFocus: Boolean,
-    onFocused: () -> Unit,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(autoFocus) {
-        if (autoFocus) {
-            focus.requestFocus()
-            onFocused()
+    Column(Modifier.fillMaxSize().background(color)) {
+        if (showSearch) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            SearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSubmit = {},
+                focusRequester = focus,
+                placeholder = stringResource(R.string.search_this_list),
+                modifier = Modifier.padding(
+                    start = PAGE_GUTTER, end = PAGE_GUTTER, top = topBarContentPadding(), bottom = 10.dp,
+                ),
+            )
         }
+        BoxWithConstraints(Modifier.fillMaxSize(), content = content)
     }
-    SearchField(
-        query = query,
-        onQueryChange = onQueryChange,
-        onSubmit = {},
-        focusRequester = focus,
-        placeholder = stringResource(R.string.search_this_list),
-        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 10.dp),
-    )
 }
 
 internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort) {

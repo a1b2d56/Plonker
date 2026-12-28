@@ -3325,7 +3325,7 @@ private fun BitChordApp(
                             visualRoute == AppRoute.Replay -> replayScrolled
                             visualRoute != null -> true
                             visualDetail != null && visualDetailActiveShelf != null -> true
-                            visualDetail != null -> detailScrolled
+                            visualDetail != null -> detailSearching || detailScrolled
                             selectedMoodGenre != null && visualTab == TAB_EXPLORE -> true
                             else -> scrolled || visualTab == TAB_SEARCH
                         }

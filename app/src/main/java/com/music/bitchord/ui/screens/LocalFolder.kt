@@ -203,8 +203,8 @@ class LocalFolderState {
 
     var selectedIds by mutableStateOf<Set<String>>(emptySet())
         private set
-    var selectedGroups by mutableStateOf<Set<String>>(emptySet())
-        private set
+    private var groupMembers by mutableStateOf<Map<String, Set<String>>>(emptyMap())
+    val selectedGroups: Set<String> get() = groupMembers.keys
     val selecting: Boolean get() = selectedIds.isNotEmpty()
 
     fun select(song: Song) {
@@ -212,30 +212,32 @@ class LocalFolderState {
     }
 
     fun toggle(song: Song) {
-        selectedIds = if (song.videoId in selectedIds) selectedIds - song.videoId else selectedIds + song.videoId
+        if (song.videoId !in selectedIds) return select(song)
+        selectedIds = selectedIds - song.videoId
+        groupMembers = groupMembers.filterValues { song.videoId !in it }
     }
 
     fun select(group: LocalGroup) {
-        selectedGroups = selectedGroups + group.browseId
-        selectedIds = selectedIds + group.songs.map { it.videoId }
+        selectAll(group.songs, listOf(group))
     }
 
     fun toggle(group: LocalGroup) {
-        if (group.browseId in selectedGroups) {
-            selectedGroups = selectedGroups - group.browseId
-            selectedIds = selectedIds - group.songs.mapTo(HashSet()) { it.videoId }
-        } else {
-            select(group)
-        }
+        val removed = groupMembers[group.browseId] ?: return select(group)
+        groupMembers = groupMembers - group.browseId
+        // A track can belong to two selected releases.
+        selectedIds = (selectedIds - removed) + groupMembers.values.flatten()
     }
 
-    fun selectAll(songs: List<Song>) {
-        selectedIds = songs.mapTo(linkedSetOf()) { it.videoId }
+    fun selectAll(songs: List<Song>, groups: List<LocalGroup> = emptyList()) {
+        selectedIds = selectedIds + songs.map { it.videoId }
+        groupMembers = groupMembers + groups.filter { it.type != BrowseType.OTHER }.associate { group ->
+            group.browseId to group.songs.mapTo(HashSet()) { it.videoId }
+        }
     }
 
     fun clear() {
         selectedIds = emptySet()
-        selectedGroups = emptySet()
+        groupMembers = emptyMap()
     }
 }
 
@@ -888,14 +890,19 @@ private fun TrailingGlyph(selected: Boolean, palette: ArtworkPalette) {
 internal fun LocalFolderSelectionBar(
     folder: LocalFolder,
     state: LocalFolderState,
-    /** Every track in the folder, for Select all and to resolve the selection against. */
+    /** Resolve existing picks against the full folder even after the query changes. */
     songs: List<Song>,
+    visibleSongs: List<Song>,
+    visibleGroups: List<LocalGroup>,
     modifier: Modifier = Modifier,
 ) {
     val pace = rememberMotionPace()
     val reduceMotion = rememberReduceMotion()
     val count = state.selectedIds.size
-    val allSelected = songs.isNotEmpty() && songs.all { it.videoId in state.selectedIds }
+    val selectable = remember(state.tab, visibleSongs, visibleGroups) {
+        if (state.tab == LocalFolderTab.SONGS) visibleSongs else visibleGroups.flatMap { it.songs }
+    }
+    val canSelectMore = selectable.any { it.videoId !in state.selectedIds }
     fun chosen() = songs.filter { it.videoId in state.selectedIds }.also { state.clear() }
     val shape = RoundedCornerShape(14.dp)
     val dark = isSystemInDarkTheme()
@@ -911,7 +918,7 @@ internal fun LocalFolderSelectionBar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { state.selectAll(songs) }, enabled = !allSelected) {
+        IconButton(onClick = { state.selectAll(selectable, visibleGroups) }, enabled = canSelectMore) {
             Icon(
                 Icons.Rounded.Check,
                 contentDescription = stringResource(R.string.select_all),
