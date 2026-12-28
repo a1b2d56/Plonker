@@ -55,6 +55,7 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.ShelfRow
 import com.music.bitchord.ui.components.SignInBanner
+import com.music.bitchord.ui.components.LocalPlayingBarsMotion
 import com.music.bitchord.ui.components.cardZoomSource
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.feedSkeleton
@@ -128,7 +129,12 @@ fun MixesScreen(
             // Every mix here is made from an account's listening; signed out
             // there is nothing to show but the way in.
             if (!signedIn) {
-                item(key = "sign-in") { SignInBanner(onSignIn = onSignIn) }
+                item(key = "sign-in") {
+                    SignInBanner(
+                        onSignIn = onSignIn,
+                        motion = LocalPlayingBarsMotion.current && !listState.isScrollInProgress,
+                    )
+                }
                 return@LazyColumn
             }
             when (state) {

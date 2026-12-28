@@ -8,7 +8,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,12 +21,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.toArgb
 import coil3.compose.LocalPlatformContext
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
@@ -127,17 +131,18 @@ fun MeshGradientBackground(
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
-    val tuned = (palette.colors.ifEmpty { FallbackColors } + FallbackColors)
-        .take(4)
-        .map { it.tuned() }
+    val tuned = remember(palette) {
+        (palette.colors.ifEmpty { FallbackColors } + FallbackColors).take(4).map { it.tuned() }
+    }
 
     // Each colour slot crossfades independently when the track (palette) changes,
     // unless "reduce animation" is on, in which case colours snap straight to target.
     val colorSpec: AnimationSpec<Color> = if (reduceAnimation || !animated) snap() else tween(colorFadeMillis)
     val animatedColors = tuned.mapIndexed { index, color ->
-        animateColorAsState(color, colorSpec, label = "meshColor$index").value
+        animateColorAsState(color, colorSpec, label = "meshColor$index")
     }
-    val baseColor by animateColorAsState(tuned.first().dimmed(), colorSpec, label = "meshBase")
+    val baseColor by animateColorAsState(remember(tuned) { tuned.first().dimmed() }, colorSpec, label = "meshBase")
+    val sample = if (blurRadius >= 16.dp) 3 else 1
 
     // Read in the draw lambda, not here: an Animatable read during draw
     // invalidates only the drawing, leaving composition out of the loop.
@@ -185,29 +190,29 @@ fun MeshGradientBackground(
                 scaleX = 1.3f
                 scaleY = 1.3f
             }
-            .background(baseColor)
-            .blur(blurRadius)
-            // The drift moves every frame for as long as the player is up, so
-            // nothing is built per frame: each blob's gradient is made once per
-            // size and palette, centred on the origin, and the canvas is moved
-            // under it instead. Only `phase` is read in the draw, so a drift
-            // frame is a redraw and never a rebuild.
+            .meshResolution(sample)
+            .drawBehind { drawRect(baseColor) }
+            .blur(blurRadius / sample.toFloat())
+            // Each blob has the same falloff. Tint a single cached mask during a
+            // palette fade instead of rebuilding four radial gradients per frame.
             .drawWithCache {
                 val radius = size.maxDimension * 0.62f
-                val blobs = Array(animatedColors.size) { index ->
-                    // Along smootherstep rather than a straight falloff: a straight
-                    // one stops dead at the rim, and that corner showed as a ring
-                    // where each blob ended, even through the blur.
-                    blobBrush(animatedColors[index], radius)
-                }
+                val mask = blobBrush(Color.White, radius)
+                val previous = Array(animatedColors.size) { Color.Unspecified }
+                val tints = arrayOfNulls<ColorFilter>(animatedColors.size)
                 onDrawBehind {
                     val drift = phase.value
-                    for (index in blobs.indices) {
+                    for (index in animatedColors.indices) {
+                        val color = animatedColors[index].value
+                        if (color != previous[index]) {
+                            previous[index] = color
+                            tints[index] = ColorFilter.tint(color)
+                        }
                         val speed = MeshSpeeds[index]
                         val x = (MeshAnchorX[index] + 0.16f * cos(drift * speed + index * 1.7f)) * size.width
                         val y = (MeshAnchorY[index] + 0.16f * sin(drift * speed * 0.9f + index * 2.3f)) * size.height
                         translate(left = x, top = y) {
-                            drawCircle(brush = blobs[index], radius = radius, center = Offset.Zero)
+                            drawCircle(brush = mask, radius = radius, center = Offset.Zero, colorFilter = tints[index])
                         }
                     }
                     // Gentle scrim so white text stays legible over bright art.
@@ -215,6 +220,30 @@ fun MeshGradientBackground(
                 }
             },
     )
+}
+
+/** Only the blurred backdrop is sampled at reduced resolution. Its parent and foreground stay full size. */
+private fun Modifier.meshResolution(sample: Int): Modifier {
+    if (sample == 1) return this
+    return layout { measurable, constraints ->
+        if (!constraints.hasFixedWidth || !constraints.hasFixedHeight ||
+            constraints.maxWidth == 0 || constraints.maxHeight == 0
+        ) {
+            val child = measurable.measure(constraints)
+            layout(child.width, child.height) { child.place(0, 0) }
+        } else {
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val child = measurable.measure(Constraints.fixed((width + sample - 1) / sample, (height + sample - 1) / sample))
+            layout(width, height) {
+                child.placeWithLayer(0, 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = width.toFloat() / child.width
+                    scaleY = height.toFloat() / child.height
+                }
+            }
+        }
+    }
 }
 
 /** Where each blob drifts around, as fractions of the backdrop, and how fast. */

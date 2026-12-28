@@ -94,6 +94,7 @@ import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.SignInBanner
+import com.music.bitchord.ui.components.LocalPlayingBarsMotion
 import com.music.bitchord.ui.components.feedMoreSkeleton
 import com.music.bitchord.ui.components.feedSkeleton
 import com.music.bitchord.ui.components.recentlyPlayedSkeleton
@@ -1017,6 +1018,7 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
             palette = palette,
             trackKey = trackKey,
             continuous = true,
+            paused = !LocalPlayingBarsMotion.current || !LocalArtworkMotion.current || LocalArtworkScrolling.current(),
             blurRadius = 24.dp,
         )
         Icon(
@@ -1068,6 +1070,7 @@ internal fun ShelfCard(
                         palette = palette,
                         trackKey = "local:downloads",
                         continuous = true,
+                        paused = !LocalPlayingBarsMotion.current || !LocalArtworkMotion.current || LocalArtworkScrolling.current(),
                         blurRadius = 24.dp,
                     )
                     Icon(

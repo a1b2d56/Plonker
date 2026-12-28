@@ -587,7 +587,6 @@ private fun BitChordApp(
     // bars, which follow this.
     val appForeground = com.music.bitchord.ui.rememberIsForeground()
     val reduceDecoration by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
-    val artworkMotion = appForeground && !showNowPlaying && !reduceDecoration
     // Top Picks turns over each hour; coming back to the app after a
     // turn-over is an open too.
     LaunchedEffect(appForeground) {
@@ -855,6 +854,9 @@ private fun BitChordApp(
     val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
     onboardingShown.targetState = !onboardingComplete
     val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
+    // The underlying tab stays mounted behind these full-screen surfaces.
+    val artworkMotion = appForeground && !showNowPlaying && !reduceDecoration &&
+        !onboardingVisible && !isSettingsSheetPresented
 
     // ---- Navigation ----
     // One back stack for every page: the routes pushed over the tabs, and the
@@ -3079,7 +3081,7 @@ private fun BitChordApp(
                                 viewModel = viewModel, navigator = navigator, alerts = alerts, overlays = overlays, actions = tabActions,
                                 visibleHomeState = visibleHomeState, homeListState = homeListState, homePull = homePull,
                                 player = player, signedIn = signedIn,
-                                artworkMotion = artworkMotion, listPadding = listPadding,
+                                artworkMotion = barsMotion, listPadding = listPadding,
                                 replayYear = replayYearBadge,
                             )
                             TAB_EXPLORE -> ExploreTab(
