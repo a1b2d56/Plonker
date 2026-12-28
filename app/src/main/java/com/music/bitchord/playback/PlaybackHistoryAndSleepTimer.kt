@@ -171,6 +171,7 @@ internal class PlaybackHistoryAndSleepTimer(
 
     /** The last track finished with nothing after it. */
     fun onQueueEnded(exoPlayer: ExoPlayer) {
+        scrobbleManager?.onSongStop()
         // The queue ran dry, so no transition will ever close the last
         // track out. Without this its history entry keeps whatever
         // watchtime the 30-second sampler happened to have reported and

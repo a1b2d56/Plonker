@@ -132,7 +132,7 @@ object ScrobbleRetry {
         val box = requireOutbox()
         if (account.isBlank() || box == null) return
         val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
-        val durationSeconds = durationMs?.takeIf { it > 0 }?.div(1000)?.toInt()
+        val durationSeconds = song.scrobbleSeconds(durationMs)
         val listenedAt = clampListenedAt(startMs / 1000L)
         val queued =
             withContext(Dispatchers.IO) {

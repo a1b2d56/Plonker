@@ -36,7 +36,7 @@ object ListenBrainzManager {
         primaryArtistOnly: Boolean = false,
     ): Boolean {
         if (token.isBlank() || song == null) return false
-        val durationMs = durationMsOverride ?: parseDurationMs(song.durationText)
+        val durationMs = song.scrobbleDurationMs(durationMsOverride)
         val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
         val metadata = trackMetadata(artist, song.title, song.albumName, durationMs, "\"position_ms\":$positionMs,")
         val bodyJson = "{\"listen_type\":\"playing_now\",\"payload\":[{$metadata}]}"
@@ -52,14 +52,13 @@ object ListenBrainzManager {
         primaryArtistOnly: Boolean = false,
     ): Boolean {
         if (token.isBlank() || song == null) return false
-        val durationMs = durationMsOverride ?: parseDurationMs(song.durationText)
         val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
         return submitListen(
             token = token,
             artist = artist,
             track = song.title,
             album = song.albumName,
-            durationSeconds = durationMs.takeIf { it > 0 }?.div(1000)?.toInt(),
+            durationSeconds = song.scrobbleSeconds(durationMsOverride),
             startMs = startMs,
             endMs = endMs,
             listenedAtSeconds = startMs / 1000L,
@@ -127,7 +126,6 @@ object ListenBrainzManager {
     ): Int =
         withContext(Dispatchers.IO) {
             try {
-                Log.d(TAG, "$label: $bodyJson")
                 val body = bodyJson.toRequestBody("application/json".toMediaType())
                 val request =
                     Request
@@ -142,8 +140,7 @@ object ListenBrainzManager {
                     if (resp.isSuccessful) {
                         Log.d(TAG, "$label submitted")
                     } else {
-                        val bodyText = try { resp.body.string() } catch (_: Exception) { "" }
-                        Log.w(TAG, "$label submit failed: ${resp.code} - $bodyText")
+                        Log.w(TAG, "$label submit failed: ${resp.code}")
                     }
                     resp.code
                 }
@@ -152,15 +149,6 @@ object ListenBrainzManager {
                 HTTP_TRANSPORT_FAILURE
             }
         }
-
-    private fun parseDurationMs(text: String?): Long {
-        if (text == null) return 0L
-        val parts = text.split(":")
-        if (parts.size != 2) return 0L
-        val minutes = parts[0].toLongOrNull() ?: return 0L
-        val seconds = parts[1].toLongOrNull() ?: return 0L
-        return (minutes * 60 + seconds) * 1000
-    }
 
     /**
      * A JSON string body for [s]: every control character escaped, not only
