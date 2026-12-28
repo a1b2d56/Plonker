@@ -1,6 +1,8 @@
 package com.music.bitchord.data.sources
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.model.durationSecondsOrNull
 import kotlin.math.abs
 import java.text.Normalizer
 import java.util.Locale
@@ -807,11 +809,7 @@ object TrackMatcher {
     }
 
     /** "3:45" or "1:02:03" as whole seconds; null for anything else. */
-    fun secondsOf(text: String?): Int? {
-        val parts = text?.trim()?.split(':')?.takeIf { it.size in 2..3 } ?: return null
-        val numbers = parts.map { it.trim().toIntOrNull() ?: return null }
-        return numbers.fold(0) { total, part -> total * 60 + part }.takeIf { it > 0 }
-    }
+    fun secondsOf(text: String?): Int? = durationSecondsOrNull(text.durationMillis())
 
     // ── Context ─────────────────────────────────────────────────────────────
 

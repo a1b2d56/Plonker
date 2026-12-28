@@ -13,6 +13,20 @@ class ModelsTest {
     }
 
     @Test
+    fun durationSupportsLongMixesButRejectsInvalidFieldsAndOverflow() {
+        assertEquals(4_500_000L, "75:00".durationMillis())
+        assertEquals(4_500_000L, " 1 : 15 : 00 ".durationMillis())
+        for (invalid in listOf("1:-10", "1:60", "1:60:00", "1::20", "2:10:10:3",
+            "9223372036854775807:00", "2562047788016:00:00")) {
+            assertEquals(0L, invalid.durationMillis(), invalid)
+        }
+        assertEquals(3_723, durationSecondsOrNull("1:02:03".durationMillis()))
+        assertEquals(null, durationSecondsOrNull(999))
+        assertEquals(Int.MAX_VALUE, durationSecondsOrNull(Int.MAX_VALUE * 1000L))
+        assertEquals(null, durationSecondsOrNull((Int.MAX_VALUE + 1L) * 1000L))
+    }
+
+    @Test
     fun artworkSizeHintIsSharedAcrossTargets() {
         assertEquals(
             "https://example.test/w720-h720.jpg",
