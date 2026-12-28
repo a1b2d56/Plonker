@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,25 +28,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.data.model.MusicSearchIndex
 import com.music.bitchord.data.model.musicSearchText
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.SearchField
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.music.bitchord.ui.components.rememberMusicMatches
 import org.jetbrains.compose.resources.stringResource
 
 /** Index only visible entries, preserving their original keys and timeline positions. */
-internal class QueueSearchIndex(val tracks: QueueTracks) {
-    private val rows = buildList {
-        addAll(tracks.history)
-        tracks.nowPlaying?.let { add(it) }
-        for (section in QueueSection.entries) addAll(tracks[section])
+internal fun QueueTracks.searchRows(): List<QueueTrack> =
+    buildList(history.size + upcomingCount + 1) {
+        addAll(history)
+        nowPlaying?.let { add(it) }
+        for (section in QueueSection.entries) addAll(this@searchRows[section])
     }
-    private val index = MusicSearchIndex(rows) { it.song.musicSearchText() }
-
-    fun matching(query: String): List<QueueTrack> = index.matching(query)
-}
 
 /** Search has its own list state so cancelling leaves the original queue at the same row. */
 @Composable
@@ -86,11 +79,8 @@ private fun QueueSearchPane(
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
-    val index by produceState<QueueSearchIndex?>(null, tracks) {
-        value = withContext(Dispatchers.Default) { QueueSearchIndex(tracks) }
-    }
-    // A queue change invalidates every old timeline index, even during a search.
-    val results = remember(index, tracks, query) { index?.takeIf { it.tracks === tracks }?.matching(query) }
+    val rows = remember(tracks) { tracks.searchRows() }
+    val results = rememberMusicMatches(rows, enabled = true, query = query) { it.song.musicSearchText() }
     val list = remember(query) { LazyListState() }
     val scroll = remember(list) { keepScrollInList(list) }
     LaunchedEffect(Unit) { focus.requestFocus() }

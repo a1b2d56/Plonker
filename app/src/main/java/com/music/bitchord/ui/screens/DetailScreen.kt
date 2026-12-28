@@ -28,8 +28,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.music.bitchord.ui.components.rememberPinchGridState
 import com.music.bitchord.ui.motion.MornyeMotion
 import com.music.bitchord.ui.motion.mornyeLoadedReveal
@@ -156,7 +154,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.model.MusicSearchIndex
+import com.music.bitchord.ui.components.rememberMusicMatches
 import com.music.bitchord.data.model.musicSearchText
 import com.music.bitchord.data.sortedForLibrary
 import com.music.bitchord.data.useTrackTags
@@ -1379,23 +1377,6 @@ internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort
             }.thenByDescending { (position, _) -> position },
         )
         .map { it.value }
-}
-
-/** Precompute folded metadata off the UI thread while the keyboard opens. Null means indexing. */
-@Composable
-internal fun <T> rememberMusicMatches(
-    rows: List<T>,
-    enabled: Boolean,
-    query: String,
-    text: (T) -> String,
-): List<T>? {
-    if (!enabled || rows.isEmpty()) return rows
-    var index by remember(rows) { mutableStateOf<MusicSearchIndex<T>?>(null) }
-    LaunchedEffect(rows) {
-        index = withContext(Dispatchers.Default) { MusicSearchIndex(rows, text) }
-    }
-    if (query.isBlank()) return rows
-    return remember(index, query) { index?.matching(query) }
 }
 
 /**

@@ -1,14 +1,29 @@
 package com.music.bitchord.data.model
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
 /** One index per ordered snapshot. Keep duplicate tracks and the caller's original row identities. */
 class MusicSearchIndex<T>(private val rows: List<T>, text: (T) -> String) {
     private val terms = rows.map { musicSearchTerm(text(it)) }
 
-    fun matching(query: String): List<T> {
+    fun matching(query: String): List<T> = findMatches(query) {}
+
+    suspend fun matchingInBackground(query: String): List<T> = withContext(Dispatchers.Default) {
+        findMatches(query) { ensureActive() }
+    }
+
+    private inline fun findMatches(query: String, checkActive: () -> Unit): List<T> {
+        if (query.isBlank()) return rows
         val search = musicSearchTerm(query)
         if (search.isEmpty()) return rows
         val words = search.split(' ')
-        return rows.filterIndexed { index, _ -> words.all { it in terms[index] } }
+        return rows.filterIndexed { index, _ ->
+            if (index % 128 == 0) checkActive()
+            val term = terms[index]
+            words.all { it in term }
+        }
     }
 }
 
