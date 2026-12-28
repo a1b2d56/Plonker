@@ -288,12 +288,12 @@ internal class SessionCallback(
             // An expired row throws here; onSetMediaItems reports it and the
             // failed future keeps the active queue.
             val (list, index) = try {
-                if (shuffleAll) library.autoShuffleSelection(selected!!.mediaId) else library.autoBrowseSelection(selected!!.mediaId)
+                if (shuffleAll) library.autoShuffleSelection(selected.mediaId) else library.autoBrowseSelection(selected.mediaId)
             } catch (expired: ExpiredBrowseContextException) {
                 // A row from a list this run no longer holds: the Google app's "For you"
                 // card keeps rows across restarts. Its list is loaded again, and the same
                 // row played from that.
-                val fresh = library.refreshedRow(mediaSession, controller, selected!!.mediaId) ?: throw expired
+                val fresh = library.refreshedRow(mediaSession, controller, selected.mediaId) ?: throw expired
                 return setMediaItemsFor(mediaSession, controller, listOf(fresh), 0, startPositionMs)
             }
             require(!list.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
