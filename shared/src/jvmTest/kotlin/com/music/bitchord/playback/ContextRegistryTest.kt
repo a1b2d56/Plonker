@@ -91,6 +91,42 @@ class ContextRegistryTest {
     }
 
     @Test
+    fun filteredPageAdvancesWithoutAddingHiddenRowsOrLosingTheNextTrack() {
+        val snapshots = mutableListOf<ContextSnapshot>()
+        val registry = ContextRegistry { snapshots += it }
+        registry.register("context", "mix", "VLmix", listOf(song("a")), "explicit")
+        val skipped = registry.complete(
+            assertNotNull(registry.claimContinuation()),
+            ContinuationPage(emptyList(), "clean", filteredEmpty = true),
+        )
+        assertEquals(ContinuationResultStatus.COMPLETED, skipped.status)
+        assertTrue(skipped.addedSongs.isEmpty())
+        assertEquals("clean", snapshots.single().continuationToken)
+        val next = assertNotNull(registry.claimContinuation())
+        assertEquals("clean", next.continuationToken)
+        registry.complete(next, ContinuationPage(listOf(song("b")), "suggestions"))
+        registry.complete(
+            assertNotNull(registry.claimContinuation()),
+            ContinuationPage(emptyList(), null, filteredEmpty = true),
+        )
+        assertEquals(listOf("a", "b"), snapshots.last().songs.map { it.videoId })
+        assertEquals(ContinuationState.EXHAUSTED, snapshots.last().continuationState)
+        assertNull(registry.claimContinuation())
+    }
+
+    @Test
+    fun filteredPageCannotLoopBackToItsOwnToken() {
+        val registry = ContextRegistry()
+        registry.register("context", "mix", "VLmix", listOf(song("a")), "explicit")
+        val rejected = registry.complete(
+            assertNotNull(registry.claimContinuation()),
+            ContinuationPage(emptyList(), "explicit", filteredEmpty = true),
+        )
+        assertEquals(ContinuationDiagnostic.REPEATED_CONTINUATION, rejected.diagnostic)
+        assertNull(registry.claimContinuation())
+    }
+
+    @Test
     fun emptyPageIsBlockedAsNoProgress() {
         val registry = ContextRegistry()
         registry.register("context-a", "playlist:one", "VLone", listOf(song("a")), "page-1")

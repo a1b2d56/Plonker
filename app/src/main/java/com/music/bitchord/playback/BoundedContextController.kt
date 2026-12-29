@@ -353,7 +353,11 @@ class BoundedContextController(
                 }
                 val result = boundedContextRegistry.complete(
                     request,
-                    ContinuationPage(songs = songs, continuationToken = page.continuation),
+                    ContinuationPage(
+                        songs = songs,
+                        continuationToken = page.continuation,
+                        filteredEmpty = songs.isEmpty() && (page.songs.isNotEmpty() || page.suggested.isNotEmpty()),
+                    ),
                 )
                 if (result.status != ContinuationResultStatus.COMPLETED) return@launch
             }

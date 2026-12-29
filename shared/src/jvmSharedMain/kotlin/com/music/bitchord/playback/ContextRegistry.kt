@@ -64,6 +64,8 @@ data class ContextSnapshot(
 data class ContinuationPage(
     val songs: List<Song>,
     val continuationToken: String?,
+    /** This response contained rows, but none belong in the playable queue. */
+    val filteredEmpty: Boolean = false,
 )
 
 /**
@@ -330,9 +332,8 @@ class ContextRegistry(
     /**
      * Completes a claimed request if it still belongs to the active version.
      *
-     * Pages with no new unique songs, or with a continuation token already seen
-     * in this context, are rejected and block further claims. This deliberately
-     * favors a visible diagnostic over an unbounded continuation loop.
+     * An entirely filtered page can still advance the token. Empty responses,
+     * duplicate rows and repeated tokens remain blocked to prevent loops.
      */
     fun complete(request: ContinuationRequest, page: ContinuationPage): ContinuationResult {
         var callbackSnapshot: ContextSnapshot? = null
@@ -345,10 +346,11 @@ class ContextRegistry(
             val nextToken = page.continuationToken.normalizedToken()
             val added = newSongs(state.songs, page.songs)
             val diagnostic = when {
-                added.isEmpty() && page.songs.isEmpty() -> ContinuationDiagnostic.NO_PROGRESS
-                added.isEmpty() -> ContinuationDiagnostic.DUPLICATE_PAGE
                 nextToken != null && nextToken in state.seenContinuationTokens ->
                     ContinuationDiagnostic.REPEATED_CONTINUATION
+                page.songs.isEmpty() && page.filteredEmpty -> null
+                page.songs.isEmpty() -> ContinuationDiagnostic.NO_PROGRESS
+                added.isEmpty() -> ContinuationDiagnostic.DUPLICATE_PAGE
                 else -> null
             }
 
@@ -364,7 +366,9 @@ class ContextRegistry(
             }
 
             state.request = null
-            state.songs = immutableSongs(state.songs + added)
+            // newSongs already removed repeats. Keep the original snapshot if
+            // this page only advanced the token.
+            if (added.isNotEmpty()) state.songs = Collections.unmodifiableList(state.songs + added)
             state.continuationToken = nextToken
             state.continuationState = if (nextToken == null) {
                 ContinuationState.EXHAUSTED
@@ -481,6 +485,7 @@ class ContextRegistry(
         }
 
         fun newSongs(existing: List<Song>, candidates: List<Song>): List<Song> {
+            if (candidates.isEmpty()) return emptyList()
             val known = existing.asSequence().mapTo(HashSet()) { it.contextEntryKey() }
             val added = ArrayList<Song>()
             candidates.forEach { candidate ->
