@@ -2,6 +2,7 @@ package com.music.bitchord.data.spotify
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.music.bitchord.data.parsePlaylistDocument
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.durationSecondsOrNull
@@ -48,33 +49,22 @@ object LocalPlaylistStore {
         _playlists.value = parsed
     }
 
-    /**
-     * The playlists in [raw], or null when it is not a list at all. One entry
-     * that can't be read is left out and the others kept.
-     */
-    internal fun parse(raw: String): List<LocalPlaylist>? {
-        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return null
-        return (0 until array.length()).mapNotNull { i ->
-            runCatching {
-                val obj = array.getJSONObject(i)
-                val songsArray = obj.optJSONArray("songs") ?: JSONArray()
-                val songs = (0 until songsArray.length()).mapNotNull { j ->
-                    val sObj = songsArray.optJSONObject(j) ?: return@mapNotNull null
-                    Song(
-                        videoId = sObj.optString("videoId", ""),
-                        title = sObj.optString("title", ""),
-                        artist = sObj.optString("artist", ""),
-                        thumbnailUrl = sObj.text("thumbnailUrl"),
-                        durationText = sObj.text("durationText"),
-                        artistId = sObj.text("artistId"),
-                        albumId = sObj.text("albumId"),
-                        albumName = sObj.text("albumName"),
-                        isVideo = sObj.optBoolean("isVideo", false),
-                    )
-                }
-                LocalPlaylist(obj.getString("id"), obj.getString("title"), songs)
-            }.getOrNull()
-        }
+    internal fun parse(raw: String, restoring: Boolean = false): List<LocalPlaylist>? =
+        parsePlaylistDocument(raw, restoring, ::songFrom, ::LocalPlaylist)
+
+    private fun songFrom(obj: JSONObject): Song? {
+        val id = (obj.opt("videoId") as? String)?.takeIf { it.isNotBlank() } ?: return null
+        return Song(
+            videoId = id,
+            title = obj.optString("title", ""),
+            artist = obj.optString("artist", ""),
+            thumbnailUrl = obj.text("thumbnailUrl"),
+            durationText = obj.text("durationText"),
+            artistId = obj.text("artistId"),
+            albumId = obj.text("albumId"),
+            albumName = obj.text("albumName"),
+            isVideo = obj.optBoolean("isVideo", false),
+        )
     }
 
     /** An optional field: absent, JSON null and the text "null" an old build wrote are all absent. */

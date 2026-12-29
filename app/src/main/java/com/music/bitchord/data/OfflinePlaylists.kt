@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * A playlist of files on this device, made in the Local Music folder's
@@ -113,7 +114,7 @@ object OfflinePlaylists {
     /** A new, empty playlist — or one holding [songs], when it was made to take them. */
     fun create(title: String, songs: List<Song> = emptyList()): OfflinePlaylist {
         val playlist = OfflinePlaylist(
-            id = "p" + System.currentTimeMillis().toString(36),
+            id = "p" + UUID.randomUUID(),
             title = title.trim(),
             songs = songs.filter { it.localUri != null }.distinctBy { it.localUri }.map { it.stored() },
         )
@@ -213,27 +214,8 @@ object OfflinePlaylists {
         }
     }
 
-    /**
-     * The playlists in [raw], or null when it is not a list at all. One entry
-     * that can't be read is left out and the others kept: a single bad row
-     * must not take Liked and every other playlist with it.
-     */
-    internal fun parse(raw: String): List<OfflinePlaylist>? {
-        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return null
-        return (0 until array.length()).mapNotNull { i ->
-            runCatching {
-                val obj = array.getJSONObject(i)
-                val songs = obj.optJSONArray("songs") ?: JSONArray()
-                OfflinePlaylist(
-                    id = obj.getString("id"),
-                    title = obj.optString("title"),
-                    songs = (0 until songs.length()).mapNotNull { index ->
-                        songs.optJSONObject(index)?.let { songFrom(it) }
-                    },
-                )
-            }.getOrNull()
-        }
-    }
+    internal fun parse(raw: String, restoring: Boolean = false): List<OfflinePlaylist>? =
+        parsePlaylistDocument(raw, restoring, ::songFrom, ::OfflinePlaylist)
 
     private fun persist(list: List<OfflinePlaylist>) {
         runCatching {
@@ -280,7 +262,7 @@ object OfflinePlaylists {
 
     private fun songFrom(obj: JSONObject): Song? {
         fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
-        val uri = obj.text("localUri") ?: return null
+        val uri = (obj.opt("localUri") as? String)?.takeIf { it.isNotBlank() } ?: return null
         return Song(
             videoId = obj.text("videoId") ?: uri,
             title = obj.optString("title"),
@@ -292,9 +274,9 @@ object OfflinePlaylists {
             albumName = obj.text("albumName"),
             localUri = uri,
             localPath = obj.text("localPath"),
-            localDateAddedSeconds = if (obj.has("added")) obj.getLong("added") else null,
-            localDateModifiedSeconds = if (obj.has("modified")) obj.getLong("modified") else null,
-            trackNumber = if (obj.has("track")) obj.getInt("track") else null,
+            localDateAddedSeconds = obj.text("added")?.toLongOrNull(),
+            localDateModifiedSeconds = obj.text("modified")?.toLongOrNull(),
+            trackNumber = obj.text("track")?.toIntOrNull(),
         )
     }
 }

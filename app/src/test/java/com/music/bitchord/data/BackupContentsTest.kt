@@ -64,8 +64,8 @@ class BackupContentsTest {
             recognised = listOf(Backup.Recognised(trackKey = "name:t|u", title = "T", artist = "U", recognizedAt = 5)),
         )
         val read = Backup.decode(json.encodeToString(Backup.BackupFile.serializer(), file))
-        assertEquals(playlists, LocalPlaylistStore.parse(read.localPlaylists!!))
-        assertEquals(offline, OfflinePlaylists.parse(read.offlinePlaylists!!))
+        assertEquals(playlists, LocalPlaylistStore.parse(read.localPlaylists!!, restoring = true))
+        assertEquals(offline, OfflinePlaylists.parse(read.offlinePlaylists!!, restoring = true))
         assertEquals(file.recognised, read.recognised)
     }
 

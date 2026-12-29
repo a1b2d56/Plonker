@@ -108,10 +108,10 @@ object Backup {
             // backup from before these were carried has none, and leaves what
             // this device holds alone.
             val localPlaylists = file.localPlaylists?.let {
-                LocalPlaylistStore.parse(it) ?: error("That backup's playlists can't be read")
+                LocalPlaylistStore.parse(it, restoring = true) ?: error("That backup's playlists can't be read")
             }
             val offlinePlaylists = file.offlinePlaylists?.let {
-                OfflinePlaylists.parse(it) ?: error("That backup's playlists can't be read")
+                OfflinePlaylists.parse(it, restoring = true) ?: error("That backup's playlists can't be read")
             }
 
             check(ListeningStats.importAll(file.listening)) { "Couldn't write the listening history" }

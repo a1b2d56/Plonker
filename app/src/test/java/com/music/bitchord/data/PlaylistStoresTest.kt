@@ -96,6 +96,54 @@ class PlaylistStoresTest {
     // ---- Offline playlists -------------------------------------------------
 
     @Test
+    fun badOptionalFileMetadataCannotDropALikedPlaylist() {
+        val raw = """
+            [{"id":"liked","title":"Liked","songs":[
+                {"localUri":"content://media/1","added":null,"modified":"bad","track":"1/9"},
+                {"localUri":"content://media/2","added":"123","modified":321,"track":2}]}]
+        """.trimIndent()
+        val songs = OfflinePlaylists.parse(raw, restoring = true)!!.single().songs
+        assertEquals(2, songs.size)
+        assertNull(songs.first().localDateAddedSeconds)
+        assertNull(songs.first().localDateModifiedSeconds)
+        assertNull(songs.first().trackNumber)
+        assertEquals(123L, songs.last().localDateAddedSeconds)
+        assertEquals(321L, songs.last().localDateModifiedSeconds)
+        assertEquals(2, songs.last().trackNumber)
+    }
+
+    @Test
+    fun startupSalvagesPlayableRowsButRestoringCannotReplaceCollectionsWithPartialData() {
+        val raw = """
+            [{"id":"p1","title":"Mix","songs":[{"videoId":"v","localUri":"content://media/1"},{}]}]
+        """.trimIndent()
+        assertEquals("v", OfflinePlaylists.parse(raw)!!.single().songs.single().videoId)
+        assertEquals("v", LocalPlaylistStore.parse(raw)!!.single().songs.single().videoId)
+        val row = """{"id":"p1","title":"Mix","songs":[]}"""
+        for (invalid in listOf(raw, "[$row,$row]", "[$row,42]", "[$row] extra",
+            """[{"id":"p1","title":"Mix","songs":false}]""")) {
+            assertNull(OfflinePlaylists.parse(invalid, restoring = true))
+            assertNull(LocalPlaylistStore.parse(invalid, restoring = true))
+        }
+        assertEquals("Mix", LocalPlaylistStore.parse("[$row]", restoring = true)!!.single().title)
+        assertEquals("Mix", OfflinePlaylists.parse("[$row]", restoring = true)!!.single().title)
+    }
+
+    @Test
+    fun rapidCreationsKeepIndependentPlaylistIdsAndEdits() {
+        val before = OfflinePlaylists.playlists.value
+        try {
+            val created = List(20) { OfflinePlaylists.create("Mix") }
+            assertEquals(20, created.map { it.id }.toSet().size)
+            OfflinePlaylists.delete(created.first().browseId)
+            assertEquals(created.last(), OfflinePlaylists.get(created.last().browseId))
+            assertEquals(before.size + 19, OfflinePlaylists.playlists.value.size)
+        } finally {
+            OfflinePlaylists.replaceAll(before)
+        }
+    }
+
+    @Test
     fun `one unreadable offline playlist does not take Liked with it`() {
         val raw = """
             [{"id":"liked","title":"Liked","songs":[
