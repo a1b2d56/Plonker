@@ -1,6 +1,7 @@
 package com.music.bitchord.data.liked
 
 import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.runBlocking
@@ -156,6 +157,21 @@ class LikedCacheTest {
         } finally {
             LikeState.clear()
         }
+    }
+
+    @Test
+    fun `a failed likes shelf uses the saved rows without duplicating library songs`() {
+        val page = LibraryPage(emptyList(), listOf(song("a"), song("b")), emptyList(), likedLoaded = false)
+        val shown = page.withCachedLikesOnFailure(listOf(song("a")))
+        assertEquals(listOf("a"), shown.likedSongs.map { it.videoId })
+        assertEquals(listOf("b"), shown.librarySongs.map { it.videoId })
+        assertEquals(false, shown.likedLoaded)
+    }
+
+    @Test
+    fun `an empty but successful list supersedes a nonempty saved copy`() {
+        val page = LibraryPage(emptyList(), emptyList(), emptyList())
+        assertEquals(page, page.withCachedLikesOnFailure(listOf(song("old"))))
     }
 
     @Test

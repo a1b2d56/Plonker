@@ -33,6 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -658,7 +660,8 @@ object YtMusicRepository {
             val likedPage = liked.await()
             val likedSongs = likedPage?.songs.orEmpty()
             val likedIds = likedSongs.mapTo(HashSet()) { it.videoId }
-            LikeState.seedLiked(likedIds)
+            // The caller must check that the listener is still current before
+            // publishing these ratings to the shared playback session.
             LibraryPage(
                 likedSongs = likedSongs,
                 // Thumbs-up'd tracks are also in the library feed; only what
@@ -667,6 +670,7 @@ object YtMusicRepository {
                 librarySongs = added.await().filterNot { it.videoId in likedIds },
                 shelves = shelves,
                 likedContinuation = likedPage?.continuation,
+                likedLoaded = likedPage != null,
             )
         }
     }
@@ -695,15 +699,18 @@ object YtMusicRepository {
     suspend fun syncLikedMusic(
         firstToken: String?,
         loadNext: suspend (String) -> SongPage? = { moreSongs(it).getOrNull() },
-    ) {
-        if (firstToken == null) return
+    ): Boolean {
         val seen = HashSet<String>()
         var next: String? = firstToken
-        while (next != null && seen.add(next)) {
-            val page = loadNext(next) ?: return
+        while (next != null) {
+            if (next.isBlank() || !seen.add(next)) return false
+            currentCoroutineContext().ensureActive()
+            val page = loadNext(next) ?: return false
+            currentCoroutineContext().ensureActive()
             LikeState.seedLiked(page.songs.mapTo(HashSet()) { it.videoId })
             next = page.continuation
         }
+        return true
     }
 
     /**
@@ -808,6 +815,11 @@ object YtMusicRepository {
         } else {
             pageOf(response)
         }
+        // An unrecognised response cannot establish that the listener has
+        // emptied Liked Music. Preserve the saved copy on a malformed page.
+        if (browseId == LIKED_MUSIC && page.songs.isEmpty() && page.continuation == null &&
+            page.header == null && InnertubeParser.parsePlaylistShelf(response) == null
+        ) error("Missing Liked Music listing")
         // Only a playlist has an owner in the sense that matters — see
         // parsePlaylistOwned — and only its own first response can be asked.
         if (!browseId.startsWith("VL")) page

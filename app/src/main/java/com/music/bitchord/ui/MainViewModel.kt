@@ -16,6 +16,7 @@ import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.HomeFeedCache
 import com.music.bitchord.data.liked.LikedCache
+import com.music.bitchord.data.liked.withCachedLikesOnFailure
 import com.music.bitchord.data.flow.FlowEngine
 import com.music.bitchord.data.flow.FlowMood
 import com.music.bitchord.data.flow.FlowRules
@@ -81,7 +82,6 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.SongMenu
 import com.music.bitchord.data.model.SubscriptionState
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.UserPlaylist
@@ -866,9 +866,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * left in this app to reach it and finish the job. Clearing the heart
      * reads as "forget this song", so it clears both.
      *
-     * The token is fetched here rather than taken from [songMenu] because the
-     * heart in the player never opens a menu, so there is often nothing
-     * cached to take. One extra request, on an action nobody performs in bulk.
+     * The player heart can be tapped without ever opening a track menu.
      * A song that was never saved has no removal token and this is a no-op.
      */
     private suspend fun forgetFromLibrary(videoId: String): Boolean {
@@ -876,11 +874,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val menu = YtMusicRepository.songMenu(videoId).getOrNull() ?: return false
         if (identity != listenerKey() || likeStatusOf(videoId) != LikeStatus.INDIFFERENT) return false
         val token = menu.removeFromLibraryToken?.takeIf { menu.inLibrary } ?: return false
-        if (YtMusicRepository.setLibraryStatus(token).isFailure) return false
-        // The menu may be the one on screen; don't leave it offering a
-        // removal that has already happened.
-        _songMenu.value = _songMenu.value?.copy(inLibrary = false)
-        return true
+        return YtMusicRepository.setLibraryStatus(token).isSuccess
     }
 
     /**
@@ -1047,21 +1041,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } }
     }
 
-    /**
-     * The open track menu's account state, or null while it is still being
-     * fetched. Only one menu can be open at a time, so one slot is enough.
-     */
-    private val _songMenu = MutableStateFlow<SongMenu?>(null)
-    val songMenu: StateFlow<SongMenu?> = _songMenu.asStateFlow()
-
     private var songMenuJob: Job? = null
+    private var libraryRequest = 0L
 
     /** In-flight liked-library continuation sync — see [syncLikedMusic]. */
     private var likedSyncJob: Job? = null
 
+    private fun clearRatings() {
+        libraryRequest++
+        songMenuJob?.cancel()
+        likedSyncJob?.cancel()
+        LikeState.clear()
+    }
+
     /**
-     * Loads the account state behind an opening track menu — the library
-     * tokens, and any rating the response happens to state.
+     * Read any rating stated in the track menu.
      *
      * The rating is only ever taken when it *adds* something: a LIKE or a
      * DISLIKE the library couldn't have told us, such as a disliked track or
@@ -1076,11 +1070,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun loadSongMenu(videoId: String?) {
         songMenuJob?.cancel()
-        _songMenu.value = null
         if (videoId == null || !_signedIn.value) return
+        val identity = listenerKey()
         songMenuJob = viewModelScope.launch {
             val menu = YtMusicRepository.songMenu(videoId).getOrNull() ?: return@launch
-            _songMenu.value = menu
+            currentCoroutineContext().ensureActive()
+            if (identity != listenerKey()) return@launch
             LikeState.rememberStated(videoId, menu.likeStatus)
         }
     }
@@ -2360,32 +2355,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchLibrary(identity: String?) {
-        // Hearts before bytes: the saved Liked list seeds LikeState at once, so
-        // a liked track deep in the list reads as liked before the walk below
-        // gets to it, and nothing waits on the network to show a heart.
-        val saved = LikedCache.read(identity)?.mapTo(HashSet()) { it.videoId }.orEmpty()
-        if (identity == listenerKey()) LikeState.seedLiked(saved)
-        val next = YtMusicRepository.library().fold(
-            onSuccess = { page ->
-                // Liked Music is published with just its first page on the tab;
-                // the rest of the collection is synced into LikeState here, in
-                // this ViewModel's scope, so it is cancelled with the screen and
-                // a liked track past the first page still reads as liked.
-                val token = page.likedContinuation
-                if (token != null) {
-                    syncLikedMusic(identity, token, page.likedSongs, saved)
-                } else if (page.likedSongs.isNotEmpty() && identity == listenerKey()) {
-                    // The whole collection fit on its first page. An empty one
-                    // is left alone: it is also what a failed read looks like.
-                    LikedCache.write(identity, page.likedSongs)
-                    LikeState.forgetLiked(saved - page.likedSongs.mapTo(HashSet()) { it.videoId })
+        if (identity != listenerKey()) return
+        val request = ++libraryRequest
+        fun current() = request == libraryRequest && identity == listenerKey()
+        likedSyncJob?.cancel()
+        val savedRows = LikedCache.read(identity).orEmpty()
+        if (!current()) return
+        val saved = savedRows.mapTo(HashSet()) { it.videoId }
+        LikeState.seedLiked(saved)
+        val result = YtMusicRepository.library()
+        if (!current()) return
+        val next = result.fold(
+            onSuccess = { response ->
+                val page = response.withCachedLikesOnFailure(savedRows)
+                if (page.likedLoaded) {
+                    val ids = page.likedSongs.mapTo(HashSet()) { it.videoId }
+                    LikeState.seedLiked(ids)
+                    val token = page.likedContinuation
+                    if (token != null) {
+                        syncLikedMusic(identity, token, page.likedSongs, saved)
+                    } else {
+                        LikedCache.write(identity, page.likedSongs)
+                        if (current()) LikeState.forgetLiked(saved - ids)
+                    }
                 }
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
                 else UiState.Success(page.copy(likedContinuation = null))
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
-        if (identity == listenerKey()) _library.value = next
+        if (current()) _library.value = next
     }
 
     /**
@@ -2412,18 +2411,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         likedSyncJob = viewModelScope.launch {
             val rows = ArrayList(firstPage.take(LikedCache.MAX_ROWS))
             val ids = firstPage.mapTo(HashSet()) { it.videoId }
-            YtMusicRepository.syncLikedMusic(token) { next ->
-                if (identity != listenerKey()) {
-                    null
-                } else {
-                    YtMusicRepository.moreSongs(next).getOrNull()?.also { page ->
-                        page.songs.forEach { if (ids.add(it.videoId) && rows.size < LikedCache.MAX_ROWS) rows += it }
-                        if (page.continuation == null) {
-                            LikedCache.write(identity, rows)
-                            LikeState.forgetLiked(saved - ids)
-                        }
-                    }
-                }
+            val complete = YtMusicRepository.syncLikedMusic(token) load@{ next ->
+                if (identity != listenerKey()) return@load null
+                val page = YtMusicRepository.moreSongs(next).getOrNull() ?: return@load null
+                if (identity != listenerKey()) return@load null
+                page.songs.forEach { if (ids.add(it.videoId) && rows.size < LikedCache.MAX_ROWS) rows += it }
+                page
+            }
+            if (complete && identity == listenerKey()) {
+                LikedCache.write(identity, rows)
+                if (identity == listenerKey()) LikeState.forgetLiked(saved - ids)
             }
         }
     }
@@ -4132,13 +4129,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearListenerState(restoreCached: Boolean = false) {
         _account.value = null
-        likedSyncJob?.cancel()
-        LikeState.clear()
+        clearRatings()
         _playlistsLoading.value = false
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()
-        _songMenu.value = null
         _library.value = UiState.Loading
         _history.value = UiState.Loading
         if (restoreCached) listenerCache[listenerKey()]?.let { cached ->
@@ -4200,12 +4195,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _library.value = UiState.Loading
         // Ratings and playlists belong to the account that just left; keeping
         // them would show the next signed-in user someone else's hearts.
-        likedSyncJob?.cancel()
-        LikeState.clear()
+        clearRatings()
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()
-        _songMenu.value = null
         _detailStack.value = emptyList()
         navigator.onDetailStackShrunk(0)
         loadHome()

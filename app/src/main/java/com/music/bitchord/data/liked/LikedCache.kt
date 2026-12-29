@@ -1,6 +1,7 @@
 package com.music.bitchord.data.liked
 
 import android.content.Context
+import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -107,6 +108,14 @@ object LikedCache {
 
 private const val ROW = "\u001e"
 private const val FIELD = "\u001f"
+
+/** A failed feed can fall back to this listener's saved rows. A real empty
+ * playlist must stay empty, even when the last saved copy was not. */
+internal fun LibraryPage.withCachedLikesOnFailure(saved: List<Song>): LibraryPage {
+    if (likedLoaded || saved.isEmpty()) return this
+    val ids = saved.mapTo(HashSet()) { it.videoId }
+    return copy(likedSongs = saved, librarySongs = librarySongs.filterNot { it.videoId in ids })
+}
 
 /**
  * New rows from [fresh] on top of [current], in [fresh]'s order. A row

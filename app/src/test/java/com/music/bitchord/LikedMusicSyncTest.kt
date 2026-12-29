@@ -7,6 +7,7 @@ import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -15,6 +16,7 @@ import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -148,6 +150,26 @@ class LikedMusicSyncTest {
     }
 
     // ---- Failure & cancellation should not crash or stall --------------------
+
+    @Test
+    fun `only a complete token chain can replace the saved likes`() = runBlocking {
+        assertFalse(YtMusicRepository.syncLikedMusic("one") { null })
+        assertFalse(YtMusicRepository.syncLikedMusic("one") { SongPage(emptyList(), "one") })
+        assertFalse(YtMusicRepository.syncLikedMusic(" ") { error("invalid token") })
+        assertTrue(YtMusicRepository.syncLikedMusic("one") { SongPage(emptyList(), null) })
+    }
+
+    @Test
+    fun `a response returned after cancellation cannot seed the next listener`() = runBlocking {
+        LikeState.clear()
+        launch {
+            YtMusicRepository.syncLikedMusic("one") {
+                cancel()
+                SongPage(listOf(song("previous")), null)
+            }
+        }.join()
+        assertTrue(LikeState.overrides.value.isEmpty())
+    }
 
     @Test
     fun `a failed continuation stops the sync without losing earlier ids`() = runBlocking {
