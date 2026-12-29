@@ -29,6 +29,9 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
@@ -189,26 +192,7 @@ object Downloads {
 
     private val lock = Any()
 
-    /**
-     * The tracks taken off the queue and not yet finished, to the job fetching
-     * each — null in the gap between a worker claiming a track and its job
-     * existing.
-     *
-     * A map rather than the single slot this used to be, because several
-     * downloads run at once now. That plurality is the only reason it is here:
-     * [cancel] has to find *this* track's job among several, and a worker
-     * claiming the next track must not be able to step on another worker's.
-     * Guarded by [lock].
-     */
-    private val running = LinkedHashMap<String, Job?>()
-
-    /**
-     * The ids in [running] that [downloadNow] claimed rather than the service.
-     * They are not the service's to wait for or to give up: its workers go
-     * home without them, and its teardown leaves them running. Guarded by
-     * [lock].
-     */
-    private val batchClaims = HashSet<String>()
+    private val running = DownloadClaims()
 
     /**
      * Where the decision to accept a download is made.
@@ -575,15 +559,12 @@ object Downloads {
     fun cancel(videoId: String) {
         val job = synchronized(lock) {
             pending.remove(videoId)
-            if (videoId !in running) return@synchronized null
-            running.remove(videoId)
+            val previous = running.cancel(videoId)
+            clear(videoId)
+            DownloadSession.forget(videoId)
+            previous
         }
         job?.cancel()
-        clear(videoId)
-        // A download the user called off is not something they need reminding to
-        // check on, so it leaves the manager rather than sitting in it as a
-        // permanent "cancelled" row.
-        DownloadSession.forget(videoId)
     }
 
     /**
@@ -605,56 +586,52 @@ object Downloads {
     internal suspend fun downloadNow(context: Context, songs: List<Song>, from: String?): Set<String> {
         val handled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         val claimed = synchronized(lock) {
-            songs.filter { song ->
+            songs.mapNotNull { song ->
                 val id = song.videoId
                 if (id in pending || id in running) {
                     handled += id
-                    false
+                    null
                 } else {
-                    running[id] = null
-                    batchClaims += id
-                    true
+                    running.claim(song, fromSync = true)
+                }
+            }.also { claims ->
+                if (claims.isNotEmpty()) {
+                    _active.update { current -> current + claims.associate { it.id to DownloadState.Queued } }
+                    DownloadSession.queuedAll(claims.map { it.song }, from)
                 }
             }
-        }
-        if (claimed.isNotEmpty()) {
-            _active.update { current ->
-                current + claimed.associate { it.videoId to DownloadState.Queued }
-            }
-            DownloadSession.queuedAll(claimed, from)
         }
         val slots = Semaphore(BATCH_WORKERS)
         try {
             coroutineScope {
-                claimed.forEach { song ->
+                claimed.forEach { claim ->
                     launch {
                         slots.withPermit {
-                            val id = song.videoId
-                            if (synchronized(lock) { id !in running }) {
+                            val id = claim.id
+                            if (synchronized(lock) { !running.owns(claim) }) {
                                 handled += id
                                 return@withPermit
                             }
                             if (!AppSettings.downloadsAllowedNow) return@withPermit
-                            val job = launch { run(context, song) }
-                            onRunning(id, job)
+                            val job = launch(start = CoroutineStart.LAZY) { run(context, claim) }
+                            onRunning(claim, job)
                             job.join()
-                            val calledOff = synchronized(lock) { id !in running }
+                            val calledOff = synchronized(lock) { !running.owns(claim) }
                             if (calledOff || id in _saved.value) handled += id
                         }
                     }
                 }
             }
         } finally {
-            claimed.forEach { song ->
-                val id = song.videoId
-                synchronized(lock) { batchClaims -= id }
-                onIdle(id)
-                // A failure stays up to be read; a track this batch never got
-                // to the end of has nothing to report.
-                val state = _active.value[id]
-                if (state is DownloadState.Queued || state is DownloadState.Running) {
-                    clear(id)
-                    DownloadSession.forget(id)
+            claimed.forEach { claim ->
+                synchronized(lock) {
+                    if (!running.finish(claim)) return@synchronized
+                    // Leave failures visible, but remove abandoned rows from this batch.
+                    val state = _active.value[claim.id]
+                    if (state is DownloadState.Queued || state is DownloadState.Running) {
+                        clear(claim.id)
+                        DownloadSession.forget(claim.id)
+                    }
                 }
             }
         }
@@ -1294,31 +1271,25 @@ object Downloads {
      * instant where a track is in neither the queue nor the running slot and a
      * [cancel] for it would quietly do nothing.
      */
-    internal fun takeNext(): Song? = synchronized(lock) {
+    internal fun takeNext(): DownloadClaim? = synchronized(lock) {
         val entry = pending.entries.firstOrNull() ?: return null
+        val claim = running.claim(entry.value, fromSync = false)
         pending.remove(entry.key)
-        running[entry.key] = null
-        entry.value
+        claim
     }
 
-    /** Attach the job fetching [videoId], unless it has been cancelled meanwhile. */
-    internal fun onRunning(videoId: String, job: Job) {
-        val cancelled = synchronized(lock) {
-            if (videoId !in running) return@synchronized true
-            running[videoId] = job
-            false
-        }
-        if (cancelled) job.cancel()
+    /** A lazy job starts on join only after this exact claim has been accepted. */
+    internal fun onRunning(claim: DownloadClaim, job: Job) {
+        if (!synchronized(lock) { running.attach(claim, job) }) job.cancel()
     }
 
-    /** [videoId] is finished, one way or another, and no longer holds a worker. */
-    internal fun onIdle(videoId: String) {
-        synchronized(lock) { running.remove(videoId) }
+    internal fun onIdle(claim: DownloadClaim) {
+        synchronized(lock) { running.finish(claim) }
     }
 
     /** Whether anything is still queued or in flight — see [DownloadService]'s workers. */
     internal fun busy(): Boolean = synchronized(lock) {
-        pending.isNotEmpty() || running.keys.any { it !in batchClaims }
+        pending.isNotEmpty() || running.serviceBusy()
     }
 
     /**
@@ -1343,9 +1314,8 @@ object Downloads {
             // job has claims here too, and clearing those read to it as every one
             // of its tracks having been called off by the listener.
             val ids = LinkedHashSet(pending.keys)
-            running.keys.filterTo(ids) { it !in batchClaims }
+            ids.addAll(running.releaseService())
             pending.clear()
-            running.keys.retainAll(batchClaims)
             // Restore the queue in the journal's order. pendingJobs is a
             // LinkedHashMap and survives both this call and process death, so
             // the restarted drain picks up where this one stopped rather than
@@ -1387,14 +1357,14 @@ object Downloads {
      * shared between them but the two state flows, and both are written through
      * atomic updates for exactly that reason.
      */
-    internal suspend fun run(context: Context, song: Song) = withContext(Dispatchers.IO) {
-        val id = song.videoId
+    internal suspend fun run(context: Context, claim: DownloadClaim) = withContext(Dispatchers.IO) {
+        val song = claim.song
+        val id = claim.id
         // Set before the lookup, not after it. Resolving where a lossless track
         // comes from is the long part of a download, and leaving the row on
         // "Queued" for all of it reads as a queue that has stopped rather than
         // one that is working.
-        _active.update { it + (id to DownloadState.Running(0f)) }
-        DownloadSession.running(id, 0f)
+        progress(claim, 0f)
 
         try {
             val plan = prepare(context, song)
@@ -1402,18 +1372,45 @@ object Downloads {
             // video is the wrong title and the wrong cover for the file actually
             // being written. Corrected here rather than left to disagree with
             // the notification and with the Downloads page afterwards.
-            DownloadSession.retitle(id, plan.track)
-            transfer(context, song, plan)
+            currentCoroutineContext().ensureActive()
+            synchronized(lock) {
+                if (!running.owns(claim)) return@withContext
+                DownloadSession.retitle(id, plan.track)
+            }
+            transfer(context, claim, plan)
         } catch (e: CancellationException) {
             // Only a track still marked running is this job's to clear. One the
             // listener called off was cleared by [cancel] already, and one a
             // stopping service handed back to the queue (see [onStopped]) has
             // to keep the journal entry recovery restarts it from.
-            if (synchronized(lock) { id in running }) clear(id)
+            synchronized(lock) {
+                if (running.owns(claim)) {
+                    clear(id)
+                    DownloadSession.forget(id)
+                }
+            }
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "download failed for $id: ${e.message}", e)
-            fail(id, e.friendly())
+            synchronized(lock) {
+                if (running.owns(claim)) fail(id, e.friendly())
+            }
+        }
+    }
+
+    private fun progress(claim: DownloadClaim, fraction: Float) {
+        synchronized(lock) {
+            if (!running.owns(claim)) return
+            _active.update { it + (claim.id to DownloadState.Running(fraction)) }
+            DownloadSession.running(claim.id, fraction)
+        }
+    }
+
+    private fun complete(claim: DownloadClaim) {
+        synchronized(lock) {
+            if (!running.owns(claim)) return
+            DownloadSession.done(claim.id)
+            clear(claim.id)
         }
     }
 
@@ -1530,7 +1527,8 @@ object Downloads {
      * commits or aborts, so a caller is free to call it a second time with a
      * freshly resolved plan without the first attempt leaving anything behind.
      */
-    private suspend fun transfer(context: Context, song: Song, plan: Prepared) {
+    private suspend fun transfer(context: Context, claim: DownloadClaim, plan: Prepared) {
+        val song = claim.song
         val id = song.videoId
         val track = plan.track
 
@@ -1538,8 +1536,7 @@ object Downloads {
         // rather than writing a second copy beside it.
         plan.alreadyAt?.let { uri ->
             remember(song, track, uri)
-            DownloadSession.done(id)
-            clear(id)
+            complete(claim)
             return
         }
         val route = plan.route ?: error("Nothing to download")
@@ -1576,17 +1573,14 @@ object Downloads {
                     // different recordings can sanitise to the same name.
                     Log.d(TAG, "$name is already in Music; adopting it")
                     remember(song, track, alreadyThere)
-                    DownloadSession.done(id)
-                    clear(id)
+                    complete(claim)
                     return@coroutineScope
                 }
 
                 val manifest = route.offlineHls
                 if (manifest != null) {
                     val onSegment: (Long, Long) -> Unit = { written, total ->
-                        val fraction = written.toFloat() / total
-                        _active.update { it + (id to DownloadState.Running(fraction)) }
-                        DownloadSession.running(id, fraction)
+                        progress(claim, written.toFloat() / total)
                     }
                     val savedUri = if (manifest.dash) {
                         OfflineDash.save(
@@ -1610,8 +1604,7 @@ object Downloads {
                         )
                     }
                     remember(song, track, savedUri, route.downloadFormat)
-                    DownloadSession.done(id)
-                    clear(id)
+                    complete(claim)
                     Log.d(TAG, "saved offline ${if (manifest.dash) "DASH" else "HLS"} package for $name")
                     return@coroutineScope
                 }
@@ -1623,9 +1616,7 @@ object Downloads {
                 destination.openStream().use { sink ->
                     var checkedAt = 0L
                     route.write(sink) { written, total ->
-                        val fraction = written.toFloat() / total
-                        _active.update { it + (id to DownloadState.Running(fraction)) }
-                        DownloadSession.running(id, fraction)
+                        progress(claim, written.toFloat() / total)
                         // The length is known here, so the remainder is exact
                         // rather than estimated: this is the one place a doomed
                         // transfer can be stopped with a real number to report.
@@ -1644,11 +1635,11 @@ object Downloads {
                 // concurrent album workers from exposing untagged tracks.
                 MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
                 val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
+                currentCoroutineContext().ensureActive()
                 val savedUri = destination.commit()
                 pending = null
                 remember(song, track, savedUri, route.downloadFormat, artworkUri)
-                DownloadSession.done(id)
-                clear(id)
+                complete(claim)
                 Log.d(TAG, "saved $name")
             }
         } catch (e: Throwable) {
