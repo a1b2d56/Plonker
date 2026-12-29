@@ -25,9 +25,11 @@ class LikeStateTest {
         LikeState.rate("b", LIKE, INDIFFERENT) { Result.success(Unit) }
         assertFalse(first.isCompleted)
         assertEquals(mapOf("a" to LIKE, "b" to LIKE), LikeState.overrides.value)
+        assertEquals(mapOf("b" to LIKE), LikeState.confirmed.value)
         response.complete(Result.failure(IllegalStateException()))
         first.await()
         assertEquals(mapOf("a" to INDIFFERENT, "b" to LIKE), LikeState.overrides.value)
+        assertEquals(mapOf("b" to LIKE), LikeState.confirmed.value)
     }
 
     @Test
@@ -45,6 +47,7 @@ class LikeStateTest {
         assertNull(middle.await())
         assertEquals(LIKE, last.await()?.status)
         assertEquals(LIKE, LikeState.overrides.value["a"])
+        assertEquals(mapOf("a" to LIKE), LikeState.confirmed.value)
     }
 
     @Test
@@ -58,6 +61,7 @@ class LikeStateTest {
         assertNull(first.await())
         assertEquals(INDIFFERENT, last.await()?.status)
         assertEquals(INDIFFERENT, LikeState.overrides.value["a"])
+        assertEquals(emptyMap(), LikeState.confirmed.value)
     }
 
     @Test
@@ -71,6 +75,7 @@ class LikeStateTest {
         assertNull(first.await())
         assertNull(queued.await())
         assertEquals(DISLIKE, LikeState.overrides.value["a"])
+        assertEquals(mapOf("a" to DISLIKE), LikeState.confirmed.value)
     }
 
     @Test
@@ -83,5 +88,6 @@ class LikeStateTest {
         assertEquals(mapOf("pending" to LIKE, "confirmed" to LIKE), LikeState.overrides.value)
         pending.cancelAndJoin()
         assertEquals(DISLIKE, LikeState.overrides.value["pending"])
+        assertEquals(mapOf("confirmed" to LIKE), LikeState.confirmed.value)
     }
 }

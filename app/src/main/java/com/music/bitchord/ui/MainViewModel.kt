@@ -16,6 +16,7 @@ import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.HomeFeedCache
 import com.music.bitchord.data.liked.LikedCache
+import com.music.bitchord.data.liked.reconcileLikedRows
 import com.music.bitchord.data.liked.withCachedLikesOnFailure
 import com.music.bitchord.data.flow.FlowEngine
 import com.music.bitchord.data.flow.FlowMood
@@ -848,11 +849,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 YtMusicRepository.rate(videoId, status)
             } ?: return@launch
             if (identity != listenerKey() || change.status == change.previous) return@launch
-            libraryStale = true
-            if (change.status == LikeStatus.LIKE) prependLikedRow()
-            else dropFromLikedLists(videoId)
             if (change.previous == LikeStatus.LIKE && change.status == LikeStatus.INDIFFERENT) {
                 forgetFromLibrary(videoId)
+            }
+        }
+    }
+
+    /** Both the notification and the screen can change the same collection. */
+    private fun observeConfirmedRatings() {
+        viewModelScope.launch {
+            var previous = emptyMap<String, LikeStatus>()
+            LikeState.confirmed.collect { current ->
+                val changes = current.filter { (id, status) -> previous[id] != status }
+                previous = current
+                if (changes.isEmpty() || !_signedIn.value) return@collect
+                libraryStale = true
+                changes.forEach { (id, status) ->
+                    if (status != LikeStatus.LIKE) dropFromLikedLists(id)
+                }
+                if (LikeStatus.LIKE in changes.values) launch { prependLikedRow() }
             }
         }
     }
@@ -919,16 +934,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * open Liked page and the Library tab's list. Only rows that aren't there
      * yet are added, in YouTube's own order. A page still loading is left to
      * its own fetch, which will have the track anyway.
-     *
-     * , as
-     * [LikedCache] is.
      */
     private suspend fun prependLikedRow() {
         val identity = listenerKey()
-        val fresh = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC)
+        val response = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC)
             .getOrNull()?.songs.orEmpty()
-        if (fresh.isEmpty() || identity != listenerKey()) return
-        LikedCache.mergeTop(identity, fresh)
+        if (response.isEmpty() || identity != listenerKey()) return
+        LikedCache.mergeTop(identity, response)
+        if (identity != listenerKey()) return
+        val fresh = reconcileLikedRows(response, emptyList(), LikeState.confirmed.value)
         _detailStack.update { stack -> stack.map { page ->
             val songs = (page.songs as? UiState.Success)?.data
             if (page.browseId != YtMusicRepository.LIKED_MUSIC || songs == null) return@map page
@@ -1556,6 +1570,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        observeConfirmedRatings()
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
@@ -2368,7 +2383,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!current()) return
         val next = result.fold(
             onSuccess = { response ->
-                val page = response.withCachedLikesOnFailure(savedRows)
+                val loaded = response.withCachedLikesOnFailure(savedRows)
+                val page = loaded.copy(
+                    likedSongs = reconcileLikedRows(loaded.likedSongs, savedRows, LikeState.confirmed.value),
+                )
                 if (page.likedLoaded) {
                     val ids = page.likedSongs.mapTo(HashSet()) { it.videoId }
                     LikeState.seedLiked(ids)
@@ -3183,6 +3201,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             type = resolved,
         ))
         viewModelScope.launch {
+            val identity = listenerKey()
+            val likedMusic = browseId == YtMusicRepository.LIKED_MUSIC
+            var loadedEmptyLikes = false
             var sections = emptyList<HomeShelf>()
             // Callers that open an artist from a track — the player, the
             // long-press menu — only have that track's cover art and its full
@@ -3225,6 +3246,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 emptyList()
             }
+            if (likedMusic && identity != listenerKey()) return@launch
             if (onDevice.isNotEmpty()) {
                 _detailStack.update { stack -> stack.map {
                     if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(onDevice)) else it
@@ -3233,8 +3255,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Liked Music goes up from its saved copy just as fast: a long list
             // is a minute of continuations, and the copy costs one file read.
             // The fresh listing replaces it below, and a failed one leaves it up.
-            val savedLiked = if (browseId == YtMusicRepository.LIKED_MUSIC && onDevice.isEmpty()) {
-                LikedCache.read(listenerKey()).orEmpty()
+            val savedLiked = if (likedMusic && onDevice.isEmpty()) {
+                val saved = LikedCache.read(identity).orEmpty()
+                if (identity != listenerKey()) return@launch
+                reconcileLikedRows(saved, emptyList(), LikeState.confirmed.value)
             } else {
                 emptyList()
             }
@@ -3286,6 +3310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> {
                     YtMusicRepository.browseSongs(browseId).fold(
                         onSuccess = { page ->
+                            if (likedMusic && identity != listenerKey()) return@launch
                             // Free here — the page that returned these rows is
                             // the one thing that states who made the playlist,
                             // so its own menu never has to go and ask. Recorded
@@ -3309,26 +3334,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 if (thumbnailUrl == null) artwork = header.thumbnailUrl
                             }
                             description = page.description
-                            if (page.songs.isEmpty()) {
+                            val tracks = if (likedMusic) {
+                                reconcileLikedRows(page.songs, savedLiked, LikeState.confirmed.value)
+                            } else page.songs
+                            if (tracks.isEmpty() && page.continuation == null) {
+                                loadedEmptyLikes = likedMusic
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
                                 more = page.continuation
                                 suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
                                 library = page.library
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                                UiState.Success(tracks.withArtwork(thumbnailUrl ?: artwork))
                             }
                         },
                         onFailure = { UiState.Error(it.friendly()) },
                     )
                 }
             }
+            if (likedMusic && identity != listenerKey()) return@launch
             // Update by id — the user may have pushed another page meanwhile.
-            // A page showing its downloaded or saved copy takes only a real
-            // listing: a failed or empty fetch leaves those tracks up.
+            // Keep the saved copy on failure. A successful empty Liked Music
+            // response can replace it, just as it does on the Library tab.
             val painted = onDevice.isNotEmpty() || savedLiked.isNotEmpty()
             _detailStack.update { stack -> stack.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading || (painted && state is UiState.Success))
+                    (it.songs is UiState.Loading || (painted && (state is UiState.Success || loadedEmptyLikes)))
                 ) {
                     it.copy(
                         songs = state,
@@ -3748,10 +3778,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (waiting && identity == listenerKey()) YtMusicRepository.moreSongs(next).getOrNull() else null
             }) { next, fetched ->
                 if (identity != listenerKey()) return@followDetailPages false
+                val response = if (browseId == YtMusicRepository.LIKED_MUSIC) {
+                    fetched.copy(songs = reconcileLikedRows(fetched.songs, emptyList(), LikeState.confirmed.value))
+                } else fetched
                 var matched = false
                 val updated = _detailStack.value.map { current ->
                     if (current.browseId != browseId) return@map current
-                    val page = current.appendDetailPage(next, fetched, artworkFallback) ?: return@map current
+                    val page = current.appendDetailPage(next, response, artworkFallback) ?: return@map current
                     matched = true
                     if (fetched.continuation == null) completedSongs = (page.songs as? UiState.Success)?.data
                     page
@@ -4139,6 +4172,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         historyRequest++
         YtMusicRepository.invalidateHistoryCache()
         clearRatings()
+        // Liked Music uses the same browse id across profiles. A previous
+        // listener's open page must not absorb edits from the next listener.
+        fillInJobs.remove(YtMusicRepository.LIKED_MUSIC)?.cancel()
+        _detailStack.update { stack -> stack.filterNot { it.browseId == YtMusicRepository.LIKED_MUSIC } }
+        navigator.onDetailStackShrunk(_detailStack.value.size)
         _playlistsLoading.value = false
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()

@@ -1,7 +1,9 @@
 package com.music.bitchord.data.liked
 
 import android.content.Context
+import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.model.LibraryPage
+import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -60,7 +62,11 @@ object LikedCache {
     /** Full replace: the end of a fetch or a walk that read the whole collection. */
     suspend fun write(listener: String?, songs: List<Song>) {
         if (listener.isNullOrBlank()) return
-        locked { save(listener, songs) }
+        locked {
+            val edits = LikeState.confirmed.value
+            val previous = if (LikeStatus.LIKE in edits.values) load(listener).orEmpty() else emptyList()
+            save(listener, reconcileLikedRows(songs, previous, edits))
+        }
     }
 
     /** Fresh likes land on top without a refetch. Rows already saved keep their place. */
@@ -68,7 +74,10 @@ object LikedCache {
         if (listener.isNullOrBlank() || rows.isEmpty()) return
         locked {
             val current = load(listener)
-            save(listener, if (current == null) rows else mergeLikedTop(current, rows))
+            val edits = LikeState.confirmed.value
+            val incoming = reconcileLikedRows(rows, emptyList(), edits)
+            val existing = reconcileLikedRows(current.orEmpty(), emptyList(), edits)
+            save(listener, mergeLikedTop(existing, incoming))
         }
     }
 
@@ -76,6 +85,7 @@ object LikedCache {
     suspend fun drop(listener: String?, videoId: String) {
         if (listener.isNullOrBlank() || videoId.isBlank()) return
         locked {
+            if (LikeState.confirmed.value[videoId] == LikeStatus.LIKE) return@locked
             val current = load(listener) ?: return@locked
             if (current.none { it.videoId == videoId }) return@locked
             save(listener, current.filterNot { it.videoId == videoId })
@@ -108,6 +118,22 @@ object LikedCache {
 
 private const val ROW = "\u001e"
 private const val FIELD = "\u001f"
+
+/** A response may predate a tap. Keep acknowledged likes missing from the
+ * response at the top until the server supplies their position, and discard
+ * acknowledged removals. Only the same listener's rows can supply metadata. */
+internal fun reconcileLikedRows(
+    incoming: List<Song>,
+    previous: List<Song>,
+    edits: Map<String, LikeStatus>,
+): List<Song> {
+    if (edits.isEmpty()) return incoming
+    val rows = incoming.filter { (edits[it.videoId] ?: LikeStatus.LIKE) == LikeStatus.LIKE }
+    if (previous.isEmpty()) return rows
+    val known = rows.mapTo(HashSet()) { it.videoId }
+    val recent = previous.filter { edits[it.videoId] == LikeStatus.LIKE && known.add(it.videoId) }
+    return if (recent.isEmpty()) rows else recent + rows
+}
 
 /** A failed feed can fall back to this listener's saved rows. A real empty
  * playlist must stay empty, even when the last saved copy was not. */

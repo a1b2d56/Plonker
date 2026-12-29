@@ -20,13 +20,18 @@ object LikeState {
     private val _overrides = MutableStateFlow<Map<String, LikeStatus>>(emptyMap())
     val overrides: StateFlow<Map<String, LikeStatus>> = _overrides.asStateFlow()
 
+    /** Local edits acknowledged by the service. Seeds and pending taps are
+     * visible to the heart but must never rewrite a saved playlist. */
+    private val _confirmed = MutableStateFlow<Map<String, LikeStatus>>(emptyMap())
+    val confirmed: StateFlow<Map<String, LikeStatus>> = _confirmed.asStateFlow()
+
     private val lock = Any()
-    private val explicit = HashMap<String, LikeStatus>()
     private val pending = HashMap<String, Edits>()
 
     private class Edits(val initial: LikeStatus) {
         val writes = Mutex()
         var confirmed = initial
+        var acknowledged = false
         var latest = 0
         var active = 0
     }
@@ -39,8 +44,8 @@ object LikeState {
 
     fun set(videoId: String, status: LikeStatus) = synchronized(lock) {
         pending.remove(videoId)
-        explicit[videoId] = status
         publish(videoId, status)
+        _confirmed.value += (videoId to status)
     }
 
     /**
@@ -73,7 +78,7 @@ object LikeState {
                     if (pending[videoId] !== edits) return null
                     if (result.isSuccess) {
                         edits.confirmed = status
-                        explicit[videoId] = status
+                        edits.acknowledged = true
                     }
                     if (edits.latest != request) return null
                     publish(videoId, edits.confirmed)
@@ -85,6 +90,7 @@ object LikeState {
                 if (pending[videoId] === edits && --edits.active == 0) {
                     pending.remove(videoId)
                     publish(videoId, edits.confirmed)
+                    if (edits.acknowledged) _confirmed.value += (videoId to edits.confirmed)
                 }
             }
         }
@@ -122,14 +128,14 @@ object LikeState {
         if (videoIds.isEmpty()) return@synchronized
         val current = _overrides.value
         val next = current.filterNot { (id, status) ->
-            id in videoIds && status == LikeStatus.LIKE && id !in explicit && id !in pending
+            id in videoIds && status == LikeStatus.LIKE && id !in _confirmed.value && id !in pending
         }
         if (next.size != current.size) _overrides.value = next
     }
 
     fun clear() = synchronized(lock) {
         pending.clear()
-        explicit.clear()
+        _confirmed.value = emptyMap()
         _overrides.value = emptyMap()
     }
 }

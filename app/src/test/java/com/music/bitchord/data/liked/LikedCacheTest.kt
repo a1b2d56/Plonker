@@ -175,6 +175,34 @@ class LikedCacheTest {
     }
 
     @Test
+    fun `a late full refresh preserves newer likes and never revives unlikes`() = runBlocking {
+        LikedCache.init(folder.newFolder())
+        LikeState.clear()
+        try {
+            val stale = listOf(song("removed"), song("unchanged"))
+            LikedCache.write("me", stale)
+            LikeState.rate("removed", LikeStatus.INDIFFERENT, LikeStatus.LIKE) { Result.success(Unit) }
+            LikeState.rate("new", LikeStatus.LIKE, LikeStatus.INDIFFERENT) { Result.success(Unit) }
+            LikedCache.drop("me", "removed")
+            LikedCache.mergeTop("me", listOf(song("new")) + stale)
+            assertEquals(listOf("new", "unchanged"), LikedCache.read("me")?.map { it.videoId })
+            LikedCache.write("me", stale)
+            assertEquals(listOf("new", "unchanged"), LikedCache.read("me")?.map { it.videoId })
+            LikeState.clear()
+            LikedCache.write("other", stale)
+            assertEquals(stale, LikedCache.read("other"))
+        } finally {
+            LikeState.clear()
+        }
+    }
+
+    @Test
+    fun `new server ordering wins once a confirmed song appears in the response`() {
+        val fresh = listOf(song("b"), song("a"))
+        assertEquals(fresh, reconcileLikedRows(fresh, listOf(song("a")), mapOf("a" to LikeStatus.LIKE)))
+    }
+
+    @Test
     fun `an emptied list reads as nothing to show`() = runBlocking {
         LikedCache.init(folder.newFolder())
         LikedCache.write("me", listOf(song("a")))
