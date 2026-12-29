@@ -5,6 +5,7 @@ import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.SongSort
+import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.screens.DetailPlaybackOrder
 import com.music.bitchord.ui.screens.albumTrackNumber
 import com.music.bitchord.ui.screens.artistSongColumns
@@ -32,6 +33,28 @@ class DetailPlaybackTest {
         type = BrowseType.PLAYLIST,
         continuation = "next",
     )
+
+    @Test
+    fun overflowActionsUseTheSameFilterAndOrderBeforeAndAfterPaging() {
+        val rows = listOf(other, first.copy(isExplicit = true), second)
+        val target = BrowseTarget(
+            "VL1", "Mix", "", type = BrowseType.PLAYLIST, songs = rows, songSort = SongSort.TITLE_ASC,
+        )
+        val expected = target.actionSongs(target.songs, hideExplicit = true)
+        assertEquals(listOf("two", null), expected.map { it.setVideoId })
+        assertEquals(expected, target.copy(songs = emptyList()).actionSongs(rows, hideExplicit = true))
+        assertEquals(3, target.actionSongs(rows, hideExplicit = false).size)
+        assertTrue(target.actionSongs(listOf(rows[1]), hideExplicit = true).isEmpty())
+        assertTrue(expected.all { it.playbackSourceId == "VL1" && it.albumName == null })
+    }
+
+    @Test
+    fun menuPreservesDeviceFilesAndOnlyFillsAbsentAlbumNames() {
+        val rows = listOf(first.copy(isExplicit = true), other.copy(albumName = "Original"))
+        val target = BrowseTarget("local:all", "Collection", "", type = BrowseType.ALBUM)
+        assertEquals(listOf("Collection", "Original"), target.actionSongs(rows, true).map { it.albumName })
+        assertEquals(2, target.copy(browseId = null).actionSongs(rows, true).size)
+    }
 
     @Test
     fun topSongsStartAtTheTappedOccurrenceAcrossArtistColumns() {

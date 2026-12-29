@@ -51,7 +51,6 @@ import com.music.bitchord.ui.components.MORNYE_GLASS_SCALE
 import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.components.mornyeGlassPress
 import com.music.bitchord.ui.icons.BitChordIcons
-import com.music.bitchord.ui.screens.sortedForDetail
 
 /**
  * The top bar's trailing controls, which change with the page under it: the
@@ -222,14 +221,7 @@ fun TopBarActions(
                 stringResource(if (isLocalDetail) R.string.sort_music else R.string.sort_songs),
             ) { onOpenSortMenu(detail.browseId, it) }
             if (isReleaseDetail && releaseSongs.isNotEmpty()) {
-                // The page's own tracks, in the order the page
-                // shows them, so the sheet has them already and
-                // Play, Shuffle and Open are the buttons beside
-                // the one that opened it rather than rows on it.
-                // Download lives in the sheet too — and the
-                // tracks arrive stamped with the album they came
-                // off, which is what the download record groups
-                // them under.
+                // Carry the sort even when the menu must fetch the remaining pages.
                 IconButton(
                     modifier = Modifier
                         .mornyeGlassPress(MORNYE_GLASS_SCALE)
@@ -241,13 +233,8 @@ fun TopBarActions(
                             subtitle = detail.subtitle,
                             thumbnailUrl = detail.thumbnailUrl,
                             type = detail.type,
-                            songs = loadedWhole(releaseSongs, detail.continuation).sortedForDetail(songSort).map { song ->
-                                if (detail.type == BrowseType.ALBUM) {
-                                    song.copy(albumName = song.albumName ?: detail.title)
-                                } else {
-                                    song
-                                }
-                            },
+                            songs = loadedWhole(releaseSongs, detail.continuation),
+                            songSort = songSort,
                             fromCard = false,
                             downloadId = downloadIdFor(detail.browseId),
                         ))

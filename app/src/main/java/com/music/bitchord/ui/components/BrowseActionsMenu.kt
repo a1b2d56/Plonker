@@ -17,10 +17,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
+import com.music.bitchord.data.model.withoutExplicitSongs
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.isDeviceFolder
+import com.music.bitchord.ui.screens.sortedForDetail
 
 /**
  * The album or playlist a long-press is acting on.
@@ -79,7 +85,21 @@ data class BrowseTarget(
      * questions about the download record, not about what this menu is.
      */
     val downloadId: String? = null,
-)
+    val songSort: SongSort = SongSort.DEFAULT,
+) {
+    internal fun visibleSongs(rows: List<Song>, hideExplicit: Boolean): List<Song> =
+        if (hideExplicit && browseId != null && !browseId.isDeviceFolder()) rows.withoutExplicitSongs() else rows
+
+    internal fun actionSongs(rows: List<Song>, hideExplicit: Boolean): List<Song> =
+        visibleSongs(rows, hideExplicit).sortedForDetail(songSort).map { song ->
+            song.copy(
+                albumName = song.albumName ?: title.takeIf { type == BrowseType.ALBUM },
+                playbackSource = title,
+                playbackSourceType = PlaybackSourceType.BROWSE,
+                playbackSourceId = browseId,
+            )
+        }
+}
 
 /**
  * Long-press menu for an album or playlist — the collection-level counterpart
@@ -226,7 +246,10 @@ fun BrowseActionsMenu(
                 // as downloaded once every one of its tracks is in the saved set,
                 // not from any record of the release itself. Empty for a card whose
                 // page was never opened, which is not an answer either way.
-                val ids = remember(target.songs) { target.songs.mapTo(HashSet()) { it.videoId } }
+                val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+                val ids = remember(target.browseId, target.songs, hideExplicit) {
+                    target.visibleSongs(target.songs, hideExplicit).mapTo(HashSet()) { it.videoId }
+                }
                 val downloaded = !waiting && ids.isNotEmpty() && ids.all { it in saved }
                 ActionRow(
                     icon = when {

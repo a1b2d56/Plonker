@@ -1988,55 +1988,24 @@ private fun BitChordApp(
         if (song != null) openSongMenu(song) else onBrowseLongPress(item)
     }
 
-    /**
-     * Hands [action] the target's whole track list.
-     *
-     * A card has no tracks behind it — its page was never opened — so the
-     * listing is fetched first, all of it, and the menu that asked has already
-     * closed by the time it lands. A release page's overflow passes the rows it
-     * is already showing and this is immediate.
-     *
-     * Album rows arrive with no album name of their own, the same way they do on
-     * the page (see `withAlbum` below), so the title is stamped on here too —
-     * otherwise a track queued from an album card reaches the player and the
-     * download folder with nothing to file it under.
-     */
+    // A card and a still-loading page fetch the whole release. Apply the page's
+    // sort order and content setting once we have all of its rows.
     val withBrowseSongs: (BrowseTarget, (List<Song>) -> Unit) -> Unit = { target, action ->
-        val stamp: (List<Song>) -> Unit = { songs ->
-            action(
-                songs.map { song ->
-                    song.copy(
-                        albumName = if (target.type == BrowseType.ALBUM) {
-                            song.albumName ?: target.title
-                        } else {
-                            song.albumName
-                        },
-                        playbackSource = target.title,
-                        playbackSourceType = PlaybackSourceType.BROWSE,
-                        playbackSourceId = target.browseId,
-                    )
-                },
-            )
+        val deliver: (List<Song>) -> Unit = { rows ->
+            val songs = target.actionSongs(rows, AppSettings.hideExplicit.value)
+            if (songs.isEmpty()) {
+                Toast.makeText(context, R.string.no_tracks_here, Toast.LENGTH_SHORT).show()
+            } else {
+                action(songs)
+            }
         }
         when {
-            target.songs.isNotEmpty() -> stamp(target.songs)
-            target.browseId == null ->
-                Toast.makeText(context, context.getString(R.string.no_tracks_here), Toast.LENGTH_SHORT).show()
+            target.songs.isNotEmpty() || target.browseId == null -> deliver(target.songs)
             else -> viewModel.collectSongs(target.browseId, target.thumbnailUrl) { result ->
                 result.fold(
-                    // An empty playlist loads successfully with nothing in it.
-                    // Said here, once, rather than handed on: Shuffle picks a
-                    // random index and an empty list has none to pick.
-                    onSuccess = { songs ->
-                        if (songs.isEmpty()) {
-                            Toast.makeText(context, context.getString(R.string.no_tracks_here), Toast.LENGTH_SHORT).show()
-                        } else {
-                            stamp(songs)
-                        }
-                    },
+                    onSuccess = deliver,
                     onFailure = {
-                        val message = it.message ?: context.getString(R.string.couldnt_load_tracks)
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
                     },
                 )
             }
