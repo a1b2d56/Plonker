@@ -829,7 +829,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun likeStatusOf(videoId: String): LikeStatus =
-        likeStatuses.value[videoId] ?: LikeStatus.INDIFFERENT
+        LikeState.overrides.value[videoId] ?: likeStatuses.value[videoId] ?: LikeStatus.INDIFFERENT
 
     /**
      * Sets (or clears) the thumbs rating on [videoId].
@@ -841,26 +841,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setLike(videoId: String, status: LikeStatus) {
         if (!requireSignIn()) return
-        val previous = likeStatusOf(videoId)
-        if (previous == status) return
-        LikeState.set(videoId, status)
+        val identity = listenerKey()
         viewModelScope.launch {
-            YtMusicRepository.rate(videoId, status).fold(
-                onSuccess = {
-                    // Liked Music is now out of date either way.
-                    libraryStale = true
-                    if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
-                    else prependLikedRow()
-                    // Clearing the heart means forgetting the song, not
-                    // demoting it — see [forgetFromLibrary].
-                    val unliked = previous == LikeStatus.LIKE &&
-                        status == LikeStatus.INDIFFERENT
-                    if (unliked) forgetFromLibrary(videoId)
-                },
-                onFailure = {
-                    LikeState.set(videoId, previous)
-                },
-            )
+            val change = LikeState.rate(videoId, status, likeStatusOf(videoId)) {
+                YtMusicRepository.rate(videoId, status)
+            } ?: return@launch
+            if (identity != listenerKey() || change.status == change.previous) return@launch
+            libraryStale = true
+            if (change.status == LikeStatus.LIKE) prependLikedRow()
+            else dropFromLikedLists(videoId)
+            if (change.previous == LikeStatus.LIKE && change.status == LikeStatus.INDIFFERENT) {
+                forgetFromLibrary(videoId)
+            }
         }
     }
 
@@ -880,7 +872,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * A song that was never saved has no removal token and this is a no-op.
      */
     private suspend fun forgetFromLibrary(videoId: String): Boolean {
+        val identity = listenerKey()
         val menu = YtMusicRepository.songMenu(videoId).getOrNull() ?: return false
+        if (identity != listenerKey() || likeStatusOf(videoId) != LikeStatus.INDIFFERENT) return false
         val token = menu.removeFromLibraryToken?.takeIf { menu.inLibrary } ?: return false
         if (YtMusicRepository.setLibraryStatus(token).isFailure) return false
         // The menu may be the one on screen; don't leave it offering a

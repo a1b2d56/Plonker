@@ -79,6 +79,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -462,7 +463,6 @@ class PlaybackService : MediaLibraryService() {
      */
     private var partySync: PartySync? = null
 
-    private var favoriteActionJob: Job? = null
     private var stationActionJob: Job? = null
     /** Rate limit for listener-requested retries; automatic upgrades do not touch it. */
 
@@ -1502,7 +1502,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun toggleFavoriteFromNotification(videoId: String) {
-        favoriteActionJob?.cancel()
         val previous = LikeState.overrides.value[videoId] ?: LikeStatus.INDIFFERENT
         val target = if (previous == LikeStatus.LIKE) {
             LikeStatus.INDIFFERENT
@@ -1512,16 +1511,15 @@ class PlaybackService : MediaLibraryService() {
 
         // Match the player UI: update both surfaces immediately, then reconcile
         // the optimistic state with YouTube in the background.
-        LikeState.set(videoId, target)
-        refreshCustomLayouts()
-        favoriteActionJob = scope.launch {
-            YtMusicRepository.rate(videoId, target)
-                .onFailure {
-                    LikeState.set(videoId, previous)
-                    refreshCustomLayouts()
-                    TrackLog.w("BitChord", "notification favorite failed: ${it.message}", about = videoId)
-                }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val change = LikeState.rate(videoId, target, previous) {
+                YtMusicRepository.rate(videoId, target)
+            }
+            change?.failure?.let {
+                TrackLog.w("BitChord", "notification favorite failed: ${it.message}", about = videoId)
+            }
         }
+        refreshCustomLayouts()
     }
 
     /**
