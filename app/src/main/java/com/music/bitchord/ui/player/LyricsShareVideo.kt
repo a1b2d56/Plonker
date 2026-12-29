@@ -54,6 +54,7 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.math.ceil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -196,7 +197,7 @@ internal suspend fun exportLyricsVideo(
                 .setFrameRate(FRAME_RATE)
                 .setEffects(Effects(emptyList(), listOf(fit(width, height))))
                 .build()
-            return transform(context, EditedMediaItemSequence.Builder(still).build(), audio, overlay, out, onProgress)
+            return transform(context, EditedMediaItemSequence.withVideoFrom(listOf(still)), audio, overlay, out, onProgress)
         }
         for (url in urls.orEmpty()) {
             val item = EditedMediaItem.Builder(MediaItem.fromUri(url))
@@ -206,11 +207,14 @@ internal suspend fun exportLyricsVideo(
                 .build()
             val video = if (audio != null) {
                 // The song sets the length; the cover loops under it.
-                EditedMediaItemSequence.Builder(item).setIsLooping(true).build()
+                EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
+                    .addItem(item)
+                    .setIsLooping(true)
+                    .build()
             } else {
                 val length = probeLengthMs(context, url) ?: continue
                 val repeats = ceil(lengthMs / length.toDouble()).toInt().coerceAtLeast(1)
-                EditedMediaItemSequence.Builder(List(repeats) { item }).build()
+                EditedMediaItemSequence.withVideoFrom(List(repeats) { item })
             }
             if (transform(context, video, audio, overlay, out, onProgress)) return true
         }
@@ -400,7 +404,7 @@ private suspend fun transform(
                 .setRemoveVideo(true)
                 .build()
         }
-        sequences += EditedMediaItemSequence.Builder(pieces).build()
+        sequences += EditedMediaItemSequence.withAudioFrom(pieces)
         songFactory = DefaultMediaSourceFactory(audio.factory)
     }
     // The card goes on over the whole composition, so its clock is the
@@ -442,7 +446,7 @@ private suspend fun transform(
                         DefaultDecoderFactory.Builder(context).build(),
                         Clock.DEFAULT,
                         RoutingSourceFactory(DefaultMediaSourceFactory(context), songFactory),
-                        DataSourceBitmapLoader(context),
+                        DataSourceBitmapLoader.Builder(context).build(),
                     ),
                 )
                 .setEncoderFactory(
@@ -455,8 +459,10 @@ private suspend fun transform(
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         handler.removeCallbacks(progressRunnable)
-                        onProgress?.invoke(100)
-                        if (cont.isActive) cont.resume(true)
+                        if (!cont.isActive) return
+                        val written = out.length() > 0
+                        if (written) onProgress?.invoke(100)
+                        cont.resume(written)
                     }
 
                     override fun onError(
@@ -471,14 +477,25 @@ private suspend fun transform(
                 })
                 .build()
             transformerRef = transformer
-            out.delete()
-            transformer.start(composition, out.path)
-            handler.post(progressRunnable)
+            try {
+                if (out.exists() && !out.delete()) {
+                    cont.resume(false)
+                    return@suspendCancellableCoroutine
+                }
+                transformer.start(composition, out.path)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Could not start lyrics video export", e)
+                if (cont.isActive) cont.resume(false)
+                return@suspendCancellableCoroutine
+            }
+            if (onProgress != null && cont.isActive) handler.post(progressRunnable)
 
             // The sheet closed mid-export: stop encoding, on the thread it runs on.
             cont.invokeOnCancellation {
                 handler.removeCallbacks(progressRunnable)
-                Handler(Looper.getMainLooper()).post { transformer.cancel() }
+                handler.post { transformer.cancel() }
             }
         }
     }
