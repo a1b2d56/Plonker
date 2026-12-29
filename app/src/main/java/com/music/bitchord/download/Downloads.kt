@@ -54,6 +54,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.OutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -649,9 +650,7 @@ object Downloads {
     suspend fun savedUri(context: Context, videoId: String): Uri? = withContext(Dispatchers.IO) {
         val recorded = _saved.value[videoId] ?: return@withContext null
         val uri = recorded.toUri()
-        if (DownloadStore.exists(context, uri)) return@withContext uri
-        Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        forget(videoId)
+        if (available(context, uri) { forgetMissing(recorded) }) return@withContext uri
         null
     }
 
@@ -672,8 +671,10 @@ object Downloads {
      */
     fun isMissingLocalFile(uriString: String): Boolean {
         if (!uriString.startsWith("file://")) return false
-        val path = runCatching { uriString.toUri().path }.getOrNull() ?: return false
-        return !File(path).exists()
+        return runCatching {
+            val path = uriString.toUri().path ?: return false
+            Files.notExists(File(path).toPath())
+        }.getOrDefault(false)
     }
 
     /**
@@ -699,7 +700,7 @@ object Downloads {
         val recorded = _saved.value[videoId] ?: return null
         if (!isMissingLocalFile(recorded)) return recorded
         Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        forget(videoId)
+        forgetMissing(recorded)
         return null
     }
 
@@ -727,34 +728,32 @@ object Downloads {
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(NonCancellable + Dispatchers.IO) {
-        val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
+        val recorded = _saved.value[videoId] ?: return@withContext false
+        val uri = recorded.toUri()
         val deleted = DownloadStore.delete(context, uri)
-        forget(videoId)
+        if (deleted || DownloadStore.access(context, uri) == DownloadStore.Access.MISSING) {
+            forgetMissing(recorded)
+        }
         deleted
     }
 
-    private fun forget(videoId: String) {
-        record(saved = { it - videoId }, meta = { it - videoId })
+    private inline fun available(context: Context, uri: Uri, onMissing: () -> Unit): Boolean {
+        val access = DownloadStore.access(context, uri)
+        if (access == DownloadStore.Access.MISSING) onMissing()
+        return access == DownloadStore.Access.AVAILABLE
     }
 
-    /**
-     * Drop the record for [videoId] because a read of the file it names has
-     * just failed.
-     *
-     * The public counterpart to [forget], for [PlaybackService.recoverFrom] —
-     * the one caller that does not need to check anything first, because the
-     * player has already done better than a check: it opened the file and got
-     * `ENOENT`. That covers the `content://` records [isMissingLocalFile]
-     * deliberately declines to answer for, which is the whole reason this is
-     * reachable from outside.
-     *
-     * Named for what it asserts rather than what it does, so a caller that has
-     * *not* established the file is missing has no business calling it.
-     */
-    fun forgetMissing(videoId: String) {
-        if (videoId !in _saved.value) return
-        Log.d(TAG, "$videoId could not be opened; forgetting the download")
-        forget(videoId)
+    /** Match the file that actually failed, even if the id has since been downloaded elsewhere. */
+    internal fun forgetMissing(uri: String) = forgetMissing(setOf(uri))
+
+    private fun forgetMissing(uris: Set<String>) {
+        if (uris.isEmpty()) return
+        // One file can have both a video id and a catalogue id. Filter both
+        // current maps under recordLock and persist once for the entire scan.
+        record(
+            saved = { it.withoutFiles(uris) { uri -> uri } },
+            meta = { it.withoutFiles(uris) { song -> song.uri } },
+        )
     }
 
     // ---- Releases -----------------------------------------------------------
@@ -1093,6 +1092,7 @@ object Downloads {
         val seenUris = mutableSetOf<String>()
         val migratedAddedByUri = mutableMapOf<String, Long>()
         val migratedFormatByUri = mutableMapOf<String, String>()
+        val missing = HashSet<String>()
 
         for ((_, meta) in metaMap) {
             // A downloaded music video and the catalogue track it resolved to
@@ -1100,7 +1100,7 @@ object Downloads {
             // materialise that file once, not once per alias.
             if (!seenUris.add(meta.uri)) continue
             val uri = meta.uri.toUri()
-            if (DownloadStore.exists(context, uri)) {
+            if (available(context, uri) { missing.add(meta.uri) }) {
                 val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
                     ?.path
                     ?.let(::File)
@@ -1131,13 +1131,9 @@ object Downloads {
                         localDateModifiedSeconds = dateModifiedSeconds,
                     )
                 )
-            } else {
-                // Clear every id for the shared file. Leaving its second alias
-                // behind would make a later menu claim the missing download
-                // still exists.
-                metaMap.filterValues { it.uri == meta.uri }.keys.forEach(::forget)
             }
         }
+        forgetMissing(missing)
         if (migratedAddedByUri.isNotEmpty() || migratedFormatByUri.isNotEmpty()) {
             record(
                 saved = { it },
@@ -1174,16 +1170,13 @@ object Downloads {
             val saved = _saved.value
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
+            val missing = HashSet<String>()
 
-            record.videoIds.mapNotNull { videoId ->
+            val songs = record.videoIds.mapNotNull { videoId ->
                 val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
-                if (!DownloadStore.exists(context, uri)) {
-                    // Both a video id and its catalogue replacement can name
-                    // this file. Prune every alias now that the one disk check
-                    // has established that the shared file is gone.
-                    saved.filterValues { it == uriString }.keys.forEach(::forget)
+                if (!available(context, uri) { missing.add(uriString) }) {
                     return@mapNotNull null
                 }
 
@@ -1210,6 +1203,8 @@ object Downloads {
                     localDateModifiedSeconds = dateModifiedSeconds,
                 )
             }
+            forgetMissing(missing)
+            songs
         }
 
     /**
@@ -2102,6 +2097,9 @@ internal fun offlinePackageBadge(dash: Boolean): String = "HLS"
 /** True when the id has a saved record whose file still exists. */
 internal fun alreadyDownloaded(saved: Map<String, String>, id: String, exists: (String) -> Boolean): Boolean =
     saved[id]?.let(exists) == true
+
+internal inline fun <T> Map<String, T>.withoutFiles(missing: Set<String>, uri: (T) -> String): Map<String, T> =
+    filterValues { uri(it) !in missing }
 
 /**
  * True only when [uri] is the file already recorded for [videoId]. A file with

@@ -13,7 +13,11 @@ import com.music.bitchord.data.settings.AppSettings
 import androidx.annotation.RequiresApi
 import com.music.bitchord.data.model.Song
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Locale
 
 /**
@@ -327,10 +331,31 @@ object DownloadStore {
      * claiming a download that no longer exists. Cheap to ask, and the answer
      * is what stops the menu offering to delete nothing.
      */
-    fun exists(context: Context, uri: Uri): Boolean = runCatching {
-        if (uri.scheme == "file") return uri.path?.let { File(it).exists() } == true
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
-    }.getOrDefault(false)
+    fun exists(context: Context, uri: Uri): Boolean = access(context, uri) == Access.AVAILABLE
+
+    internal enum class Access { AVAILABLE, MISSING, UNAVAILABLE }
+
+    internal fun access(context: Context, uri: Uri): Access = probe {
+        if (uri.scheme == "file") {
+            val path = uri.path ?: return@probe false
+            Files.readAttributes(File(path).toPath(), BasicFileAttributes::class.java)
+            true
+        } else {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
+        }
+    }
+
+    // A null descriptor, permission error or provider outage can resolve on
+    // the next scan. Only a missing file warrants removing the saved record.
+    internal inline fun probe(open: () -> Boolean): Access = try {
+        if (open()) Access.AVAILABLE else Access.UNAVAILABLE
+    } catch (_: NoSuchFileException) {
+        Access.MISSING
+    } catch (_: FileNotFoundException) {
+        Access.MISSING
+    } catch (_: Exception) {
+        Access.UNAVAILABLE
+    }
 
     fun delete(context: Context, uri: Uri): Boolean = runCatching {
         if (uri.scheme == "file") {
