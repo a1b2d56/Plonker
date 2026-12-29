@@ -1247,40 +1247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 videoIds = listOfNotNull(song?.videoId),
             ).fold(
                 onSuccess = { playlistId ->
-                    // Nothing to look up for a playlist this account has just
-                    // made: it is the owner by construction, so its card is
-                    // editable the moment it appears rather than one request
-                    // after someone holds it.
-                    setPlaylistOwned("VL$playlistId", true)
-                    libraryStale = true
-                    val created = UserPlaylist(
-                        playlistId = playlistId,
-                        title = name,
-                        // Only what this request itself establishes. Both
-                        // surfaces that draw it leave a blank one out, so an
-                        // unseeded playlist gets a card of just its name rather
-                        // than a guess at what the feed will call it.
-                        subtitle = if (song != null) "1 song" else "",
-                        thumbnailUrl = song?.thumbnailUrl,
-                    )
-                    // Drawn from what was just sent rather than waited for: the
-                    // library feed does not have this playlist yet, and the
-                    // fetch that used to run here answered without it — see
-                    // [editPlaylistShelf]. Leads the shelf because it is the
-                    // newest, which is the order the feed itself comes in.
-                    _playlists.value = listOf(created) +
-                        _playlists.value.filterNot { it.playlistId == created.playlistId }
-                    editPlaylistShelf { items ->
-                        listOf(
-                            ShelfItem(
-                                title = created.title,
-                                subtitle = created.subtitle,
-                                thumbnailUrl = created.thumbnailUrl,
-                                videoId = null,
-                                browseId = created.browseId,
-                            ),
-                        ) + items.filterNot { it.browseId == created.browseId }
-                    }
+                    publishCreatedPlaylist(playlistId, name, if (song == null) 0 else 1, song?.thumbnailUrl)
                 },
                 onFailure = {
                     toast(R.string.playlist_create_failed)
@@ -1289,58 +1256,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun createPlaylistWithVideoIds(
+    private fun publishCreatedPlaylist(id: String, name: String, count: Int, artwork: String?) {
+        val subtitle = if (count > 0) getApplication<Application>().resources
+            .getQuantityString(R.plurals.song_count_plural, count, count) else ""
+        val created = UserPlaylist(id, name, subtitle, artwork)
+        setPlaylistOwned(created.browseId, true)
+        libraryStale = true
+        _playlists.update { list -> listOf(created) + list.filterNot { it.playlistId == id } }
+        editPlaylistShelf { items ->
+            val card = ShelfItem(
+                title = name, subtitle = subtitle, thumbnailUrl = artwork,
+                videoId = null, browseId = created.browseId,
+            )
+            listOf(card) + items.filterNot { it.browseId == created.browseId }
+        }
+    }
+
+    internal fun createPlaylistFromSongs(
         title: String,
         privacy: PlaylistPrivacy,
-        videoIds: List<String>,
-        songs: List<Song> = emptyList(),
-        /** [savedLocally] is true when the playlist went to this device, not YouTube Music. */
-        onResult: ((browseId: String?, title: String, savedLocally: Boolean) -> Unit)? = null,
+        songs: List<Song>,
+        onResult: ((PlaylistSave) -> Unit)? = null,
     ) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         viewModelScope.launch {
-            if (authStore.isSignedIn) {
-                val batches = playlistImportBatches(videoIds)
-                YtMusicRepository.createPlaylist(
-                    title = name,
-                    privacy = privacy,
-                    videoIds = batches.firstOrNull().orEmpty(),
-                ).fold(
-                    onSuccess = { playlistId ->
-                        batches.drop(1).forEach { chunk ->
-                            YtMusicRepository.addToPlaylist(playlistId, chunk)
-                        }
-                        setPlaylistOwned("VL$playlistId", true)
-                        libraryStale = true
-                        val created = UserPlaylist(
-                            playlistId = playlistId,
-                            title = name,
-                            subtitle = "${batches.sumOf { it.size }} songs",
-                            thumbnailUrl = null,
-                        )
-                        _playlists.value = listOf(created) +
-                            _playlists.value.filterNot { it.playlistId == created.playlistId }
-                        editPlaylistShelf { items ->
-                            listOf(
-                                ShelfItem(
-                                    title = created.title,
-                                    subtitle = created.subtitle,
-                                    thumbnailUrl = created.thumbnailUrl,
-                                    videoId = null,
-                                    browseId = created.browseId,
-                                ),
-                            ) + items.filterNot { it.browseId == created.browseId }
-                        }
-                        onResult?.invoke(created.browseId, created.title, false)
-                    },
-                    onFailure = {
-                        val local = LocalPlaylistStore.savePlaylist(name, songs)
-                        onResult?.invoke(local.browseId, local.title, true)
-                    },
-                )
-            } else {
-                val local = LocalPlaylistStore.savePlaylist(name, songs)
-                onResult?.invoke(local.browseId, local.title, true)
+            val saved = savePlaylistImport(
+                name, songs, authStore.isSignedIn,
+                create = { ids -> YtMusicRepository.createPlaylist(name, privacy, ids) },
+                append = { id, ids -> YtMusicRepository.addToPlaylist(id, ids) },
+            )
+            saved.onlineId?.let { id ->
+                publishCreatedPlaylist(id, name, saved.onlineCount, songs.firstOrNull()?.thumbnailUrl)
+            }
+            when {
+                onResult != null -> onResult(saved)
+                saved.partial -> toast(R.string.playlist_import_partial)
+                saved.local != null -> toast(R.string.playlist_saved_locally)
             }
         }
     }
@@ -4561,17 +4512,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val songs = currentFlowMix()
         if (songs.isEmpty()) return
         val identity = flowOwner
-        createPlaylistWithVideoIds(
-            title = title,
-            privacy = PlaylistPrivacy.PRIVATE,
-            videoIds = songs.map { it.videoId },
-            songs = songs,
-        ) { _, _, savedLocally ->
-            if (identity == flowOwner && identity == listenerKey()) {
+        val builtAt = flowBuiltAt
+        createPlaylistFromSongs(title, PlaylistPrivacy.PRIVATE, songs) { saved ->
+            if (identity == flowOwner && identity == listenerKey() && builtAt == flowBuiltAt) {
                 _flowSaved.value = true
-                FlowStore.saveSnapshot(currentFlowMix().ifEmpty { songs }, true, identity, flowBuiltAt)
+                FlowStore.saveSnapshot(currentFlowMix().ifEmpty { songs }, true, identity, builtAt)
             }
-            toast(if (savedLocally) R.string.flow_saved_on_device else R.string.flow_saved)
+            toast(when {
+                saved.partial -> R.string.playlist_import_partial
+                saved.local != null -> R.string.flow_saved_on_device
+                else -> R.string.flow_saved
+            })
         }
     }
 
@@ -4628,4 +4579,4 @@ internal fun lyricsLookupKey(
  * 270-track import came out at 100.
  */
 internal fun playlistImportBatches(videoIds: List<String>): List<List<String>> =
-    videoIds.distinct().chunked(50)
+    videoIds.filter { it.isNotBlank() }.distinct().chunked(50)

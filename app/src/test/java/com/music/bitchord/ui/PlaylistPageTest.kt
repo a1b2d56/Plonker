@@ -20,6 +20,57 @@ class PlaylistPageTest {
     private val other = Song("b", "Other", "Two", "cover B")
 
     @Test
+    fun importKeepsTheFullOrderOnDeviceIfALaterBatchFails() = runTest {
+        val before = LocalPlaylistStore.playlists.value
+        val songs = (1..120).map { first.copy(videoId = "v$it") } + first.copy(videoId = "v1")
+        try {
+            val saved = savePlaylistImport("Mix", songs, true, create = { ids ->
+                assertEquals(50, ids.size)
+                Result.success("remote")
+            }) { id, ids ->
+                assertEquals("remote", id)
+                if (ids.first() == "v51") Result.failure(IllegalStateException("offline"))
+                else Result.success(emptyMap())
+            }
+            assertTrue(saved.partial)
+            assertEquals(70, saved.onlineCount)
+            assertEquals(121, saved.count)
+            assertEquals(songs, LocalPlaylistStore.byBrowseId(saved.browseId)!!.songs)
+        } finally {
+            LocalPlaylistStore.replaceAll(before)
+        }
+    }
+
+    @Test
+    fun successfulImportReportsDistinctOnlineRowsWithoutSavingALocalCopy() = runTest {
+        val songs = listOf(first, other, first)
+        val saved = savePlaylistImport("Mix", songs, true, create = { ids ->
+            assertEquals(listOf("a", "b"), ids)
+            Result.success("remote")
+        }) { _, _ -> error("unexpected batch") }
+        assertNull(saved.local)
+        assertFalse(saved.partial)
+        assertEquals("VLremote", saved.browseId)
+        assertEquals(2, saved.count)
+    }
+
+    @Test
+    fun offlineImportPreservesDuplicatesWithoutAnyServiceCalls() = runTest {
+        val before = LocalPlaylistStore.playlists.value
+        val songs = listOf(first, other, first)
+        try {
+            val saved = savePlaylistImport("Mix", songs, false, create = { error("unexpected create") }) {
+                _, _ -> error("unexpected append")
+            }
+            assertFalse(saved.partial)
+            assertNull(saved.onlineId)
+            assertEquals(songs, saved.local!!.songs)
+        } finally {
+            LocalPlaylistStore.replaceAll(before)
+        }
+    }
+
+    @Test
     fun partialBatchFailureKeepsOnlyConfirmedRowsInOrderWithDestinationIds() = runTest {
         val tracks = (1..103).map { first.copy(videoId = "v$it", setVideoId = "old-$it") }
         val sent = mutableListOf<List<String>>()

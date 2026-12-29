@@ -3773,12 +3773,7 @@ private fun BitChordApp(
                 onCreate = { title, privacy ->
                     when (target.size) {
                         1 -> viewModel.createPlaylist(title, privacy, target.first())
-                        else -> viewModel.createPlaylistWithVideoIds(
-                            title,
-                            privacy,
-                            target.mapNotNull { it.videoId },
-                            target,
-                        )
+                        else -> viewModel.createPlaylistFromSongs(title, privacy, target)
                     }
                 },
             )
@@ -3852,22 +3847,15 @@ private fun BitChordApp(
                 hazeState = hazeState,
                 signedIn = signedIn,
                 onImported = { title, privacy, songs ->
-                    viewModel.createPlaylistWithVideoIds(
-                        title,
-                        privacy,
-                        songs.map { it.videoId },
-                        songs,
-                    ) { browseId, pTitle, savedLocally ->
-                        showQueueNotice(
-                            context.getString(
-                                if (savedLocally && signedIn) R.string.spotify_import_local_fallback
-                                else R.string.spotify_import_done,
-                                pTitle,
-                            ),
-                        )
-                        browseId?.let { id ->
-                            viewModel.openDetail(id, pTitle, "${songs.size} songs", songs.firstOrNull()?.thumbnailUrl)
-                        }
+                    viewModel.createPlaylistFromSongs(title, privacy, songs) { saved ->
+                        showQueueNotice(when {
+                            saved.partial -> context.getString(R.string.playlist_import_partial)
+                            saved.local != null && signedIn ->
+                                context.getString(R.string.spotify_import_local_fallback, saved.title)
+                            else -> context.getString(R.string.spotify_import_done, saved.title)
+                        })
+                        val count = context.resources.getQuantityString(R.plurals.song_count_plural, saved.count, saved.count)
+                        viewModel.openDetail(saved.browseId, saved.title, count, songs.firstOrNull()?.thumbnailUrl)
                     }
                 },
                 onDismiss = { showSpotifyImportDialog = false },

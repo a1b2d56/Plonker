@@ -4,7 +4,55 @@ import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.spotify.LocalPlaylist
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal data class PlaylistSave(
+    val title: String,
+    val onlineId: String?,
+    val onlineCount: Int,
+    val local: LocalPlaylist?,
+) {
+    val partial: Boolean get() = onlineId != null && local != null
+    val browseId: String get() = local?.browseId ?: "VL${requireNotNull(onlineId)}"
+    val count: Int get() = local?.songs?.size ?: onlineCount
+}
+
+/** A failed follow-up batch must not silently truncate the only copy of the import. */
+internal suspend fun savePlaylistImport(
+    title: String,
+    songs: List<Song>,
+    signedIn: Boolean,
+    create: suspend (List<String>) -> Result<String>,
+    append: suspend (String, List<String>) -> Result<Map<String, String>>,
+): PlaylistSave {
+    val batches = if (signedIn) playlistImportBatches(songs.map { it.videoId }) else emptyList()
+    val seed = batches.firstOrNull().orEmpty()
+    val id = if (signedIn) create(seed).getOrElse {
+        if (it is CancellationException) throw it
+        null
+    } else null
+    var confirmed = 0
+    var needsCopy = id == null
+    if (id != null) {
+        confirmed = seed.size
+        for (batch in batches.drop(1)) {
+            append(id, batch).fold(
+                onSuccess = { confirmed += batch.size },
+                onFailure = {
+                    if (it is CancellationException) throw it
+                    needsCopy = true
+                },
+            )
+        }
+    }
+    val local = if (needsCopy) withContext(Dispatchers.IO) {
+        LocalPlaylistStore.savePlaylist(title, songs)
+    } else null
+    return PlaylistSave(title, id, confirmed, local)
+}
 
 internal data class PlaylistAdditions(val songs: List<Song>, val failed: Boolean)
 
