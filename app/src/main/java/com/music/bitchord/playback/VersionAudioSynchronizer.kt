@@ -57,6 +57,31 @@ private const val ALIGNMENT_HEAD_TIMEOUT_MS = 20_000L
  */
 private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 30_000L
 
+/** Track the exact queue occurrence while the alternate version buffers. */
+internal class VersionSwapSource(
+    private val player: Player,
+    private val index: Int,
+    private val item: MediaItem,
+) {
+    fun isCurrent(active: Player?): Boolean =
+        active === player && player.currentMediaItemIndex == index && player.currentMediaItem === item
+
+    /** The standby queue differs at the selected row only. */
+    fun queueMatches(standby: List<MediaItem>): Boolean =
+        standby.size == player.mediaItemCount &&
+            standby.indices.all { it == index || player.getMediaItemAt(it) === standby[it] }
+
+    fun replaceIfCurrent(active: Player?, target: MediaItem, alignedPosition: (Long) -> Long): Boolean {
+        if (!isCurrent(active)) return false
+        val position = alignedPosition(player.currentPosition)
+        val resume = player.playWhenReady
+        player.replaceMediaItem(index, target)
+        player.seekTo(index, position)
+        if (resume) player.play()
+        return true
+    }
+}
+
 /**
  * Switching the playing track between cuts of the same song — a video's audio
  * and the release, YouTube's upload and a lossless copy — without a gap.
@@ -111,6 +136,7 @@ internal class VersionAudioSynchronizer(
         val currentIndex = activePlayer.currentMediaItemIndex
         if (currentIndex !in 0 until activePlayer.mediaItemCount) return
         val currentItem = activePlayer.currentMediaItem ?: return
+        val source = VersionSwapSource(activePlayer, currentIndex, currentItem)
         // Listen Together plays the one track every member has, and a version
         // swap is a purely local choice about which cut of it to hear — see
         // [ListenTogether]'s own note on why Automix stays off in a party for
@@ -189,179 +215,165 @@ internal class VersionAudioSynchronizer(
                     )
                 }
 
-                if (player() !== activePlayer ||
-                    activePlayer.currentMediaItemIndex != currentIndex ||
-                    activePlayer.currentMediaItem?.mediaId != sourceSong.videoId
-                ) {
+                if (!source.isCurrent(player())) {
                     markSwapping(null)
                     return@launch
                 }
 
-                val standbyPlayer = spare()
-                // Crossfade is unconditional: the setting that used to gate it
-                // is gone, so the only thing that can decline the fade is having
-                // no standby player to fade with.
-                val canCrossfade = standbyPlayer != null &&
-                    (activePlayer.isPlaying || activePlayer.playbackState == Player.STATE_READY)
-
-                if (!canCrossfade || standbyPlayer == null) {
-                    val pos = alignedPosition(activePlayer.currentPosition)
-                    val wasPlaying = activePlayer.playWhenReady
-                    activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
-                    activePlayer.seekTo(currentIndex, pos)
-                    if (wasPlaying) activePlayer.play()
-                    onSwapCommitted?.invoke()
-                    refreshButtons()
+                fun replaceDirectly() {
+                    // Restoring the outgoing deck after a cancelled fade clears
+                    // this marker. Keep the replacement out of normal track advance.
+                    markSwapping(mediaId)
+                    if (source.replaceIfCurrent(player(), targetMediaItem, alignedPosition)) {
+                        onSwapCommitted?.invoke()
+                        if (mediaId != currentItem.mediaId) onBecameCurrent(targetMediaItem)
+                        refreshButtons()
+                    }
                     markSwapping(null)
+                }
+
+                val standbyPlayer = spare()
+                if (standbyPlayer == null || activePlayer.playbackState != Player.STATE_READY) {
+                    replaceDirectly()
                     return@launch
                 }
 
                 standby = standbyPlayer
-                // Build replacement playlist for standby player
-                val newItems = (0 until activePlayer.mediaItemCount).map { i ->
-                    if (i == currentIndex) targetMediaItem else activePlayer.getMediaItemAt(i)
+                val newItems = List(activePlayer.mediaItemCount) { index ->
+                    if (index == currentIndex) targetMediaItem else activePlayer.getMediaItemAt(index)
                 }
-                val wasPlaying = activePlayer.playWhenReady
                 val alignedStartPos = alignedPosition(activePlayer.currentPosition)
 
-            // Reset and configure standby player
-            standbyPlayer.stop()
-            standbyPlayer.clearMediaItems()
-            standbyPlayer.skipSilenceEnabled = activePlayer.skipSilenceEnabled
-            standbyPlayer.repeatMode = activePlayer.repeatMode
-            standbyPlayer.shuffleModeEnabled = activePlayer.shuffleModeEnabled
-            // The listener's speed, not the active player's: straight after an
-            // Advanced Automix blend the active player is still easing off its
-            // beatmatch stretch, and copying that would keep it for good.
-            standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)
-            standbyPlayer.volume = 0f
-            standbyPlayer.setMediaItems(newItems, currentIndex, alignedStartPos)
-            loudness.spare().track(mediaId, standbyPlayer.nextMediaIdOrNull())
-            standbyPlayer.playWhenReady = false
-            standbyPlayer.prepare()
-
-            // Wait for standby to buffer and reach STATE_READY in the background
-            val timeoutAt = SystemClock.elapsedRealtime() + VersionSwapFade.STANDBY_READY_TIMEOUT_MS
-            var isReady = false
-            while (isActive && SystemClock.elapsedRealtime() < timeoutAt) {
-                if (player() !== activePlayer ||
-                    activePlayer.currentMediaItemIndex != currentIndex
-                ) {
-                    // Active player moved to another track or was changed
-                    standbyPlayer.stop()
-                    standbyPlayer.clearMediaItems()
-                    standbyPlayer.volume = 1f
-                    markSwapping(null)
-                    return@launch
-                }
-
-                if (standbyPlayer.playbackState == Player.STATE_READY) {
-                    isReady = true
-                    break
-                }
-                if (standbyPlayer.playbackState == Player.STATE_IDLE && standbyPlayer.playerError != null) {
-                    break
-                }
-                delay(20)
-            }
-
-            if (!isReady) {
-                TrackLog.w("BitChord", "version swap standby player failed to prepare, applying directly", about = mediaId)
+                // Reset and configure standby player
                 standbyPlayer.stop()
                 standbyPlayer.clearMediaItems()
-                standbyPlayer.volume = 1f
-                markSwapping(null)
-                val pos = alignedPosition(activePlayer.currentPosition)
-                activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
-                activePlayer.seekTo(currentIndex, pos)
-                if (wasPlaying) activePlayer.play()
-                onSwapCommitted?.invoke()
-                onBecameCurrent(targetMediaItem)
-                refreshButtons()
-                return@launch
-            }
+                standbyPlayer.skipSilenceEnabled = activePlayer.skipSilenceEnabled
+                standbyPlayer.repeatMode = activePlayer.repeatMode
+                standbyPlayer.shuffleModeEnabled = activePlayer.shuffleModeEnabled
+                // The listener's speed, not the active player's: straight after an
+                // Advanced Automix blend the active player is still easing off its
+                // beatmatch stretch, and copying that would keep it for good.
+                standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)
+                standbyPlayer.volume = 0f
+                standbyPlayer.setMediaItems(newItems, currentIndex, alignedStartPos)
+                loudness.spare().track(mediaId, standbyPlayer.nextMediaIdOrNull())
+                standbyPlayer.playWhenReady = false
+                standbyPlayer.prepare()
 
-            // Sync playback position with exact live position right before starting playback on standby
-            standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
-
-            val willPlay = wasPlaying && activePlayer.playWhenReady
-            if (willPlay) {
-                // Start it right away rather than waiting the seek out first:
-                // the outgoing player keeps running through every one of these
-                // steps, so each moment the incoming one spends frozen before
-                // its audio actually starts is a moment it enters the fade
-                // behind — a few hundred reads as a doubled word rather than
-                // as an alignment.
-                standbyPlayer.play()
-                val runningTimeout = SystemClock.elapsedRealtime() + 600L
-                while (isActive && !standbyPlayer.isPlaying && SystemClock.elapsedRealtime() < runningTimeout) {
-                    delay(10)
-                }
-                if (standbyPlayer.isPlaying) {
-                    // Now that it is producing audio — still at zero volume —
-                    // put it exactly where the outgoing player is *now*. The
-                    // near-seek lands inside the buffer it already holds, so
-                    // the drift accumulated above collapses to this seek's own
-                    // resume time, which is the one part that cannot go.
-                    standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
-                    val resyncTimeout = SystemClock.elapsedRealtime() + 300L
-                    while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < resyncTimeout) {
-                        delay(10)
-                    }
-                }
-            } else {
-                // Paused swap: nothing is running on either side, so the first
-                // seek is already exact — it only has to finish before the
-                // fade adopts the player.
-                val seekTimeout = SystemClock.elapsedRealtime() + 400L
-                while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < seekTimeout) {
-                    delay(10)
-                }
-            }
-
-            // Smooth equal-power crossfade transition — see [VersionSwapFade].
-            val fadeStart = SystemClock.elapsedRealtime()
-            if (!holdsSwitchBar) {
-                AppSettings.smartMixInProgress.value = true
-            }
-
-            try {
-                while (isActive) {
-                    val elapsed = SystemClock.elapsedRealtime() - fadeStart
-                    val progress = VersionSwapFade.progress(elapsed)
-
-                    if (player() !== activePlayer || activePlayer.currentMediaItemIndex != currentIndex) {
-                        standbyPlayer.stop()
-                        standbyPlayer.clearMediaItems()
-                        standbyPlayer.volume = 1f
-                        activePlayer.volume = 1f
-                        markSwapping(null)
+                // Wait for standby to buffer and reach STATE_READY in the background
+                val timeoutAt = SystemClock.elapsedRealtime() + VersionSwapFade.STANDBY_READY_TIMEOUT_MS
+                var isReady = false
+                while (isActive && SystemClock.elapsedRealtime() < timeoutAt) {
+                    if (!source.isCurrent(player())) {
+                        abandonSwap(activePlayer, standbyPlayer, generation)
                         return@launch
                     }
 
-                    if (standbyPlayer.playWhenReady != activePlayer.playWhenReady) {
-                        standbyPlayer.playWhenReady = activePlayer.playWhenReady
+                    if (standbyPlayer.playbackState == Player.STATE_READY) {
+                        isReady = true
+                        break
+                    }
+                    if (standbyPlayer.playbackState == Player.STATE_IDLE && standbyPlayer.playerError != null) {
+                        break
+                    }
+                    delay(20)
+                }
+
+                if (!source.isCurrent(player())) {
+                    abandonSwap(activePlayer, standbyPlayer, generation)
+                    return@launch
+                }
+                if (!isReady || !source.queueMatches(newItems)) {
+                    // The fallback edits the current queue in place. Adopting the
+                    // old standby list would undo changes made during buffering.
+                    standbyPlayer.stop()
+                    standbyPlayer.clearMediaItems()
+                    standbyPlayer.volume = 1f
+                    replaceDirectly()
+                    return@launch
+                }
+
+                // Sync playback position with exact live position right before starting playback on standby
+                standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
+
+                if (activePlayer.playWhenReady) {
+                    // Start it right away rather than waiting the seek out first:
+                    // the outgoing player keeps running through every one of these
+                    // steps, so each moment the incoming one spends frozen before
+                    // its audio actually starts is a moment it enters the fade
+                    // behind — a few hundred reads as a doubled word rather than
+                    // as an alignment.
+                    standbyPlayer.play()
+                    val runningTimeout = SystemClock.elapsedRealtime() + 600L
+                    while (isActive && !standbyPlayer.isPlaying && SystemClock.elapsedRealtime() < runningTimeout) {
+                        delay(10)
+                    }
+                    if (standbyPlayer.isPlaying) {
+                        // Now that it is producing audio — still at zero volume —
+                        // put it exactly where the outgoing player is *now*. The
+                        // near-seek lands inside the buffer it already holds, so
+                        // the drift accumulated above collapses to this seek's own
+                        // resume time, which is the one part that cannot go.
+                        standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
+                        val resyncTimeout = SystemClock.elapsedRealtime() + 300L
+                        while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < resyncTimeout) {
+                            delay(10)
+                        }
+                    }
+                } else {
+                    // Paused swap: nothing is running on either side, so the first
+                    // seek is already exact — it only has to finish before the
+                    // fade adopts the player.
+                    val seekTimeout = SystemClock.elapsedRealtime() + 400L
+                    while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < seekTimeout) {
+                        delay(10)
+                    }
+                }
+
+                // Smooth equal-power crossfade transition — see [VersionSwapFade].
+                val fadeStart = SystemClock.elapsedRealtime()
+                if (!holdsSwitchBar) {
+                    AppSettings.smartMixInProgress.value = true
+                }
+
+                try {
+                    while (isActive) {
+                        val elapsed = SystemClock.elapsedRealtime() - fadeStart
+                        val progress = VersionSwapFade.progress(elapsed)
+
+                        if (!source.isCurrent(player()) || standbyPlayer.currentMediaItemIndex != currentIndex) {
+                            abandonSwap(activePlayer, standbyPlayer, generation)
+                            return@launch
+                        }
+
+                        if (standbyPlayer.playWhenReady != activePlayer.playWhenReady) {
+                            standbyPlayer.playWhenReady = activePlayer.playWhenReady
+                        }
+
+                        val gains = VersionSwapFade.gains(progress)
+                        standbyPlayer.volume = gains.incoming
+                        activePlayer.volume = gains.outgoing
+                        loudness.setBlendTrim(gains.trim)
+
+                        if (progress >= 1f) break
+                        delay(16)
                     }
 
-                    val gains = VersionSwapFade.gains(progress)
-                    standbyPlayer.volume = gains.incoming
-                    activePlayer.volume = gains.outgoing
-                    loudness.setBlendTrim(gains.trim)
-
-                    if (progress >= 1f) break
-                    delay(16)
+                    if (!source.queueMatches(newItems)) {
+                        abandonSwap(activePlayer, standbyPlayer, generation)
+                        replaceDirectly()
+                        return@launch
+                    }
+                    // Adopt incoming player cleanly
+                    adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
+                    landed = true
+                    onSwapCommitted?.invoke()
+                } finally {
+                    loudness.setBlendTrim(1f)
+                    if (!holdsSwitchBar) {
+                        AppSettings.smartMixInProgress.value = false
+                    }
                 }
-
-                // Adopt incoming player cleanly
-                adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
-                landed = true
-                onSwapCommitted?.invoke()
-            } finally {
-                loudness.setBlendTrim(1f)
-                if (!holdsSwitchBar) {
-                    AppSettings.smartMixInProgress.value = false
-                }
-            }
             } catch (e: CancellationException) {
                 if (!landed) abandonSwap(activePlayer, standby, generation)
                 throw e
