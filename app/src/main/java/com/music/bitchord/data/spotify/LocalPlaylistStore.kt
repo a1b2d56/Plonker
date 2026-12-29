@@ -2,10 +2,15 @@ package com.music.bitchord.data.spotify
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.music.bitchord.data.parsePlaylistDocument
+import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.durationSecondsOrNull
+import com.music.bitchord.data.parsePlaylistDocument
+import com.music.bitchord.data.persistPlaylistChanges
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -31,6 +36,7 @@ object LocalPlaylistStore {
     private const val KEY_PLAYLISTS = "playlists_json"
     private const val KEY_UNREADABLE = "playlists_json_unreadable"
     private val lock = Any()
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var prefs: SharedPreferences
 
@@ -38,12 +44,15 @@ object LocalPlaylistStore {
     val playlists = _playlists.asStateFlow()
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        load()
+        synchronized(lock) {
+            if (this::prefs.isInitialized) return
+            prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            load()
+            io.persistPlaylistChanges(playlists, ::persist)
+        }
     }
 
     private fun load() {
-        if (!this::prefs.isInitialized) return
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return
         val parsed = parse(raw)
         if (parsed == null) {
@@ -77,15 +86,10 @@ object LocalPlaylistStore {
     private fun JSONObject.text(name: String): String? =
         if (isNull(name)) null else optString(name, "").takeIf { it.isNotBlank() && it != "null" }
 
-    /**
-     * Every change reads the list, derives the next one and writes it; done
-     * under one lock so two imports finishing together both land.
-     */
+    /** Publish each edit under the lock. Encoding a large library happens off the UI thread. */
     private inline fun mutate(change: (List<LocalPlaylist>) -> List<LocalPlaylist>) {
         synchronized(lock) {
-            val updated = change(_playlists.value)
-            _playlists.value = updated
-            persist(updated)
+            _playlists.value = change(_playlists.value)
         }
     }
 
@@ -157,8 +161,8 @@ object LocalPlaylistStore {
         byBrowseId(id) ?: _playlists.value.firstOrNull { it.id == id }
 
     private fun persist(list: List<LocalPlaylist>) {
-        if (!this::prefs.isInitialized) return
         runCatching { prefs.edit().putString(KEY_PLAYLISTS, encode(list)).apply() }
+            .onFailure { DebugLog.w("Plonker", "Could not save imported playlists") }
     }
 
     /**

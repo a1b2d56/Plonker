@@ -3,6 +3,10 @@ package com.music.bitchord.data
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.data.spotify.LocalPlaylistStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -18,6 +22,26 @@ class PlaylistStoresTest {
         Song(videoId = id, title = title, artist = "Artist", thumbnailUrl = null, albumName = album)
 
     // ---- Imported (local) playlists ----------------------------------------
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun playlistWriterSkipsInitialLoadAndKeepsTheLatestRevisionOfRapidEdits() = runTest {
+        val loaded = listOf("first")
+        val playlists = MutableStateFlow(loaded)
+        val saved = mutableListOf<List<String>>()
+        backgroundScope.persistPlaylistChanges(playlists) { saved.add(it) }
+        playlists.value = listOf("edited immediately")
+        assertEquals(0, saved.size)
+        runCurrent()
+        assertEquals(listOf(listOf("edited immediately")), saved)
+        repeat(50) { playlists.value = listOf("edit $it") }
+        runCurrent()
+        assertEquals(listOf("edit 49"), saved.last())
+        assertEquals(2, saved.size)
+        playlists.value = loaded
+        runCurrent()
+        assertEquals(loaded, saved.last())
+    }
 
     @Test
     fun `local playlists come back as they were saved`() {

@@ -9,9 +9,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -73,15 +70,12 @@ object OfflinePlaylists {
     val liked: StateFlow<Set<String>> = _liked.asStateFlow()
 
     fun init(context: Context, likedTitle: String) {
-        if (this::prefs.isInitialized) return
-        this.likedTitle = likedTitle
-        prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        publish(load())
-        // Everything after what was just read, however soon it comes: a like
-        // made before this collector is up is still the newest state when it is.
-        val loaded = _playlists.value
-        io.launch {
-            playlists.filter { it !== loaded }.conflate().collect { persist(it) }
+        synchronized(lock) {
+            if (this::prefs.isInitialized) return
+            this.likedTitle = likedTitle
+            prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            publish(load())
+            io.persistPlaylistChanges(playlists, ::persist)
         }
     }
 

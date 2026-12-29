@@ -1,10 +1,27 @@
 package com.music.bitchord.data
 
 import com.music.bitchord.data.model.Song
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
+
+/**
+ * Subscribe before init returns, so drop(1) always skips the loaded snapshot.
+ * Later values resume on the store's IO dispatcher. StateFlow keeps only the
+ * latest pending revision while the previous document is being encoded.
+ */
+internal fun <T> CoroutineScope.persistPlaylistChanges(
+    playlists: StateFlow<List<T>>,
+    persist: (List<T>) -> Unit,
+) = launch(start = CoroutineStart.UNDISPATCHED) {
+    playlists.drop(1).collect { persist(it) }
+}
 
 /**
  * At startup salvage readable rows from the device's own file. A restore
