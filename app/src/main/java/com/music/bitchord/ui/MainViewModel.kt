@@ -1187,8 +1187,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         song: Song,
         onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
     ) {
-        addSongsToPlaylists(playlists, listOf(song)) { added, _, existing, failed ->
-            onResult(added, existing, failed)
+        addSongsToPlaylists(playlists, listOf(song)) { result ->
+            onResult(result.playlists, result.alreadyThere, result.failed)
         }
     }
 
@@ -1196,21 +1196,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Adds every track of a release — an album, a playlist — to the playlists
      * the picker ticked.
      */
-    fun addSongsToPlaylists(
+    internal fun addSongsToPlaylists(
         playlists: List<UserPlaylist>,
         songs: List<Song>,
-        onResult: (playlistsAdded: Int, tracksAdded: Int, alreadyThere: Int, failed: Int) -> Unit =
-            { _, _, _, _ -> },
+        onResult: (PlaylistAddSummary) -> Unit,
     ) {
         if (!requireSignIn() || playlists.isEmpty() || songs.isEmpty()) return
         viewModelScope.launch {
-            val outcomes = playlists.map { addReleaseTo(it, songs) }
-            onResult(
-                outcomes.count { it.songs.isNotEmpty() },
-                outcomes.sumOf { it.songs.size },
-                outcomes.count { !it.failed && it.songs.isEmpty() },
-                outcomes.count { it.failed },
-            )
+            val summary = PlaylistAddSummary()
+            for (playlist in playlists.distinctBy { it.playlistId }) {
+                summary.record(addReleaseTo(playlist, songs))
+            }
+            onResult(summary)
         }
     }
 

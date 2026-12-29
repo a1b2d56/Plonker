@@ -222,7 +222,7 @@ fun PlaylistPickerSheet(
                         selected.isEmpty() -> stringResource(R.string.add_to_playlist)
                         tracks.size > 1 -> pluralStringResource(
                             R.plurals.add_tracks_to_playlists_count,
-                            tracks.size,
+                            selected.size,
                             tracks.size,
                             selected.size,
                         )

@@ -3734,37 +3734,28 @@ private fun BitChordApp(
                 startCreating = target.isEmpty(),
                 onDismiss = dismiss,
                 onAdd = { picked ->
-                    when (target.size) {
-                        1 -> viewModel.addToPlaylists(picked, target.first()) { added, alreadyThere, failed ->
-                            showQueueNotice(
-                                when {
-                                    failed > 0 && added > 0 -> context.resources.getQuantityString(
-                                        R.plurals.playlist_add_partial, added, added,
-                                    )
-                                    added > 1 -> context.resources.getQuantityString(
-                                        R.plurals.added_to_playlists_notice, added, added,
-                                    )
-                                    added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                    alreadyThere > 0 && failed == 0 ->
-                                        context.getString(R.string.song_already_in_playlist)
-                                    else -> context.getString(R.string.failed)
-                                },
-                            )
-                        }
-                        else -> viewModel.addSongsToPlaylists(picked, target) { added, tracks, _, failed ->
-                            showQueueNotice(
-                                when {
-                                    failed > 0 && tracks > 0 -> context.resources.getQuantityString(
-                                        R.plurals.playlist_add_partial, tracks, tracks,
-                                    )
-                                    added > 0 && tracks > 0 -> context.resources.getQuantityString(
-                                        R.plurals.added_tracks_to_playlists_notice, tracks, tracks, added,
-                                    )
-                                    failed > 0 -> context.getString(R.string.failed)
-                                    else -> context.getString(R.string.song_already_in_playlist)
-                                },
-                            )
-                        }
+                    viewModel.addSongsToPlaylists(picked, target) { result ->
+                        val added = result.playlists
+                        val tracks = result.tracks
+                        showQueueNotice(
+                            when {
+                                result.failed > 0 && added == 0 -> context.getString(R.string.failed)
+                                result.failed > 0 && target.size == 1 -> context.resources.getQuantityString(
+                                    R.plurals.playlist_targets_partial, added, added,
+                                )
+                                result.failed > 0 -> context.resources.getQuantityString(
+                                    R.plurals.playlist_add_partial, tracks, tracks,
+                                )
+                                tracks > 1 -> context.resources.getQuantityString(
+                                    R.plurals.added_tracks_to_playlists_notice, added, tracks, added,
+                                )
+                                added > 1 -> context.resources.getQuantityString(
+                                    R.plurals.added_to_playlists_notice, added, added,
+                                )
+                                added == 1 -> context.getString(R.string.song_added_to_playlist)
+                                else -> context.getString(R.string.song_already_in_playlist)
+                            },
+                        )
                     }
                 },
                 onCreate = { title, privacy ->

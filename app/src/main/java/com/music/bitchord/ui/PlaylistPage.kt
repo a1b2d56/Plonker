@@ -56,6 +56,28 @@ internal suspend fun savePlaylistImport(
 
 internal data class PlaylistAdditions(val songs: List<Song>, val failed: Boolean)
 
+/** Count each track once across destinations, without retaining every destination's rows. */
+internal class PlaylistAddSummary {
+    private val videoIds = HashSet<String>()
+    val tracks: Int get() = videoIds.size
+    var playlists = 0
+        private set
+    var alreadyThere = 0
+        private set
+    var failed = 0
+        private set
+
+    fun record(result: PlaylistAdditions) {
+        if (result.failed) failed++
+        if (result.songs.isNotEmpty()) {
+            playlists++
+            result.songs.mapTo(videoIds) { it.videoId }
+        } else if (!result.failed) {
+            alreadyThere++
+        }
+    }
+}
+
 /** Only the destination's response can identify a new row for later removal. */
 internal suspend fun addPlaylistBatches(
     songs: List<Song>,

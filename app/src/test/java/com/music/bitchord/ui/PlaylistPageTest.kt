@@ -71,6 +71,19 @@ class PlaylistPageTest {
     }
 
     @Test
+    fun repeatDestinationsCountEachTrackOnceAndKeepPartialSuccessSeparateFromSkips() {
+        val summary = PlaylistAddSummary()
+        summary.record(PlaylistAdditions(listOf(first, other), failed = false))
+        summary.record(PlaylistAdditions(listOf(first.copy(setVideoId = "new row")), failed = true))
+        summary.record(PlaylistAdditions(emptyList(), failed = true))
+        summary.record(PlaylistAdditions(emptyList(), failed = false))
+        assertEquals(2, summary.tracks)
+        assertEquals(2, summary.playlists)
+        assertEquals(2, summary.failed)
+        assertEquals(1, summary.alreadyThere)
+    }
+
+    @Test
     fun partialBatchFailureKeepsOnlyConfirmedRowsInOrderWithDestinationIds() = runTest {
         val tracks = (1..103).map { first.copy(videoId = "v$it", setVideoId = "old-$it") }
         val sent = mutableListOf<List<String>>()
