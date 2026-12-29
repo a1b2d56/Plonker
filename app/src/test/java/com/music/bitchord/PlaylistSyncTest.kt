@@ -114,6 +114,21 @@ class PlaylistSyncTest {
     }
 
     @Test
+    fun `a large download approval covers only its own playlist and displayed count`() {
+        val count = PlaylistSync.ASK_ABOVE + 10
+        val approval = PlaylistSync.approval("VLone", count)
+        assertFalse(PlaylistSync.needsApproval("VLone", count, approval))
+        assertFalse(PlaylistSync.needsApproval("VLone", count - 1, approval))
+        assertTrue(PlaylistSync.needsApproval("VLone", count + 1, approval))
+        assertTrue(PlaylistSync.needsApproval("VLtwo", count, approval))
+        assertTrue(PlaylistSync.needsApproval("VLone", count, null))
+        assertFalse(PlaylistSync.needsApproval("VLone", PlaylistSync.ASK_ABOVE, null))
+        assertNull(PlaylistSync.approval(" ", count))
+        assertNull(PlaylistSync.approval(null, count))
+        assertNull(PlaylistSync.approval("VLone", 0))
+    }
+
+    @Test
     fun `only tracks the record has never named are new`() {
         // "b" was downloaded and later deleted, so it is named but not on disk.
         val fresh = PlaylistSync.newTracks(songs("a", "b", "c"), record("VLPL1", "a", "b"))
