@@ -34,7 +34,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -1190,7 +1189,7 @@ object Downloads {
                     return@mapNotNull null
                 }
 
-                val meta = metadata[videoId] ?: metadataByUri[uriString] ?: return@mapNotNull null
+                val meta = metadata.forFile(videoId, uriString) ?: metadataByUri[uriString] ?: return@mapNotNull null
                 val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
                     ?.path
                     ?.let(::File)
@@ -1479,9 +1478,9 @@ object Downloads {
         //
         // Only this song's own earlier file, though: another recording can
         // sanitise to the same name, and adopting it would file the wrong song.
-        LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
+        findOwnedDownload(song.videoId, _saved.value, LOSSLESS_EXTENSIONS) { extension ->
             DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
-        }?.takeIf { uri -> isOwnedDownload(song.videoId, uri.toString(), _saved.value) }?.let { uri ->
+        }?.let { uri ->
             return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
         }
 
@@ -1547,18 +1546,24 @@ object Downloads {
         val id = song.videoId
         val track = plan.track
 
-        // Already there from a previous run the record lost track of — adopt it
-        // rather than writing a second copy beside it.
-        plan.alreadyAt?.let { uri ->
-            remember(song, track, uri)
+        // Reuse only a file belonging to this track. The original record may
+        // carry a local cover and quality badge that a playlist row lacks.
+        val existing = plan.alreadyAt ?: plan.route?.let { route ->
+            findOwnedDownload(id, _saved.value, listOf(route.extension)) { extension ->
+                DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
+            }
+        }
+        if (existing != null && isOwnedDownload(id, existing.toString(), _saved.value)) {
+            if (_savedMetadata.value.forFile(id, existing.toString()) == null) {
+                remember(song, track, existing)
+            }
             complete(claim)
             return
         }
         val route = plan.route ?: error("Nothing to download")
+        val name = DownloadStore.fileNameFor(track, route.extension)
 
         var pending: DownloadStore.Pending? = null
-        var lyrics: Deferred<LyricsTag.Embeddable?>? = null
-        var artwork: Deferred<MediaTagger.Artwork?>? = null
         try {
             coroutineScope {
                 // Started before the transfer rather than after it, so four lyric
@@ -1576,21 +1581,9 @@ object Downloads {
                 // download it was only meant to decorate.
                 // HLS has no tag container, but its private offline package has
                 // sidecars for exactly the same lyrics and full-resolution cover.
-                if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
-                    lyrics = async { LyricsTag.forTrack(track) }
-                    artwork = async { MediaTagger.artworkFor(context, track) }
-                }
-
-                val name = DownloadStore.fileNameFor(track, route.extension)
-                val alreadyThere = DownloadStore.existing(context, name)
-                if (alreadyThere != null && isOwnedDownload(id, alreadyThere.toString(), _saved.value)) {
-                    // Only this song's own earlier file may be adopted. Two
-                    // different recordings can sanitise to the same name.
-                    Log.d(TAG, "$name is already in Music; adopting it")
-                    remember(song, track, alreadyThere)
-                    complete(claim)
-                    return@coroutineScope
-                }
+                val loadTags = route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))
+                val lyrics = if (loadTags) async { LyricsTag.forTrack(track) } else null
+                val artwork = if (loadTags) async { MediaTagger.artworkFor(context, track) } else null
 
                 val manifest = route.offlineHls
                 if (manifest != null) {
@@ -1660,14 +1653,6 @@ object Downloads {
         } catch (e: Throwable) {
             pending?.abort()
             throw e
-        } finally {
-            // Every exit needs this, not just the failing ones: the adopt-it
-            // path above returns with the lookup still in flight, and
-            // [coroutineScope] does not return while a child of it is running —
-            // so an unwaited job would hold the whole queue up for the length of
-            // a lyrics search per already-downloaded track.
-            lyrics?.cancel()
-            artwork?.cancel()
         }
     }
 
@@ -2125,6 +2110,23 @@ internal inline fun <T> Map<String, T>.withoutFiles(missing: Set<String>, uri: (
  */
 internal fun isOwnedDownload(videoId: String, uri: String, saved: Map<String, String>): Boolean =
     saved[videoId] == uri
+
+/** Skip speculative storage queries for new songs. A name collision on one
+ * extension must not hide the song's own file on a later extension. */
+internal inline fun <T : Any> findOwnedDownload(
+    videoId: String,
+    saved: Map<String, String>,
+    extensions: List<String>,
+    lookup: (String) -> T?,
+): T? {
+    if (videoId !in saved) return null
+    return extensions.firstNotNullOfOrNull { extension ->
+        lookup(extension)?.takeIf { isOwnedDownload(videoId, it.toString(), saved) }
+    }
+}
+
+internal fun Map<String, SavedSongMetadata>.forFile(id: String, uri: String): SavedSongMetadata? =
+    get(id)?.takeIf { it.uri == uri }
 
 @kotlinx.serialization.Serializable
 internal data class SavedSongMetadata(

@@ -10,6 +10,34 @@ import org.junit.Test
 
 class DownloadIndexTest {
     @Test
+    fun newTracksSkipFileNameLookupsAndCollisionsDoNotHideTheRightFormat() {
+        val formats = listOf("flac", "wav")
+        val saved = mapOf("song" to "file:///a.wav")
+        val lookups = mutableListOf<String>()
+        fun find(id: String) = findOwnedDownload(id, saved, formats) {
+            lookups += it
+            "file:///a.$it"
+        }
+
+        assertEquals(null, find("new"))
+        assertEquals(emptyList<String>(), lookups)
+        assertEquals("file:///a.wav", find("song"))
+        assertEquals(formats, lookups)
+    }
+
+    @Test
+    fun reusingAFileKeepsItsCoverAndFormatOnlyForTheMatchingRecording() {
+        val original = SavedSongMetadata(
+            "song", "Title", "Artist", thumbnailUrl = "file:///cover.jpg",
+            uri = "file:///a.flac", downloadFormat = "FLAC",
+        )
+        val records = mapOf("song" to original)
+        assertEquals(original, records.forFile("song", original.uri))
+        assertEquals(null, records.forFile("other", original.uri))
+        assertEquals(null, records.forFile("song", "file:///new.flac"))
+    }
+
+    @Test
     fun removingOneFileClearsBothIdsAndTheirMetadata() {
         val saved = mapOf("video" to "file:///a", "audio" to "file:///a", "other" to "file:///b")
         val meta = saved.mapValues { (id, uri) -> SavedSongMetadata(id, id, "Artist", uri = uri) }
