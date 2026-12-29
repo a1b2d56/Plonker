@@ -2,14 +2,10 @@ package com.music.bitchord.ui.replay
 
 import com.music.bitchord.R
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,13 +52,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.music.bitchord.data.artwork.GalleryStore
 import com.music.bitchord.data.stats.ReplaySummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Locale
 
 /**
  * The picture, and the apps that can take it.
@@ -347,46 +343,23 @@ internal suspend fun cacheForSharing(
         // One name, overwritten: the folder is a hand-off point, not an album,
         // and a file per share would accumulate megabytes nobody ever looks at.
         val file = File(folder, fileName)
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        check(FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) })
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }.getOrNull()
 }
 
-/**
- * Saves the poster to the device's pictures, where a gallery will find it.
- *
- * Through MediaStore, which from API 29 needs no permission at all for a row the
- * app created. Below that it writes into the public Pictures folder directly,
- * which is why the legacy branch exists — and why saving is offered rather than
- * assumed: on an older device it can fail on a permission this app doesn't ask
- * for until a download is started.
- */
+/** A poster is visible in Pictures/Plonker only once the encoder and stream have finished. */
 internal suspend fun saveToGallery(
     context: Context,
     bitmap: Bitmap,
     label: String,
     prefix: String = "bitchord-replay",
 ): Boolean = withContext(Dispatchers.IO) {
-    val name = "$prefix-${label.replace(' ', '-').lowercase(Locale.ROOT)}.png"
     runCatching {
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, MIME)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(
-                    MediaStore.Images.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_PICTURES}/Plonker",
-                )
-            }
-        }
-        val uri = context.contentResolver
-            .insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("no row")
-        context.contentResolver.openOutputStream(uri)?.use {
+        GalleryStore.save(context, GalleryStore.shareName(prefix, label, "png"), MIME) {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        } ?: error("no stream")
-        true
-    }.getOrDefault(false)
+        }
+    }.isSuccess
 }
 
 private const val MIME = "image/png"

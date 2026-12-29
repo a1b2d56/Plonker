@@ -1,15 +1,9 @@
 package com.music.bitchord.data.artwork
 
-import android.content.ContentValues
 import android.content.Context
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.model.Song
-import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,8 +22,7 @@ import okhttp3.Request
  * closely, and the copy the app draws is smaller than that anyway. The
  * picture is not changed — see [ArtworkCompressor] — only its file is.
  *
- * Written through MediaStore like the Replay poster: permission-free on API
- * 29+, best effort below it.
+ * Written through [GalleryStore] like the Replay poster.
  */
 object ArtworkDownload {
 
@@ -59,26 +52,9 @@ object ArtworkDownload {
             val stored = compress(fetched) ?: fetched
             val ext = mimeExt(stored.contentType)
             val name = fileName(song, ext)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                    put(MediaStore.Images.Media.MIME_TYPE, stored.contentType)
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        "${Environment.DIRECTORY_PICTURES}/Plonker",
-                    )
-                }
-                val uri = context.contentResolver
-                    .insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("no row")
-                context.contentResolver.openOutputStream(uri)?.use { it.write(stored.data) }
-                    ?: error("no stream")
-            } else {
-                val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    "Plonker",
-                ).also { it.mkdirs() }
-                FileOutputStream(File(dir, name)).use { it.write(stored.data) }
+            GalleryStore.save(context, name, stored.contentType) { sink ->
+                sink.write(stored.data)
+                true
             }
             TrackLog.d(TAG, "cover saved: $name (${stored.data.size / 1024} KB)")
             name

@@ -229,7 +229,7 @@ object DownloadStore {
      * Everything a FAT32 volume, the media store or a shell would each object
      * to for its own reasons, plus the whitespace that survives them.
      */
-    private fun sanitise(raw: String): String = raw
+    internal fun sanitise(raw: String): String = raw
         .replace(ILLEGAL, " ")
         .replace(WHITESPACE, " ")
         .trim()

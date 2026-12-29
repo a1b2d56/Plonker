@@ -2,16 +2,12 @@ package com.music.bitchord.ui.player
 
 import com.music.bitchord.ui.player.lyrics.LyricsShareLine
 import com.music.bitchord.ui.player.lyrics.LyricsShareRequest
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -53,9 +49,9 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.music.bitchord.data.artwork.GalleryStore
 import com.music.bitchord.data.canvas.CanvasArtwork
 import java.io.File
-import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +167,7 @@ internal suspend fun exportLyricsVideo(
             runCatching {
                 val file = File(folder, BACKDROP_FILE_NAME)
                 val picture = renderLyricsShareBackdrop(request, height)
-                file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                check(file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) })
                 file
             }.getOrNull()
         } ?: return null
@@ -503,44 +499,13 @@ internal fun shareVideoIntent(context: Context, video: File): Intent? = runCatch
  */
 internal suspend fun saveVideoToGallery(context: Context, video: File, label: String, prefix: String): Boolean =
     withContext(Dispatchers.IO) {
-        val name = "$prefix-${label.replace(' ', '-').lowercase(Locale.ROOT)}.mp4"
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val resolver = context.contentResolver
-                // Pending while it is written: the gallery doesn't list a row
-                // until it is cleared, so "Saved" never names a half-copied file.
-                val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, name)
-                    put(MediaStore.Video.Media.MIME_TYPE, VIDEO_MIME)
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Plonker")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
-                }
-                val uri: Uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("no row")
-                try {
-                    val written = resolver.openOutputStream(uri)?.use { sink ->
-                        video.inputStream().use { it.copyTo(sink) }
-                    } ?: error("no stream")
-                    check(written == video.length()) { "short write" }
-                    val published = resolver.update(
-                        uri,
-                        ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-                        null,
-                        null,
-                    )
-                    check(published == 1) { "not published" }
-                } catch (e: Throwable) {
-                    runCatching { resolver.delete(uri, null, null) }
-                    throw e
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Plonker")
-                dir.mkdirs()
-                video.copyTo(File(dir, name), overwrite = true)
+            val size = video.length()
+            check(size > 0)
+            GalleryStore.save(context, GalleryStore.shareName(prefix, label, "mp4"), VIDEO_MIME) { sink ->
+                video.inputStream().use { it.copyTo(sink) } == size
             }
-            true
-        }.getOrDefault(false)
+        }.isSuccess
     }
 
 private const val SHARE_FOLDER = "shared"
