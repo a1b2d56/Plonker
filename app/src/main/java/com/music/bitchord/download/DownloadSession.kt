@@ -169,26 +169,29 @@ object DownloadSession {
      * hundred tracks one at a time copies it three hundred times over — on
      * the thread that asked, which is the one drawing the screen.
      */
-    fun queuedAll(songs: List<Song>, from: String? = null) {
-        if (songs.isEmpty()) return
+    fun queuedAll(songs: List<Song>, from: String? = null) =
+        queueBatch(songs, { it }, { from })
+
+    internal fun restore(jobs: List<PendingDownload>) =
+        queueBatch(jobs, PendingDownload::toSong, PendingDownload::from)
+
+    private fun <T> queueBatch(rows: List<T>, songOf: (T) -> Song, sourceOf: (T) -> String?) {
+        if (rows.isEmpty()) return
         update { state ->
-            var items = state.items
-            for (song in songs) {
-                val existing = items.indexOfFirst { it.videoId == song.videoId }
-                val item = Item(
+            // Replacing a value in a LinkedHashMap keeps its original position.
+            val items = state.items.associateByTo(LinkedHashMap(state.items.size + rows.size)) { it.videoId }
+            for (row in rows) {
+                val song = songOf(row)
+                val previous = items[song.videoId]
+                items[song.videoId] = Item(
                     videoId = song.videoId,
                     song = song,
                     progress = DownloadProgress.Queued,
-                    from = from ?: items.getOrNull(existing)?.from,
-                    sequence = if (existing >= 0) items[existing].sequence else tick(),
+                    from = sourceOf(row) ?: previous?.from,
+                    sequence = previous?.sequence ?: tick(),
                 )
-                items = if (existing >= 0) {
-                    items.toMutableList().also { it[existing] = item }
-                } else {
-                    items + item
-                }
             }
-            state.copy(items = items)
+            state.copy(items = items.values.toList())
         }
     }
 
@@ -247,7 +250,7 @@ object DownloadSession {
     private fun set(videoId: String, progress: DownloadProgress) {
         update { state ->
             val index = state.items.indexOfFirst { it.videoId == videoId }
-            if (index < 0) return@update state
+            if (index < 0 || state.items[index].progress == progress) return@update state
             val items = state.items.toMutableList().also {
                 it[index] = it[index].copy(progress = progress)
             }
@@ -255,10 +258,10 @@ object DownloadSession {
             // one would have a forty-track album go quiet thirty-nine times,
             // and the indicator is meant to report on the batch rather than on
             // whichever track happened to finish while nobody was looking.
-            val quiet = items.none { !it.progress.settled }
+            val quiet = progress.settled && items.none { !it.progress.settled }
             state.copy(
                 items = items,
-                settledAt = if (progress.settled && quiet) tick() else state.settledAt,
+                settledAt = if (quiet) tick() else state.settledAt,
             )
         }
     }

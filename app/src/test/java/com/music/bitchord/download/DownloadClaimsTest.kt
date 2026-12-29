@@ -14,6 +14,19 @@ class DownloadClaimsTest {
     private val running = DownloadClaims()
 
     @Test
+    fun progressSkipsBufferBurstsAndLateSegmentsButAlwaysFinishes() {
+        val claim = running.claim(song, fromSync = false)
+        assertTrue(claim.shouldReport(0f, 0L))
+        repeat(1000) { assertFalse(claim.shouldReport(it / 2000f, it * 50_000L)) }
+        assertTrue(claim.shouldReport(0.6f, 100_000_000L))
+        assertFalse(claim.shouldReport(0.5f, 210_000_000L))
+        assertTrue(claim.shouldReport(0.75f, 220_000_000L))
+        assertTrue(claim.shouldReport(1f, 220_000_001L))
+        assertFalse(claim.shouldReport(1f, 220_000_002L))
+        assertFalse(claim.shouldReport(Float.NaN, 340_000_000L))
+    }
+
+    @Test
     fun cancellationBeforeAttachCannotStartAnOldWorkerOverARetry() {
         val old = running.claim(song, fromSync = false)
         assertNull(running.cancel(song.videoId))

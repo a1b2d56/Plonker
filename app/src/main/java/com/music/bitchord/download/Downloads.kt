@@ -237,7 +237,7 @@ object Downloads {
                 }
             }
             _active.update { active -> active + restored.associate { it.videoId to DownloadState.Queued } }
-            restored.forEach { DownloadSession.queued(it.toSong(), it.from) }
+            DownloadSession.restore(restored)
             scheduleRecovery(context.applicationContext)
             Log.d(TAG, "restored ${restored.size} pending download job(s)")
         }
@@ -1326,7 +1326,7 @@ object Downloads {
         }
         if (recoverable.isNotEmpty()) {
             _active.update { active -> active + recoverable.associate { it.videoId to DownloadState.Queued } }
-            recoverable.forEach { job -> DownloadSession.queued(job.toSong(), job.from) }
+            DownloadSession.restore(recoverable)
             scheduleRecovery(context.applicationContext)
             Log.d(TAG, "kept ${recoverable.size} interrupted download(s) for recovery")
         }
@@ -1400,7 +1400,7 @@ object Downloads {
 
     private fun progress(claim: DownloadClaim, fraction: Float) {
         synchronized(lock) {
-            if (!running.owns(claim)) return
+            if (!running.owns(claim) || !claim.shouldReport(fraction, System.nanoTime())) return
             _active.update { it + (claim.id to DownloadState.Running(fraction)) }
             DownloadSession.running(claim.id, fraction)
         }

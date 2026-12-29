@@ -25,6 +25,7 @@ import org.junit.Test
  * boolean helper could not have failed when that happened, which is why the
  * helper is gone and the decision now lives in something a test can drive.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DownloadDrainSupervisorTest {
 
     private class Harness {

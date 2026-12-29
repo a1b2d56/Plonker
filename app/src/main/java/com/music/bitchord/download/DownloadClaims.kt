@@ -7,6 +7,19 @@ import kotlinx.coroutines.Job
 internal class DownloadClaim(val song: Song, val fromSync: Boolean) {
     val id get() = song.videoId
     var job: Job? = null
+
+    private var previous = -1f
+    private var lastReportNanos = 0L
+
+    /** Transfer callbacks arrive for every buffer. Publish at most ten updates
+     * per second per track, always including the start and end. */
+    fun shouldReport(fraction: Float, nowNanos: Long): Boolean {
+        if (fraction !in 0f..1f || fraction <= previous) return false
+        if (previous >= 0f && fraction < 1f && nowNanos - lastReportNanos < 100_000_000L) return false
+        previous = fraction
+        lastReportNanos = nowNanos
+        return true
+    }
 }
 
 /** Guarded by the same lock as the pending queue in Downloads. */

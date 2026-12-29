@@ -5,6 +5,7 @@ import com.music.bitchord.download.DownloadProgress
 import com.music.bitchord.download.DownloadSession
 import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.download.PendingDownload
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +142,33 @@ class DownloadSessionTest {
     }
 
     // ---- How far through it is ---------------------------------------------
+
+    @Test
+    fun batchRetryKeepsPositionSourceAndTheLatestRowWithoutDuplicates() {
+        DownloadSession.queued(song("a"), "First")
+        DownloadSession.failed("a", "stopped")
+        val original = DownloadSession.state.value.items.single()
+        val batch = (1..2000).map { song(it.toString()) } + listOf(song("a"), song("2", "Updated"))
+        DownloadSession.queuedAll(batch)
+        val result = DownloadSession.state.value.items
+        assertEquals(2001, result.size)
+        assertEquals(original.sequence, result.first().sequence)
+        assertEquals("First", result.first().from)
+        assertEquals("Updated", result[2].song.title)
+        assertEquals(DownloadProgress.Queued, result.first().progress)
+        assertEquals("2000", result.last().videoId)
+    }
+
+    @Test
+    fun recoveredJobsKeepTheirOwnSourceLabelsAndOrder() {
+        DownloadSession.restore(listOf(
+            PendingDownload.from(song("a"), "One"),
+            PendingDownload.from(song("b"), "Two"),
+        ))
+        val items = DownloadSession.state.value.items
+        assertEquals(listOf("One", "Two"), items.map { it.from })
+        assertEquals(listOf("a", "b"), items.map { it.videoId })
+    }
 
     @Test
     fun `progress counts settled tracks whole, however they settled`() {
