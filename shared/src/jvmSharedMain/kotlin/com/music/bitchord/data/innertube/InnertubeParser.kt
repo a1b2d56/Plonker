@@ -25,6 +25,7 @@ import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.VersionPair
 import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
+import com.music.bitchord.playback.contextEntryKey
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -624,10 +625,8 @@ object InnertubeParser {
      * version of this function did — reads that continuation as belonging
      * to nothing and drops it, suggestions included. So the scope here is
      * the whole secondary column (or, for a continuation response, the
-     * whole `continuationContents`), and what tells a suggested row from a
-     * real one is `playlistItemData` — present on every row either way, but
-     * only a row actually in the playlist carries a `playlistSetVideoId`
-     * inside it, the id "remove from playlist" needs. [collectSongsDeep]
+     * whole `continuationContents`). Shelf membership determines which rows
+     * are real even if a continuation omits their entry ids. [collectSongsDeep]
      * has no notion of any of this, so a plain walk reads suggestions as
      * songs the user added. Returns null off a page with nothing
      * playlist-shaped in scope (an album, say), so callers fall back to the
@@ -647,7 +646,8 @@ object InnertubeParser {
         val songs = playlistScope?.let { playlist ->
             collectRenderers(playlist, "musicResponsiveListItemRenderer")
                 .mapNotNull { parseResponsiveListItem(it, pageCredit) }
-                .distinctBy { it.videoId }
+                // Two copies of one track can have different remove/reorder ids.
+                .distinctBy { it.contextEntryKey() }
         }.orEmpty()
         val knownSongs = songs.mapTo(HashSet()) { it.videoId }
         val suggested = suggestionShelves
@@ -823,7 +823,7 @@ object InnertubeParser {
             // Only playlist rows carry one; on an album or a search hit this
             // is simply absent, which is what makes "remove from playlist"
             // offer itself exactly where it means something.
-            setVideoId = renderer.o("playlistItemData").s("playlistSetVideoId"),
+            setVideoId = renderer.o("playlistItemData").s("playlistSetVideoId")?.takeIf { it.isNotBlank() },
             // The row type word is the clean signal when present ("All" tab).
             // YouTube also states the kind on the play endpoint, and that is
             // the one to trust over art: a music video can carry a square
