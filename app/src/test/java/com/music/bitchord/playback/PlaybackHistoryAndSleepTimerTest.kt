@@ -3,6 +3,10 @@ package com.music.bitchord.playback
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +18,7 @@ import java.lang.reflect.Proxy
  * The sleep timer's fade and "sleep after this song", which must stop on the
  * song finishing and never on a skip.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackHistoryAndSleepTimerTest {
 
     @After
@@ -42,12 +47,53 @@ class PlaybackHistoryAndSleepTimerTest {
     }
 
     @Test
-    fun `the volume steps down evenly and lands on silence`() {
-        val steps = (SleepFade.STEPS - 1 downTo 0).map(SleepFade::volumeAt)
-        assertEquals(SleepFade.STEPS, steps.size)
-        assertTrue(steps.first() < 1f)
-        assertEquals(0f, steps.last())
-        steps.zipWithNext().forEach { (a, b) -> assertEquals(1f / SleepFade.STEPS, a - b, 1e-6f) }
+    fun lateFadeStartStillPausesAtTheOriginalDeadline() = runTest {
+        var lateBy = 0L
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime + lateBy },
+        ).watchSleepTimer()
+        SleepTimer.deadline.value = 60_000L
+        runCurrent()
+        lateBy = 3_117L
+        advanceTimeBy(56_882L)
+        assertTrue(SleepFade.running)
+        assertFalse("pause" in calls)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, calls.count { it == "pause" })
+        assertFalse(SleepTimer.isRunning)
+        assertFalse(SleepFade.running)
+        assertEquals("setVolume", calls.last())
+    }
+
+    @Test
+    fun wakingPastTheDeadlineDoesNotStartAnotherFade() = runTest {
+        var lateBy = 0L
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime + lateBy },
+        ).watchSleepTimer()
+        SleepTimer.deadline.value = 60_000L
+        runCurrent()
+        lateBy = 30_000L
+        advanceTimeBy(50_000)
+        runCurrent()
+        assertEquals(listOf("pause"), calls)
+        assertFalse(SleepTimer.isRunning)
+    }
+
+    @Test
+    fun replacingTheTimerDuringAFadeKeepsTheNewSongTimer() = runTest {
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
+        ).watchSleepTimer()
+        SleepTimer.deadline.value = 10_000L
+        advanceTimeBy(6_000)
+        assertTrue(SleepFade.running)
+        SleepTimer.startAfterSongs(2)
+        advanceTimeBy(6_000)
+        assertEquals(2, SleepTimer.songsRemaining.value)
+        assertFalse("pause" in calls)
+        assertFalse(SleepFade.running)
     }
 
     @Test

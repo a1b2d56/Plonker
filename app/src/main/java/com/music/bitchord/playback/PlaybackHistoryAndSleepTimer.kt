@@ -53,6 +53,7 @@ internal class PlaybackHistoryAndSleepTimer(
     private val player: () -> ExoPlayer?,
     private val sessionPlayer: () -> Player? = { null },
     private val volumeBusy: () -> Boolean = { false },
+    private val elapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     /** Last sampled position of the playing track, in seconds. */
     private var lastPositionSeconds = 0L
@@ -96,41 +97,45 @@ internal class PlaybackHistoryAndSleepTimer(
                 // that one — is turned back up afterwards.
                 var faded: ExoPlayer? = null
                 try {
-                    val plan = SleepFade.plan(deadline - SystemClock.elapsedRealtime())
+                    val plan = SleepFade.plan(deadline - elapsedMs())
                     if (plan.waitMs > 0) {
                         delay(plan.waitMs)
                     }
 
-                    if (plan.fadeMs > 0) {
+                    // A delayed wake-up consumes fade time. Never extend the
+                    // original deadline to make room for a full fade.
+                    val fadeMs = minOf(plan.fadeMs, deadline - elapsedMs())
+                    if (fadeMs > 0) {
                         // From here the crossfade arms nothing new: a blend
                         // into a track that is paused seconds later would only
                         // fight this fade for the volume.
                         SleepFade.running = true
-                        val endsAt = SystemClock.elapsedRealtime() + plan.fadeMs
-                        val stepDelayMs = (plan.fadeMs / SleepFade.STEPS).coerceAtLeast(1L)
+                        val stepDelayMs = (fadeMs / SleepFade.STEPS).coerceAtLeast(1L)
                         // When this fade got the volume to itself. A crossfade
                         // already in flight keeps it until it lands; the fade
                         // then runs from full over whatever time is left,
                         // instead of dropping to where it would have been.
                         var ownedSince = -1L
-                        while (true) {
-                            val now = SystemClock.elapsedRealtime()
-                            if (now >= endsAt) break
+                        while (SleepTimer.deadline.value == deadline) {
+                            val now = elapsedMs()
+                            if (now >= deadline) break
                             if (volumeBusy()) {
                                 ownedSince = -1L
                             } else {
                                 if (ownedSince < 0L) ownedSince = now
                                 player()?.let {
-                                    it.volume = SleepFade.gain(now, ownedSince, endsAt)
+                                    it.volume = SleepFade.gain(now, ownedSince, deadline)
                                     faded = it
                                 }
                             }
-                            delay(stepDelayMs)
+                            delay(minOf(stepDelayMs, deadline - now))
                         }
                     }
 
-                    pauseActiveForSleep()
-                    SleepTimer.cancel()
+                    if (SleepTimer.deadline.value == deadline) {
+                        SleepTimer.cancel()
+                        pauseActiveForSleep()
+                    }
                 } finally {
                     SleepFade.running = false
                     // Back to full on completion or cancellation — unless a
@@ -481,9 +486,6 @@ internal object SleepFade {
         if (span <= 0L) return 0f
         return ((endMs - nowMs).toFloat() / span).coerceIn(0f, 1f)
     }
-
-    /** The volume at [step], counted down from `STEPS - 1` to 0. */
-    fun volumeAt(step: Int): Float = (step.toFloat() / STEPS).coerceIn(0f, 1f)
 }
 
 /**
