@@ -553,7 +553,7 @@ fun NowPlayingScreen(
      * Several queue rows at once, picked in the queue's Select, by timeline
      * index. Null leaves Select out of the queue.
      */
-    onRemoveQueueRows: ((List<Int>) -> Unit)? = null,
+    onRemoveQueueRows: ((List<IndexedValue<Song>>) -> Unit)? = null,
     /** Files the picked queue rows' songs in a playlist. */
     onAddQueueRowsToPlaylist: ((List<Song>) -> Unit)? = null,
     /** Downloads the picked queue rows' songs. */

@@ -127,9 +127,52 @@ class QueueRowRemovalTest {
     }
 
     @Test
+    fun staleSelectionCannotRemoveADifferentOccurrenceOfTheSameTrack() {
+        val queue = FakeQueue(listOf("now", "repeat", "repeat", "other"), current = 0)
+        val removal = QueueRowRemoval()
+        val replacement = queue.items[1]
+        mediaItemEntryIds[replacement] = "replacement"
+        try {
+            assertEquals(1, removal.remove(
+                queue.player, listOf(1, 3), listOf("repeat", "other"), listOf("selected", ""),
+            ))
+            assertEquals(listOf("now", "repeat", "repeat"), queue.ids)
+            assertTrue(removal.undo(queue.player))
+            assertEquals(listOf("now", "repeat", "repeat", "other"), queue.ids)
+            assertEquals(1, removal.remove(queue.player, listOf(1), listOf("repeat"), listOf("replacement")))
+            assertTrue(removal.undo(queue.player))
+        } finally {
+            mediaItemEntryIds.remove(replacement)
+        }
+    }
+
+    @Test
+    fun partialRemovalRestoresOnlyTheRunThatWasActuallyRemoved() {
+        var attempt = 0
+        val queue = FakeQueue(listOf("now", "a", "b", "c", "d"), 0) { ++attempt == 2 }
+        val removal = QueueRowRemoval()
+        assertEquals(2, removal.remove(queue.player, listOf(1, 3, 4), listOf("a", "c", "d")))
+        assertEquals(listOf("now", "a", "b"), queue.ids)
+        assertTrue(removal.undo(queue.player))
+        assertEquals(listOf("now", "a", "b", "c", "d"), queue.ids)
+    }
+
+    @Test
+    fun refusedUndoDoesNotReportSuccess() {
+        var locked = false
+        val queue = FakeQueue(listOf("now", "a", "b"), 0) { locked }
+        val removal = QueueRowRemoval()
+        assertEquals(1, removal.remove(queue.player, listOf(1), listOf("a")))
+        locked = true
+        assertFalse(removal.undo(queue.player))
+        assertEquals(listOf("now", "b"), queue.ids)
+    }
+
+    @Test
     fun `mismatched arguments remove nothing`() {
         val queue = FakeQueue(listOf("now", "a"), current = 0)
         assertEquals(0, QueueRowRemoval().remove(queue.player, listOf(1), emptyList()))
+        assertEquals(0, QueueRowRemoval().remove(queue.player, listOf(1), listOf("a"), emptyList()))
         assertEquals(listOf("now", "a"), queue.ids)
     }
 }

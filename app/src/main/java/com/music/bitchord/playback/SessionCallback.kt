@@ -57,7 +57,7 @@ internal class SessionCallback(
     /** Whether a Cast receiver or the watch is the speaker, which takes a plain queue. */
     private val casting: () -> Boolean,
     /** Carries out an app command; false for one the service doesn't know. */
-    private val perform: (session: MediaSession, action: String, args: Bundle) -> Boolean,
+    private val perform: (session: MediaSession, action: String, args: Bundle, result: Bundle) -> Boolean,
 ) : MediaLibrarySession.Callback {
 
     override fun onConnect(
@@ -117,12 +117,13 @@ internal class SessionCallback(
         customCommand: SessionCommand,
         args: Bundle,
     ): ListenableFuture<SessionResult> {
-        if (!perform(session, customCommand.customAction, args)) {
+        val extras = Bundle()
+        if (!perform(session, customCommand.customAction, args, extras)) {
             return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         // The actual YouTube rating is asynchronous. The command itself has been accepted;
         // the notification is refreshed when the network write completes.
-        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, extras))
     }
 
     // The browse tree, its search and the item lookups are [library]'s;

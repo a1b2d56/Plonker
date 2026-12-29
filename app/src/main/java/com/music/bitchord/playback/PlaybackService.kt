@@ -158,6 +158,8 @@ const val ACTION_QUEUE_REMOVE_ROWS = "com.music.bitchord.action.QUEUE_REMOVE_ROW
 const val ACTION_QUEUE_UNDO_REMOVE = "com.music.bitchord.action.QUEUE_UNDO_REMOVE"
 const val EXTRA_QUEUE_ROW_INDICES = "bitchord.queueRows.indices"
 const val EXTRA_QUEUE_ROW_MEDIA = "bitchord.queueRows.media"
+const val EXTRA_QUEUE_ROW_ENTRIES = "bitchord.queueRows.entries"
+const val EXTRA_QUEUE_ROWS_REMOVED = "bitchord.queueRows.removed"
 
 /** A full first page for an explicitly requested station. */
 private const val INITIAL_STATION_TRACKS = 24
@@ -2493,7 +2495,7 @@ class PlaybackService : MediaLibraryService() {
      * and Android Auto's buttons, the widget, the watch and the app itself all
      * send them. False for one this service doesn't know.
      */
-    private fun performSessionCommand(session: MediaSession, action: String, args: Bundle): Boolean {
+    private fun performSessionCommand(session: MediaSession, action: String, args: Bundle, result: Bundle): Boolean {
     when (action) {
             ACTION_START_BOUNDED_CONTEXT -> bounded.startBoundedContext(args)
             ACTION_CLEAR_BOUNDED_CONTEXT -> bounded.clearBoundedContext()
@@ -2541,7 +2543,10 @@ class PlaybackService : MediaLibraryService() {
                 if (ListenTogether.state.value.controlsLocked) return false
                 val indices = args.getIntArray(EXTRA_QUEUE_ROW_INDICES) ?: return false
                 val mediaIds = args.getStringArrayList(EXTRA_QUEUE_ROW_MEDIA) ?: return false
-                return queueRowRemoval.remove(session.player, indices.toList(), mediaIds) > 0
+                val entryIds = args.getStringArrayList(EXTRA_QUEUE_ROW_ENTRIES)
+                val removed = queueRowRemoval.remove(session.player, indices.toList(), mediaIds, entryIds)
+                result.putInt(EXTRA_QUEUE_ROWS_REMOVED, removed)
+                return removed > 0
             }
             ACTION_QUEUE_UNDO_REMOVE -> {
                 if (ListenTogether.state.value.controlsLocked) return false

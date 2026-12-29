@@ -292,7 +292,7 @@ internal fun InlineQueue(
      * Takes the rows picked in Select out together, by timeline index. Null
      * leaves the queue without Select. Undo is the host's: see [undoNotice].
      */
-    onRemoveRows: ((List<Int>) -> Unit)? = null,
+    onRemoveRows: ((List<IndexedValue<Song>>) -> Unit)? = null,
     /**
      * Files songs in a playlist: the rows picked in Select, or one row swiped
      * to the right. Null leaves both out.
@@ -599,7 +599,7 @@ internal fun InlineQueue(
                     when (action) {
                         QueueBulkAction.PLAYLIST -> onAddRowsToPlaylist?.invoke(picked.map { it.song })
                         QueueBulkAction.DOWNLOAD -> onDownloadRows?.invoke(picked.map { it.song })
-                        QueueBulkAction.REMOVE -> onRemoveRows?.invoke(picked.map { it.timelineIndex })
+                        QueueBulkAction.REMOVE -> onRemoveRows?.invoke(picked.map { IndexedValue(it.timelineIndex, it.song) })
                     }
                     selection.clear()
                 }

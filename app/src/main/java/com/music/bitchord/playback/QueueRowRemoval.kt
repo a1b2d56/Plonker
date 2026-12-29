@@ -34,33 +34,43 @@ internal class QueueRowRemoval {
      *
      * @return how many rows were removed.
      */
-    fun remove(player: Player, indices: List<Int>, mediaIds: List<String>): Int {
-        if (indices.size != mediaIds.size) return 0
+    fun remove(player: Player, indices: List<Int>, mediaIds: List<String>, entryIds: List<String>? = null): Int {
+        if (indices.size != mediaIds.size || (entryIds != null && indices.size != entryIds.size)) return 0
         val count = player.mediaItemCount
         val current = player.currentMediaItemIndex
         val rows = indices.indices
             .filter { i ->
                 val index = indices[i]
-                index in 0 until count && index != current &&
-                    player.getMediaItemAt(index).mediaId == mediaIds[i]
+                if (index !in 0 until count || index == current) return@filter false
+                val item = player.getMediaItemAt(index)
+                val entryId = entryIds?.get(i)
+                item.mediaId == mediaIds[i] && (entryId.isNullOrEmpty() || item.queueEntryId == entryId)
             }
             .map { indices[it] }
             .distinct()
             .sorted()
         if (rows.isEmpty()) return 0
-        val removed = rows.map { it to player.getMediaItemAt(it) }
-        for (run in descendingRuns(rows)) player.removeMediaItems(run.first, run.last + 1)
-        // A wrapper that refused, a party's locked controls, changed nothing.
-        if (player.mediaItemCount == count) {
+        // Commands can be refused between runs. Only offer to restore items
+        // that actually left the timeline, in their original index order.
+        val selected = rows.map { it to player.getMediaItemAt(it) }
+        var removed = 0
+        for (run in descendingRuns(rows)) {
+            val before = player.mediaItemCount
+            player.removeMediaItems(run.first, run.last + 1)
+            val size = run.last - run.first + 1
+            if (before - player.mediaItemCount != size) break
+            removed += size
+        }
+        if (removed == 0) {
             last = null
             return 0
         }
         last = Removal(
-            rows = removed,
+            rows = selected.takeLast(removed),
             remaining = List(player.mediaItemCount) { player.getMediaItemAt(it) },
             currentIndex = player.currentMediaItemIndex,
         )
-        return rows.size
+        return removed
     }
 
     /** Puts the last removal back. False when there is none or the queue has moved on. */
@@ -69,7 +79,11 @@ internal class QueueRowRemoval {
         last = null
         val live = List(player.mediaItemCount) { player.getMediaItemAt(it) }
         if (!canRestore(removal.remaining, removal.currentIndex, live, player.currentMediaItemIndex)) return false
-        for ((index, items) in ascendingRuns(removal.rows)) player.addMediaItems(index, items)
+        for ((index, items) in ascendingRuns(removal.rows)) {
+            val before = player.mediaItemCount
+            player.addMediaItems(index, items)
+            if (player.mediaItemCount != before + items.size) return false
+        }
         return true
     }
 

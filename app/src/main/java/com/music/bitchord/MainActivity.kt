@@ -2728,22 +2728,19 @@ private fun BitChordApp(
                     QueueCoordinator.clearUserQueue(c)
                 }
             },
-            onRemoveQueueRows = { indices ->
-                val queue = player.queue
-                // Each with the track it should still hold, so a row that moved
-                // between the tap and the service is left alone.
-                val rows = indices.mapNotNull { index -> queue.getOrNull(index)?.let { index to it.videoId } }
+            onRemoveQueueRows = { rows ->
                 val c = controller
                 if (c != null && rows.isNotEmpty()) {
                     scope.launch {
-                        if (!c.removeQueueRows(rows)) return@launch
+                        val removed = c.removeQueueRows(rows)
+                        if (removed == 0) return@launch
                         queueUndoId += 1
                         queueUndo = QueueUndoNotice(
                             id = queueUndoId,
                             message = context.resources.getQuantityString(
                                 R.plurals.queue_removed_count,
-                                rows.size,
-                                rows.size,
+                                removed,
+                                removed,
                             ),
                             onUndo = {
                                 queueUndo = null

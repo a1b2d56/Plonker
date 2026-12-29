@@ -323,24 +323,25 @@ suspend fun MediaController.replayFromHistory(index: Int, song: Song): Boolean =
     }
 
 /**
- * Takes several queue rows out together: [rows] are timeline indices with the
- * media id each should still hold. False when the service refused or none
- * still matched. Undo with [undoQueueRowRemoval].
+ * Carry the identities seen when selecting rows, even if the live queue
+ * changes before the command arrives. Return the count the service removed.
  */
-suspend fun MediaController.removeQueueRows(rows: List<Pair<Int, String>>): Boolean =
+suspend fun MediaController.removeQueueRows(rows: List<IndexedValue<Song>>): Int =
     try {
         val bundle = Bundle().apply {
-            putIntArray(EXTRA_QUEUE_ROW_INDICES, rows.map { it.first }.toIntArray())
-            putStringArrayList(EXTRA_QUEUE_ROW_MEDIA, ArrayList(rows.map { it.second }))
+            putIntArray(EXTRA_QUEUE_ROW_INDICES, IntArray(rows.size) { rows[it].index })
+            putStringArrayList(EXTRA_QUEUE_ROW_MEDIA, rows.mapTo(ArrayList()) { it.value.videoId })
+            putStringArrayList(EXTRA_QUEUE_ROW_ENTRIES, rows.mapTo(ArrayList()) { it.value.queueEntryId.orEmpty() })
         }
-        sendCustomCommand(
+        val result = sendCustomCommand(
             SessionCommand(ACTION_QUEUE_REMOVE_ROWS, Bundle.EMPTY),
             bundle,
-        ).await().resultCode == SessionResult.RESULT_SUCCESS
+        ).await()
+        if (result.resultCode == SessionResult.RESULT_SUCCESS) result.extras.getInt(EXTRA_QUEUE_ROWS_REMOVED) else 0
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        0
     }
 
 /** Puts back the rows the last [removeQueueRows] took. False when the queue had moved on. */
