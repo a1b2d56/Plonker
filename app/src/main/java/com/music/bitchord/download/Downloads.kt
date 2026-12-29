@@ -584,7 +584,13 @@ object Downloads {
      *   listener, or already in flight from a tap. A track that failed, or was
      *   never reached, is not among them.
      */
-    internal suspend fun downloadNow(context: Context, songs: List<Song>, from: String?): Set<String> {
+    internal suspend fun downloadNow(
+        context: Context,
+        songs: List<Song>,
+        from: String?,
+        canContinue: () -> Boolean,
+    ): Set<String> {
+        if (songs.isEmpty() || !canContinue()) return emptySet()
         val handled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         val claimed = synchronized(lock) {
             songs.mapNotNull { song ->
@@ -613,7 +619,9 @@ object Downloads {
                                 handled += id
                                 return@withPermit
                             }
-                            if (!AppSettings.downloadsAllowedNow) return@withPermit
+                            // Sync may have been switched off, the playlist removed,
+                            // or Wi-Fi lost while waiting for a free slot.
+                            if (!canContinue()) return@withPermit
                             val job = launch(start = CoroutineStart.LAZY) { run(context, claim) }
                             onRunning(claim, job)
                             job.join()
@@ -782,11 +790,12 @@ object Downloads {
      * tracks is actually on disk is answered where it is read — see
      * [collectionsAmong].
      */
-    fun rememberCollection(target: DownloadTarget, songs: List<Song>) {
+    fun rememberCollection(target: DownloadTarget, songs: List<Song>, allowCreate: Boolean = true) {
         if (songs.isEmpty()) return
         val ids = songs.map { it.videoId }.distinct()
         recordCollections { current ->
             val existing = current[target.id]
+            if (existing == null && !allowCreate) return@recordCollections current
             val record = SavedCollection(
                 id = target.id,
                 title = target.title,
@@ -963,6 +972,7 @@ object Downloads {
     private fun recordCollections(update: (Map<String, SavedCollection>) -> Map<String, SavedCollection>) {
         synchronized(collectionLock) {
             val map = update(_collections.value)
+            if (map === _collections.value) return
             _collections.value = map
             if (::prefs.isInitialized) {
                 indexWriter.submit(mapOf(KEY_SAVED_COLLECTIONS to json.encodeToString(collectionSerializer, map)))

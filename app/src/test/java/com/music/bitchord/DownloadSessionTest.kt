@@ -53,6 +53,17 @@ class DownloadSessionTest {
         Downloads.collections.value.keys.toList().forEach(Downloads::forgetCollection)
     }
 
+    @Test
+    fun `sync can append to an existing playlist but cannot recreate a removed one`() {
+        val target = DownloadTarget(id = "VLone", title = "One", playlist = true)
+        Downloads.rememberCollection(target, listOf(song("a")))
+        Downloads.rememberCollection(target, listOf(song("a"), song("b")), allowCreate = false)
+        assertEquals(listOf("a", "b"), Downloads.collections.value.getValue(target.id).videoIds)
+        Downloads.forgetCollection(target.id)
+        Downloads.rememberCollection(target, listOf(song("c")), allowCreate = false)
+        assertFalse(target.id in Downloads.collections.value)
+    }
+
     // ---- Whether the indicator is up ---------------------------------------
 
     @Test

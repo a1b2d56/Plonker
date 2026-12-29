@@ -81,7 +81,7 @@ class PlaylistSyncTest {
     @Test
     fun `repeated and empty pages with fresh tokens do not hide later additions`() = runTest {
         val pages = mapOf("two" to page("a", "a", next = "three"), "three" to page(next = "four"), "four" to page("b"))
-        val listing = PlaylistSync.readWholePlaylist({ page("a", next = "two") }, { pages.getValue(it) })
+        val listing = PlaylistSync.readWholePlaylist({ page("a", next = "two") }) { pages.getValue(it) }
         assertEquals(listOf("a", "b"), ids(listing.songs))
         assertTrue(listing.complete)
     }
@@ -102,6 +102,33 @@ class PlaylistSyncTest {
     @Test(expected = CancellationException::class)
     fun `cancellation cannot become a partial download`() = runTest {
         PlaylistSync.readWholePlaylist({ page("a", next = "next") }) { Result.failure(CancellationException()) }
+    }
+
+    @Test
+    fun `a disabled sync makes no page request`() = runTest {
+        val listing = PlaylistSync.readWholePlaylist(
+            first = { error("sync already disabled") },
+            canContinue = { false },
+            more = { error("no pages") },
+        )
+        assertFalse(listing.complete)
+        assertTrue(listing.songs.isEmpty())
+    }
+
+    @Test
+    fun `removing a playlist while paging stops the next request`() = runTest {
+        var present = true
+        val listing = PlaylistSync.readWholePlaylist(
+            first = { page("a", next = "two") },
+            canContinue = { present },
+            more = {
+                check(it == "two")
+                present = false
+                page("b", next = "three")
+            },
+        )
+        assertFalse(listing.complete)
+        assertEquals(listOf("a", "b"), ids(listing.songs))
     }
 
     @Test
@@ -140,6 +167,12 @@ class PlaylistSyncTest {
         val listing = songs("a", "b", "c")
         val order = PlaylistSync.listingToRecord(listing, record("VLPL1", "a"), handled = setOf("c"))
         assertEquals(listOf("a", "c"), ids(order))
+    }
+
+    @Test
+    fun `the general playlist switch cannot bypass the Liked Music switch`() {
+        assertNull(PlaylistSync.syncableBrowseId(record("LM")))
+        assertNull(PlaylistSync.syncableBrowseId(record("VLLM")))
     }
 
     @Test

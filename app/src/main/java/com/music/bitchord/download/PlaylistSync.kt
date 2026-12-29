@@ -227,8 +227,7 @@ object PlaylistSync {
     /**
      * Goes through every eligible playlist in turn, then Liked Music.
      *
-     * Only a check that read every playlist to its end is stamped as done, so
-     * one that failed partway is due again the next time the app is opened.
+     * Leave a check due when paging or a transfer failed partway.
      *
      * @param likedOnly the quick look after a like: the newest page of Liked
      *   Music and nothing else. Never stamped, since it reads no whole list.
@@ -250,14 +249,17 @@ object PlaylistSync {
                     }
                     val record = Downloads.collections.value[id] ?: continue
                     val browseId = syncableBrowseId(record) ?: continue
-                    // Its own pass below while that setting is on.
-                    if (browseId == YtMusicRepository.LIKED_MUSIC && AppSettings.downloadLikedSongs.value) continue
+                    val canContinue = {
+                        AppSettings.syncDownloadedPlaylists.value && AppSettings.downloadsAllowedNow &&
+                            id in Downloads.collections.value
+                    }
                     val listing = readWholePlaylist(
                         first = { YtMusicRepository.browseSongs(browseId) },
+                        canContinue = canContinue,
                         more = { YtMusicRepository.moreSongs(it) },
                     )
-                    if (!listing.complete) whole = false
-                    update(context, record, listing, approval)
+                    val handled = update(context, record, listing, approval, canContinue)
+                    if (!listing.complete || !handled) whole = false
                     delay(PAUSE_MILLIS)
                 }
             }
@@ -284,18 +286,23 @@ object PlaylistSync {
      *
      * Only ever adds, like the playlists: un-liking a song keeps its file.
      *
-     * @return whether the list was read to its end.
+     * @return whether the requested pages and transfers were handled.
      */
     private suspend fun checkLiked(context: Context, approval: Approval?, newestOnly: Boolean): Boolean {
         val existing = Downloads.collections.value[YtMusicRepository.LIKED_MUSIC]
         if (approval != null && existing == null) return false
+        val canContinue = {
+            AppSettings.downloadLikedSongs.value && AppSettings.downloadsAllowedNow &&
+                (existing == null || existing.id in Downloads.collections.value)
+        }
         val listing = if (newestOnly && existing != null) {
-            val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()
+            val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).pageOrNull()
                 ?: return false
             Listing(page.songs.distinctBy { it.videoId }, complete = true, cover = page.header?.thumbnailUrl)
         } else {
             readWholePlaylist(
                 first = { YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC) },
+                canContinue = canContinue,
                 more = { YtMusicRepository.moreSongs(it) },
             )
         }
@@ -305,17 +312,18 @@ object PlaylistSync {
             thumbnailUrl = listing.cover,
             playlist = true,
         )
-        update(
+        val handled = update(
             context,
             record,
             listing,
             approval = approval,
+            canContinue = canContinue,
             create = existing == null,
             // The download following each like is answer enough; a
             // notification for every heart would be noise.
             announce = !newestOnly,
         )
-        return listing.complete
+        return listing.complete && handled
     }
 
     /**
@@ -329,13 +337,15 @@ object PlaylistSync {
         record: SavedCollection,
         listing: Listing,
         approval: Approval?,
+        canContinue: () -> Boolean,
         create: Boolean = false,
         announce: Boolean = true,
-    ) {
+    ): Boolean {
+        if (!canContinue()) return false
         val fresh = newTracks(listing.songs, record)
         if (fresh.isEmpty()) {
             if (announce && listing.complete) notifications(context)?.cancel(record.id, UPDATE_NOTIFICATION)
-            return
+            return true
         }
         // Already on the device for some other reason: joins the playlist
         // without being fetched again.
@@ -343,17 +353,18 @@ object PlaylistSync {
         val (onDevice, missing) = fresh.partition { it.videoId in saved }
         if (!create && needsApproval(record.id, missing.size, approval)) {
             post(context, record.id, askNotification(context, record, missing.size))
-            return
+            return true
         }
         val cover = listing.cover ?: record.thumbnailUrl?.takeIf { it.startsWith("http") }
         val fetch = missing.map { song ->
             if (song.thumbnailUrl.isNullOrBlank() && cover != null) song.copy(thumbnailUrl = cover) else song
         }
-        val handled = onDevice.mapTo(HashSet()) { it.videoId } + Downloads.downloadNow(context, fetch, record.title)
+        val handled = onDevice.mapTo(HashSet()) { it.videoId }
+        handled += Downloads.downloadNow(context, fetch, record.title, canContinue)
 
         // Read again: the listener may have deleted this download meanwhile, and
         // writing the record back would bring it back from the dead.
-        val current = Downloads.collections.value[record.id] ?: record.takeIf { create } ?: return
+        val current = Downloads.collections.value[record.id] ?: record.takeIf { create && canContinue() } ?: return false
         val order = listingToRecord(listing.songs, current, handled)
         Downloads.rememberCollection(
             DownloadTarget(
@@ -364,9 +375,12 @@ object PlaylistSync {
                 playlist = true,
             ),
             order,
+            allowCreate = create,
         )
+        if (!canContinue()) return false
         val arrived = missing.count { it.videoId in handled && it.videoId in Downloads.saved.value }
         if (announce && arrived > 0) post(context, record.id, doneNotification(context, record.title, arrived))
+        return missing.all { it.videoId in handled }
     }
 
     /**
@@ -387,6 +401,9 @@ object PlaylistSync {
      */
     internal class Listing(val songs: List<Song>, val complete: Boolean, val cover: String? = null)
 
+    private fun Result<YtMusicRepository.SongPage>.pageOrNull() =
+        onFailure { if (it is CancellationException) throw it }.getOrNull()
+
     /**
      * Every track in a playlist, however many pages it runs to.
      *
@@ -400,11 +417,10 @@ object PlaylistSync {
      */
     internal suspend fun readWholePlaylist(
         first: suspend () -> Result<YtMusicRepository.SongPage>,
+        canContinue: () -> Boolean = { true },
         more: suspend (String) -> Result<YtMusicRepository.SongPage>,
     ): Listing {
-        fun Result<YtMusicRepository.SongPage>.pageOrNull() =
-            onFailure { if (it is CancellationException) throw it }.getOrNull()
-
+        if (!canContinue()) return Listing(emptyList(), complete = false)
         val opening = first().pageOrNull() ?: return Listing(emptyList(), complete = false)
         val cover = opening.header?.thumbnailUrl
         val songs = LinkedHashMap<String, Song>()
@@ -415,6 +431,7 @@ object PlaylistSync {
         // request itself would be made again.
         while (!next.isNullOrBlank() && seen.add(next)) {
             delay(PAUSE_MILLIS)
+            if (!canContinue()) break
             val page = more(next).pageOrNull() ?: break
             page.songs.forEach { songs.putIfAbsent(it.videoId, it) }
             next = page.continuation
@@ -426,16 +443,14 @@ object PlaylistSync {
      * What a check looks at, under the id YouTube answers to: a playlist is
      * filed under whichever id it was downloaded from, with or without its `VL`.
      *
-     * Null for an album, and for the two kinds of playlist with no YouTube copy
-     * to compare against: Spotify's own and those imported to this device.
+     * Skip albums, local and Spotify lists, and Liked Music. Only the dedicated
+     * Liked Music switch can enable its downloads.
      */
     internal fun syncableBrowseId(record: SavedCollection): String? {
         val id = record.id
-        return when {
-            !record.playlist || ':' in id || id.startsWith("MP") -> null
-            id.startsWith("VL") -> id
-            else -> "VL$id"
-        }
+        if (!record.playlist || ':' in id || id.startsWith("MP")) return null
+        val browseId = if (id.startsWith("VL")) id else "VL$id"
+        return browseId.takeUnless { it == YtMusicRepository.LIKED_MUSIC }
     }
 
     /** The tracks in [listing] that [record] has never named. */
