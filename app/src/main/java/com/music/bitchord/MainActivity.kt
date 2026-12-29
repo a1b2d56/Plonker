@@ -1151,7 +1151,7 @@ private fun BitChordApp(
         val folder = LocalGroups.folderOf(open) ?: open
         if (openPage.songs !is UiState.Loading &&
             (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
-                com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
+                com.music.bitchord.data.spotify.LocalPlaylistStore.byBrowseId(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
         }
@@ -3916,7 +3916,6 @@ private fun BitChordApp(
             ),
             signedIn = signedIn,
             playlists = playlists,
-            openDetailId = detail?.browseId,
             hazeState = hazeState,
             pageBackdrop = pageBackdrop,
             scope = scope,

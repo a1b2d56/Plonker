@@ -132,6 +132,7 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.model.MusicSearchIndex
 import com.music.bitchord.data.model.musicSearchText
 import java.util.Locale
@@ -1370,12 +1371,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         onResult?.invoke(created.browseId, created.title, false)
                     },
                     onFailure = {
-                        val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
+                        val local = LocalPlaylistStore.savePlaylist(name, songs)
                         onResult?.invoke(local.browseId, local.title, true)
                     },
                 )
             } else {
-                val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
+                val local = LocalPlaylistStore.savePlaylist(name, songs)
                 onResult?.invoke(local.browseId, local.title, true)
             }
         }
@@ -1436,8 +1437,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addSuggestedSong(browseId: String, song: Song) {
         // The app's own playlist: kept on the device, so no account and no
         // request — just the same two halves as below.
-        if (com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId) != null) {
-            com.music.bitchord.data.spotify.LocalPlaylistStore.addSong(browseId, song)
+        if (LocalPlaylistStore.byBrowseId(browseId) != null) {
+            LocalPlaylistStore.addSong(browseId, song)
             _detailStack.value = _detailStack.value.map { page ->
                 if (page.browseId != browseId) page
                 else page.copy(suggestedSongs = page.suggestedSongs.filterNot { it.videoId == song.videoId })
@@ -1593,8 +1594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     // Its page may be the one open; a deleted playlist has
                     // nothing left to show.
-                    _detailStack.update { stack -> stack.filterNot { it.browseId == playlist.browseId } }
-                    navigator.onDetailStackShrunk(_detailStack.value.size)
+                    onPlaylistDeleted(playlist.browseId)
                     libraryStale = true
                 },
                 onFailure = {
@@ -3336,7 +3336,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var monthlyListenerCount: String? = null
             /** Whether this artist is subscribed to — see [DetailPage.subscription]. */
             var subscription: SubscriptionState? = null
-            val localPlaylist = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+            val localPlaylist = LocalPlaylistStore.byBrowseId(browseId)
             val remote = remoteLibrary(browseId)
             // A release downloaded whole and opened by its YouTube id — the
             // Playlists shelf, a search hit — used to wait on the network for
@@ -3730,6 +3730,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ))
     }
 
+    fun onPlaylistDeleted(browseId: String) {
+        fillInJobs.remove(browseId)?.cancel()
+        _detailStack.update { stack -> stack.filterNot { it.browseId == browseId } }
+        navigator.onDetailStackShrunk(_detailStack.value.size)
+        AppSettings.forgetPlaylist(browseId)
+    }
+
     /** Renames an open page in place — a device playlist, whose title is the store's. */
     fun retitleDetail(browseId: String, title: String) {
         if (title.isBlank()) return
@@ -3769,7 +3776,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 text(if (playlist.isLiked) R.string.offline_liked_empty else R.string.offline_playlist_empty)
             }
         }
-        com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)?.let { playlist ->
+        LocalPlaylistStore.byBrowseId(browseId)?.let { playlist ->
             return nonEmpty(playlist.songs) { text(R.string.spotify_import_empty_playlist) }
         }
         remoteLibrary(browseId)?.let { return remoteSongsState(it) }

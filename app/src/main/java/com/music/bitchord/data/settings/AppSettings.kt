@@ -3013,10 +3013,14 @@ object AppSettings {
     }
 
     fun setDetailSongSort(browseId: String, value: SongSort) {
-        detailSongSorts.value = detailSongSorts.value + (browseId to value)
+        saveDetailSongSorts(detailSongSorts.value + (browseId to value))
+    }
+
+    private fun saveDetailSongSorts(sorts: Map<String, SongSort>) {
+        detailSongSorts.value = sorts
         prefs.edit().putString(
             KEY_DETAIL_SONG_SORTS,
-            detailSongSorts.value.entries.joinToString(",") { (id, sort) -> "$id=${sort.name}" },
+            sorts.entries.joinToString(",") { (id, sort) -> "$id=${sort.name}" },
         ).apply()
     }
 
@@ -3268,6 +3272,13 @@ object AppSettings {
         pinnedPlaylists.value = updated
         prefs.edit().putString(KEY_PINNED_PLAYLISTS, updated.joinToString(",")).apply()
         return browseId in updated
+    }
+
+    /** A deleted playlist must not keep occupying one of the limited pin slots. */
+    fun forgetPlaylist(browseId: String) {
+        if (browseId in pinnedPlaylists.value) togglePinnedPlaylist(browseId)
+        if (browseId in detailSongSorts.value) saveDetailSongSorts(detailSongSorts.value - browseId)
+        updatePlaylistTags { it.copy(assigned = it.assigned - PlaylistTags.playlistKey(browseId)) }
     }
 
     /** Applies [change] to [playlistTags] and keeps the result. */

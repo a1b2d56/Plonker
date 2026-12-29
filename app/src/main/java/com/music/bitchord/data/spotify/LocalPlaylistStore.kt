@@ -12,12 +12,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+private const val PLAYLIST_PREFIX = "local:playlist:"
+
 data class LocalPlaylist(
     val id: String,
     val title: String,
     val songs: List<Song>,
 ) {
-    val browseId: String get() = "local:playlist:$id"
+    val browseId: String get() = PLAYLIST_PREFIX + id
 }
 
 object LocalPlaylistStore {
@@ -101,16 +103,20 @@ object LocalPlaylistStore {
         return playlist
     }
 
-    fun deletePlaylist(id: String) = mutate { current ->
-        current.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
+    fun deletePlaylist(id: String) {
+        mutate { current ->
+            val playlist = getPlaylist(id) ?: return
+            current.filterNot { it === playlist }
+        }
     }
 
     fun renamePlaylist(id: String, newTitle: String) {
-        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val title = newTitle.trim()
+        if (title.isEmpty()) return
         mutate { current ->
-            current.map {
-                if (it.id == cleanId || it.id == id || it.browseId == id) it.copy(title = newTitle) else it
-            }
+            val playlist = getPlaylist(id) ?: return
+            if (playlist.title == title) return
+            current.map { if (it === playlist) it.copy(title = title) else it }
         }
     }
 
@@ -124,10 +130,15 @@ object LocalPlaylistStore {
         }
     }
 
-    fun getPlaylist(id: String): LocalPlaylist? {
-        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
-        return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
+    /** Menu targets must be exact local pages. A YouTube VL prefix has no meaning here. */
+    fun byBrowseId(browseId: String?): LocalPlaylist? {
+        if (browseId == null || !browseId.startsWith(PLAYLIST_PREFIX)) return null
+        val id = browseId.removePrefix(PLAYLIST_PREFIX)
+        return _playlists.value.firstOrNull { it.id == id }
     }
+
+    fun getPlaylist(id: String): LocalPlaylist? =
+        byBrowseId(id) ?: _playlists.value.firstOrNull { it.id == id }
 
     private fun persist(list: List<LocalPlaylist>) {
         if (!this::prefs.isInitialized) return

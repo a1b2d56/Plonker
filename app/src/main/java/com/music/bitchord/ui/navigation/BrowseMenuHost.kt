@@ -21,6 +21,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.playback.QueueShuffle
@@ -89,8 +90,6 @@ fun BrowseMenuHost(
     actions: BrowseMenuActions,
     signedIn: Boolean,
     playlists: List<UserPlaylist>,
-    /** The release page on screen, if any — Reorder and Delete act on it. */
-    openDetailId: String?,
     hazeState: HazeState,
     pageBackdrop: SnapshotBackdrop,
     scope: CoroutineScope,
@@ -103,7 +102,6 @@ fun BrowseMenuHost(
             actions = actions,
             signedIn = signedIn,
             playlists = playlists,
-            openDetailId = openDetailId,
             scope = scope,
         )
     }
@@ -180,7 +178,6 @@ private fun BrowseMenuBody(
     actions: BrowseMenuActions,
     signedIn: Boolean,
     playlists: List<UserPlaylist>,
-    openDetailId: String?,
     scope: CoroutineScope,
 ) {
     val context = LocalContext.current
@@ -234,10 +231,14 @@ private fun BrowseMenuBody(
     // One of the offline player's own playlists, which are the user's
     // to rename and delete — all but Liked, which is the app's.
     val offlineEditable = OfflinePlaylists.get(target.browseId)?.takeUnless { it.isLiked }
+    val imported = LocalPlaylistStore.byBrowseId(target.browseId)
+    val deviceId = imported?.browseId ?: offlineEditable?.browseId
     BrowseActionsMenu(
         // The live answer, not the one the target was built with.
         target = target.copy(
-            playlist = playlist ?: offlineEditable?.let {
+            playlist = playlist ?: imported?.let {
+                UserPlaylist(playlistId = it.id, title = it.title, subtitle = "", thumbnailUrl = null)
+            } ?: offlineEditable?.let {
                 UserPlaylist(playlistId = it.id, title = it.title, subtitle = "", thumbnailUrl = null)
             },
         ),
@@ -323,18 +324,16 @@ private fun BrowseMenuBody(
                 }
             },
         // A playlist kept on this device, as an .m3u another player can open.
-        onExportM3u = target.browseId
-            ?.let { com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(it) }
-            ?.let { local ->
-                {
-                    state.target = null
-                    scope.launch {
-                        if (!shareM3u(context, local)) {
-                            Toast.makeText(context, context.getString(R.string.m3u_export_failed), Toast.LENGTH_SHORT).show()
-                        }
+        onExportM3u = imported?.let { local ->
+            {
+                state.target = null
+                scope.launch {
+                    if (!shareM3u(context, local)) {
+                        Toast.makeText(context, context.getString(R.string.m3u_export_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
-            },
+            }
+        },
         isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
         onTogglePin = pinnableId?.let { id ->
             {
@@ -366,11 +365,12 @@ private fun BrowseMenuBody(
                 state.target = null
                 viewModel.renamePlaylist(p, name)
             }
-        } ?: offlineEditable?.let { p ->
+        } ?: deviceId?.let { id ->
             { name: String ->
                 state.target = null
-                OfflinePlaylists.rename(p.browseId, name)
-                viewModel.retitleDetail(p.browseId, name.trim())
+                if (imported != null) LocalPlaylistStore.renamePlaylist(id, name)
+                else OfflinePlaylists.rename(id, name)
+                viewModel.retitleDetail(id, name.trim())
             }
         },
         onReorder = playlist?.let { p ->
@@ -384,12 +384,12 @@ private fun BrowseMenuBody(
                 state.target = null
                 viewModel.deletePlaylist(p)
             }
-        } ?: offlineEditable?.let { p ->
+        } ?: deviceId?.let { id ->
             {
                 state.target = null
-                // Its page has nothing left to show; take it away too.
-                if (openDetailId == p.browseId) viewModel.closeDetail()
-                OfflinePlaylists.delete(p.browseId)
+                if (imported != null) LocalPlaylistStore.deletePlaylist(id)
+                else OfflinePlaylists.delete(id)
+                viewModel.onPlaylistDeleted(id)
             }
         },
         onDeleteDownload = target.downloadId?.let { id ->

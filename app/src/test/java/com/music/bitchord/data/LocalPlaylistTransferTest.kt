@@ -50,6 +50,27 @@ class LocalPlaylistTransferTest {
     }
 
     @Test
+    fun importedPlaylistActionsUseTheExactLocalPageAndKeepOtherListsIntact() {
+        val before = LocalPlaylistStore.playlists.value
+        try {
+            val tracks = listOf(song("track"))
+            val playlist = LocalPlaylistStore.savePlaylist("Mix", tracks)
+            val other = LocalPlaylistStore.savePlaylist("Mix", tracks)
+            assertNull(LocalPlaylistStore.byBrowseId("VL" + playlist.id))
+            assertNull(LocalPlaylistStore.byBrowseId("local:playlist:VL" + playlist.id))
+            assertNull(LocalPlaylistStore.byBrowseId(playlist.id))
+            LocalPlaylistStore.renamePlaylist(playlist.browseId, "  Road trip  ")
+            LocalPlaylistStore.renamePlaylist(playlist.browseId, "  ")
+            assertEquals(playlist.copy(title = "Road trip"), LocalPlaylistStore.byBrowseId(playlist.browseId))
+            LocalPlaylistStore.deletePlaylist(playlist.browseId)
+            assertNull(LocalPlaylistStore.byBrowseId(playlist.browseId))
+            assertEquals(other, LocalPlaylistStore.getPlaylist(other.id))
+        } finally {
+            LocalPlaylistStore.replaceAll(before)
+        }
+    }
+
+    @Test
     fun concurrentAdditionsKeepEveryDistinctSongOnce() {
         val before = LocalPlaylistStore.playlists.value
         val playlist = LocalPlaylistStore.savePlaylist("Mix", emptyList())
