@@ -1171,7 +1171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Not optimistic, unlike a rating: the picker closes on the tap and there is
      * nothing left of it to update, and a playlist that shows a track it turned
      * out not to have taken is worse than one that shows it a moment late. The
-     * playlist's own page is the exception — see [addOne].
+     * playlist's own page is the exception — see [addReleaseTo].
      *
      * YouTube itself has no objection to a duplicate row, so whether the track
      * is already there is checked here, against the playlist's open page or a
@@ -1187,14 +1187,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         song: Song,
         onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
     ) {
-        if (!requireSignIn() || playlists.isEmpty()) return
-        viewModelScope.launch {
-            val outcomes = playlists.map { addOne(it, song) }
-            onResult(
-                outcomes.count { it == AddOutcome.ADDED },
-                outcomes.count { it == AddOutcome.ALREADY_THERE },
-                outcomes.count { it == AddOutcome.FAILED },
-            )
+        addSongsToPlaylists(playlists, listOf(song)) { added, _, existing, failed ->
+            onResult(added, existing, failed)
         }
     }
 
@@ -1212,61 +1206,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val outcomes = playlists.map { addReleaseTo(it, songs) }
             onResult(
-                outcomes.count { it.first == AddOutcome.ADDED },
-                outcomes.sumOf { it.second },
-                outcomes.count { it.first == AddOutcome.ALREADY_THERE },
-                outcomes.count { it.first == AddOutcome.FAILED },
+                outcomes.count { it.songs.isNotEmpty() },
+                outcomes.sumOf { it.songs.size },
+                outcomes.count { !it.failed && it.songs.isEmpty() },
+                outcomes.count { it.failed },
             )
         }
     }
 
-    private suspend fun addReleaseTo(playlist: UserPlaylist, songs: List<Song>): Pair<AddOutcome, Int> {
-        val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
-            ?.songs as? UiState.Success)?.data
-        val known = openSongs
-            ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
-        val existing = known?.mapNotNull { it.videoId }?.toSet()
-        val ids = songs.mapNotNull { it.videoId }
-            .filter { id -> existing == null || id !in existing }
-            .distinct()
-        if (ids.isEmpty()) return AddOutcome.ALREADY_THERE to 0
-        var failed = false
-        val addedIds = mutableListOf<String>()
-        ids.chunked(50).forEach { batch ->
-            val result = YtMusicRepository.addToPlaylist(playlist.playlistId, batch)
-            if (result.isFailure) {
-                failed = true
-            } else {
-                addedIds += batch
-            }
+    private suspend fun addReleaseTo(playlist: UserPlaylist, songs: List<Song>): PlaylistAdditions {
+        val page = _detailStack.value.lastOrNull { it.browseId == playlist.browseId }
+        val open = (page?.songs as? UiState.Success)?.data
+        // A visible first page can establish membership, but not absence.
+        val existing = open.orEmpty().mapTo(HashSet()) { it.videoId }
+        if ((open == null || page.continuation != null) && songs.any { it.videoId !in existing }) {
+            YtMusicRepository.allSongs(playlist.browseId).getOrNull()?.mapTo(existing) { it.videoId }
         }
-        libraryStale = true
-        appendToOpenPlaylist(
-            playlist.browseId,
-            songs.filter { it.videoId in addedIds.toSet() },
-        )
-        return (if (failed) AddOutcome.FAILED else AddOutcome.ADDED) to addedIds.size
-    }
-
-    private enum class AddOutcome { ADDED, ALREADY_THERE, FAILED }
-
-    private suspend fun addOne(playlist: UserPlaylist, song: Song): AddOutcome {
-        val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
-            ?.songs as? UiState.Success)?.data
-        val known = openSongs
-            ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
-        if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
-        return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
-            onSuccess = { added ->
-                libraryStale = true
-                // The playlist's page may be open behind the picker — it is
-                // reachable from a row's own menu on it — so the track goes
-                // into it for the same reason [addSuggestedSong] does.
-                appendToOpenPlaylist(playlist.browseId, song, added[song.videoId])
-                AddOutcome.ADDED
-            },
-            onFailure = { AddOutcome.FAILED },
-        )
+        val result = addPlaylistBatches(songs, existing) { ids ->
+            YtMusicRepository.addToPlaylist(playlist.playlistId, ids)
+        }
+        if (result.songs.isNotEmpty()) {
+            libraryStale = true
+            appendToOpenPlaylist(playlist.browseId, result.songs)
+        }
+        return result
     }
 
     /**
@@ -1447,17 +1410,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             YtMusicRepository.addToPlaylist(playlistId, listOf(song.videoId)).fold(
                 onSuccess = { added ->
                     libraryStale = true
-                    _detailStack.update { stack -> stack.map { page ->
-                        if (page.browseId != browseId) {
-                            page
-                        } else {
-                            page.copy(
-                                suggestedSongs = page.suggestedSongs
-                                    .filterNot { it.videoId == song.videoId },
-                            )
-                        }
-                    } }
-                    appendToOpenPlaylist(browseId, song, added[song.videoId])
+                    appendToOpenPlaylist(browseId, listOf(song.copy(setVideoId = added[song.videoId])))
                 },
                 onFailure = {
                     toast(R.string.playlist_update_failed)
@@ -1466,41 +1419,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Puts [song] at the end of the playlist page at [browseId], if that page
-     * is open — where YouTube itself puts it, so the order survives the next
-     * fetch.
-     *
-     * An empty playlist counts as open: it renders as an empty-state message, and the
-     * first track added to one has to replace that message rather than be
-     * dropped for want of a list to join. Only that message, though — any other
-     * error is a page that failed to load, whose real contents are unknown, and
-     * answering it with a one-track listing would be a playlist invented out of
-     * a network failure. A page still loading is left alone too: the fetch in
-     * flight is newer than this and will land with the addition already in it.
-     */
-    private fun appendToOpenPlaylist(browseId: String, song: Song, setVideoId: String?) {
-        appendToOpenPlaylist(browseId, listOf(song.copy(setVideoId = setVideoId)))
-    }
-
     private fun appendToOpenPlaylist(browseId: String, added: List<Song>) {
-        if (added.isEmpty()) return
+        val emptyMessage = text(R.string.no_tracks_here)
         _detailStack.update { stack -> stack.map { page ->
-            if (page.browseId != browseId) return@map page
-            val songs = when (val state = page.songs) {
-                is UiState.Success -> state.data
-                is UiState.Error -> if (state.message == text(R.string.no_tracks_here)) emptyList() else return@map page
-                UiState.Loading -> return@map page
-            }
-            val fresh = added.filter { song -> songs.none { it.videoId == song.videoId } }
-            if (fresh.isEmpty()) return@map page
-            page.copy(
-                songs = UiState.Success(
-                    songs + fresh.map { song ->
-                        song.copy(thumbnailUrl = song.thumbnailUrl ?: page.thumbnailUrl)
-                    },
-                ),
-            )
+            if (page.browseId == browseId) page.withAddedPlaylistSongs(added, emptyMessage) else page
         } }
     }
 

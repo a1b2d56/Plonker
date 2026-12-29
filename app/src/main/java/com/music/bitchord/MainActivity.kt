@@ -3741,6 +3741,9 @@ private fun BitChordApp(
                         1 -> viewModel.addToPlaylists(picked, target.first()) { added, alreadyThere, failed ->
                             showQueueNotice(
                                 when {
+                                    failed > 0 && added > 0 -> context.resources.getQuantityString(
+                                        R.plurals.playlist_add_partial, added, added,
+                                    )
                                     added > 1 -> context.resources.getQuantityString(
                                         R.plurals.added_to_playlists_notice, added, added,
                                     )
@@ -3754,6 +3757,9 @@ private fun BitChordApp(
                         else -> viewModel.addSongsToPlaylists(picked, target) { added, tracks, _, failed ->
                             showQueueNotice(
                                 when {
+                                    failed > 0 && tracks > 0 -> context.resources.getQuantityString(
+                                        R.plurals.playlist_add_partial, tracks, tracks,
+                                    )
                                     added > 0 && tracks > 0 -> context.resources.getQuantityString(
                                         R.plurals.added_tracks_to_playlists_notice, tracks, tracks, added,
                                     )

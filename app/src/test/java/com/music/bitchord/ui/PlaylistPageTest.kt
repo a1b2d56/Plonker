@@ -7,15 +7,56 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.ui.screens.indexedForDetail
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaylistPageTest {
     private val first = Song("a", "Track", "One", "cover A")
     private val other = Song("b", "Other", "Two", "cover B")
+
+    @Test
+    fun partialBatchFailureKeepsOnlyConfirmedRowsInOrderWithDestinationIds() = runTest {
+        val tracks = (1..103).map { first.copy(videoId = "v$it", setVideoId = "old-$it") }
+        val sent = mutableListOf<List<String>>()
+        val result = addPlaylistBatches(tracks + tracks + first.copy(videoId = ""), setOf("v1")) { ids ->
+            sent += ids
+            if (sent.size == 2) Result.failure(IllegalStateException("offline"))
+            else Result.success(ids.filterNot { it == "v103" }.associateWith { "new-$it" })
+        }
+        assertTrue(result.failed)
+        assertEquals(listOf(50, 50, 2), sent.map { it.size })
+        assertEquals((2..103).map { "v$it" }, sent.flatten())
+        assertEquals(sent.first() + sent.last(), result.songs.map { it.videoId })
+        assertEquals("new-v2", result.songs.first().setVideoId)
+        assertNull(result.songs.last().setVideoId)
+    }
+
+    @Test
+    fun fullyPresentTracksRequireNoRemoteEdit() = runTest {
+        val result = addPlaylistBatches(listOf(first, first), setOf("a")) { error("Unexpected write") }
+        assertFalse(result.failed)
+        assertTrue(result.songs.isEmpty())
+    }
+
+    @Test
+    fun additionsRemoveSuggestionsAndDoNotReplaceAnIncompleteOrFailedPage() {
+        val page = DetailPage(
+            "VL1", "Mix", "", "Cover", UiState.Success(listOf(first)),
+            suggestedSongs = listOf(other, first.copy(videoId = "c")),
+        )
+        val song = other.copy(thumbnailUrl = null, setVideoId = "destination")
+        val updated = page.withAddedPlaylistSongs(listOf(first, song, song), "Empty")
+        assertEquals(listOf(first, song.copy(thumbnailUrl = "Cover")), (updated.songs as UiState.Success).data)
+        assertEquals(listOf("c"), updated.suggestedSongs.map { it.videoId })
+        for (unavailable in listOf(page.copy(songs = UiState.Loading), page.copy(songs = UiState.Error("Error")))) {
+            assertSame(unavailable, unavailable.withAddedPlaylistSongs(listOf(song), "Empty"))
+        }
+    }
 
     @Test
     fun removalUsesTheHeldOccurrenceAfterSortAndFilterAndRejectsStaleActions() {

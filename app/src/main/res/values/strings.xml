@@ -1533,6 +1533,10 @@
         <item quantity="one">Add %1$d track to %2$d playlists</item>
         <item quantity="other">Add %1$d tracks to %2$d playlists</item>
     </plurals>
+    <plurals name="playlist_add_partial" translatable="false">
+        <item quantity="one">Added %1$d track. Some additions failed.</item>
+        <item quantity="other">Added %1$d tracks. Some additions failed.</item>
+    </plurals>
     <plurals name="added_tracks_to_playlists_notice" translatable="false">
         <item quantity="one">Added %1$d track to %2$d playlists</item>
         <item quantity="other">Added %1$d tracks to %2$d playlists</item>
