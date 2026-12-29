@@ -1,7 +1,11 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.data.model.PlaybackSourceType
+import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.UiState
+import com.music.bitchord.ui.withPlaybackSnapshot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +42,55 @@ class BoundedContextRequestsTest {
         assertFalse(taken.followsPage)
         assertTrue(BoundedContextRequests.publish(taken, listOf(song("one")), null))
         assertFalse(requireNotNull(BoundedContextRequests.snapshot.value).request.followsPage)
+    }
+
+    @Test
+    fun pageCanCatchUpAcrossSeveralServiceEmissionsWithoutReplacingItsOwnMetadata() {
+        val first = song("one")
+        val second = song("two")
+        val third = song("three")
+        val page = DetailPage(
+            "VLrelease", "Release", "", "art", UiState.Success(listOf(first)),
+            type = BrowseType.PLAYLIST, continuation = "second",
+        )
+        val token = BoundedContextRequests.put(request("one", "second"))
+        assertNull(listOf(page).withPlaybackSnapshot(requireNotNull(BoundedContextRequests.snapshot.value)))
+        val taken = requireNotNull(BoundedContextRequests.take(token))
+        BoundedContextRequests.publish(taken, listOf(first, second), "third")
+        BoundedContextRequests.publish(taken, listOf(first, second, third), null)
+        val snapshot = requireNotNull(BoundedContextRequests.snapshot.value)
+        val partial = page.copy(songs = UiState.Success(listOf(first, second)), continuation = "third")
+        val pages = requireNotNull(listOf(page, partial).withPlaybackSnapshot(snapshot))
+        for (updated in pages) {
+            val rows = (updated.songs as UiState.Success).data
+            assertEquals(listOf("one", "two", "three"), rows.map { it.videoId })
+            assertEquals("art", rows.last().thumbnailUrl)
+            assertEquals(first, rows.first())
+            assertNull(updated.continuation)
+        }
+    }
+
+    @Test
+    fun oldQueueDoesNotRestoreRemovedRowsOrRewindAReopenedPlaylist() {
+        val first = song("same").copy(setVideoId = "first")
+        val last = first.copy(setVideoId = "last")
+        val rows = listOf(first, last)
+        val page = DetailPage(
+            "VLrelease", "Release", "", null, UiState.Success(rows),
+            type = BrowseType.PLAYLIST, continuation = "next",
+        )
+        val token = BoundedContextRequests.put(request("same", "next").copy(songs = rows))
+        val taken = requireNotNull(BoundedContextRequests.take(token))
+        BoundedContextRequests.publish(taken, rows + song("more"), null)
+        val snapshot = requireNotNull(BoundedContextRequests.snapshot.value)
+        for (edited in listOf(
+            page.copy(songs = UiState.Success(listOf(first))),
+            page.copy(songs = UiState.Success(rows.reversed())),
+            page.copy(continuation = "new-listing"),
+            page.copy(continuation = null),
+        )) {
+            assertNull(listOf(edited).withPlaybackSnapshot(snapshot))
+        }
     }
 
     @Test

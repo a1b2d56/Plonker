@@ -1,13 +1,49 @@
 package com.music.bitchord.ui
 
+import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.data.spotify.LocalPlaylistStore
+import com.music.bitchord.playback.BoundedContextRequests
+import com.music.bitchord.playback.contextEntryKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/**
+ * Accept only an extension of the same listing. A queue still has its old
+ * rows after a playlist edit, and an identical browse id can be opened again.
+ * Null means the page should continue using its own loader.
+ */
+internal fun List<DetailPage>.withPlaybackSnapshot(snapshot: BoundedContextRequests.Snapshot): List<DetailPage>? {
+    if (!snapshot.request.followsPage || (!snapshot.serviceOwned && !snapshot.released)) return null
+    val id = snapshot.request.source.id ?: return null
+    var matched = false
+    val updated = map { page ->
+        if (page.browseId != id || page.continuation == null) return@map page
+        if (page.type != BrowseType.ALBUM && page.type != BrowseType.PLAYLIST) return null
+        val current = (page.songs as? UiState.Success)?.data ?: return null
+        if (snapshot.pageLengths[page.continuation] != current.size) return null
+        val queue = snapshot.songs
+        if (current.isEmpty() || current.size > queue.size) return null
+        for (i in current.indices) {
+            if (current[i].contextEntryKey() != queue[i].contextEntryKey()) return null
+        }
+        matched = true
+        if (current.size == queue.size) {
+            if (page.continuation == snapshot.continuationToken) page
+            else page.copy(continuation = snapshot.continuationToken)
+        } else {
+            val added = queue.subList(current.size, queue.size).map { song ->
+                if (song.thumbnailUrl == null) song.copy(thumbnailUrl = page.thumbnailUrl) else song
+            }
+            page.copy(songs = UiState.Success(current + added), continuation = snapshot.continuationToken)
+        }
+    }
+    return updated.takeIf { matched }
+}
 
 internal data class PlaylistSave(
     val title: String,

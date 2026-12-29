@@ -766,6 +766,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** UI-side continuation fetches that can be handed to the playback service. */
     private val fillInJobs = mutableMapOf<String, Job>()
+    /** The page whose own loader stopped when playback took over. */
+    private var playerPagingId: String? = null
 
     private val _releaseLibrary = MutableStateFlow<Map<String, LibraryState>>(emptyMap())
 
@@ -1614,9 +1616,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
         }
         viewModelScope.launch {
-            BoundedContextRequests.snapshot.collect { snapshot ->
-                snapshot?.let(::applyBoundedContextSnapshot)
-            }
+            BoundedContextRequests.snapshot.collect(::applyBoundedContextSnapshot)
         }
         viewModelScope.launch {
             AppSettings.filterNonMusicAudio.drop(1).collect {
@@ -3804,49 +3804,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Applies the service-owned canonical context to its matching open page.
-     *
-     * The service only materialises a small queue window, while its registry
-     * keeps the complete canonical list. Mirroring that registry here avoids a
-     * page that appears to stop growing as soon as playback starts.
-     */
-    private fun applyBoundedContextSnapshot(snapshot: BoundedContextRequests.Snapshot) {
-        // A long filtered or sorted list also uses a bounded queue. It has no
-        // authority to append songs to the original page or clear its token.
-        if (!snapshot.request.followsPage) return
-        val browseId = snapshot.request.source.id ?: return
-        val stack = _detailStack.value
-        val index = stack.indexOfLast { it.browseId == browseId }
-        if (index < 0) return
-        val page = stack[index]
-        if (page.type != BrowseType.ALBUM && page.type != BrowseType.PLAYLIST) return
-        // Exactly one loader walks the continuation. While the service owns
-        // it the page's own fill-in stops; when the service gives up (or never
-        // took it — a party, a Cast race) the page resumes from the newest token.
-        if (snapshot.serviceOwned) {
-            if (snapshot.continuationToken != null) fillInJobs.remove(browseId)?.cancel()
-        } else if (snapshot.released && snapshot.continuationToken != null &&
-            fillInJobs[browseId]?.isActive != true
-        ) {
-            fillIn(browseId, snapshot.continuationToken, page.thumbnailUrl)
+    private fun applyBoundedContextSnapshot(snapshot: BoundedContextRequests.Snapshot?) {
+        val previous = playerPagingId
+        // A filtered queue cannot supply the unfiltered rows the page keeps
+        // for later changes to Hide Explicit Content.
+        val source = snapshot?.request?.source?.id
+        var mirrored = false
+        if (snapshot != null && source != null && !AppSettings.hideExplicit.value) {
+            _detailStack.update { stack ->
+                val updated = stack.withPlaybackSnapshot(snapshot)
+                mirrored = updated != null
+                updated ?: stack
+            }
         }
-        val existing = (page.songs as? UiState.Success)?.data ?: return
-        val known = existing.mapTo(HashSet()) { it.contextEntryKey() }
-        val added = snapshot.songs
-            .filter { known.add(it.contextEntryKey()) }
-            .withArtwork(page.thumbnailUrl)
-        // Never move the page's token backwards: a page whose own fill-in is
-        // ahead of the service would otherwise hand a later tap a token for
-        // songs it already has, which the registry rejects as a duplicate page.
-        val continuation = if (snapshot.songs.size >= existing.size) snapshot.continuationToken else page.continuation
-        if (added.isEmpty() && page.continuation == continuation) return
-        _detailStack.value = stack.toMutableList().also {
-            it[index] = page.copy(
-                songs = UiState.Success(existing + added),
-                continuation = continuation,
-            )
+        playerPagingId = source?.takeIf {
+            mirrored && snapshot.serviceOwned && snapshot.continuationToken != null
         }
+        playerPagingId?.let { fillInJobs.remove(it)?.cancel() }
+
+        // Replacing the queue or dismissing the player can drop the snapshot
+        // entirely. Resume from the page's latest token, even in that case.
+        if (previous != null && previous != playerPagingId) resumePageLoading(previous)
+        if (mirrored && snapshot?.released == true && source != null && previous != source) {
+            resumePageLoading(source)
+        }
+    }
+
+    private fun resumePageLoading(browseId: String) {
+        if (fillInJobs[browseId]?.isActive == true) return
+        val page = _detailStack.value.lastOrNull { it.browseId == browseId && it.continuation != null } ?: return
+        fillIn(browseId, page.continuation ?: return, page.thumbnailUrl)
     }
 
     /**
@@ -3857,16 +3844,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * permanently cut short whenever it did.
      */
     fun takePlaybackContext(browseId: String): DetailPage? {
-        val stack = _detailStack.value
-        val index = stack.indexOfLast { it.browseId == browseId }
-        if (index < 0) return null
-        val mirrored = BoundedContextRequests.snapshot.value
+        BoundedContextRequests.snapshot.value
             ?.takeIf { it.request.source.id == browseId }
-        if (mirrored != null) {
-            applyBoundedContextSnapshot(mirrored)
-            return _detailStack.value.getOrNull(index)
-        }
-        return stack[index]
+            ?.let(::applyBoundedContextSnapshot)
+        return _detailStack.value.lastOrNull { it.browseId == browseId }
     }
 
     /**

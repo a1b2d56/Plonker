@@ -46,6 +46,8 @@ object BoundedContextRequests {
         val serviceOwned: Boolean = false,
         /** The service stopped walking the continuation; the page should resume it. */
         val released: Boolean = false,
+        /** Page tokens actually reached by this handoff, even across skipped emissions. */
+        val pageLengths: Map<String, Int> = continuationToken?.let { mapOf(it to songs.size) }.orEmpty(),
     )
 
     private data class Pending(
@@ -118,6 +120,8 @@ object BoundedContextRequests {
                 continuationToken = updatedRequest.continuationToken,
                 version = version,
                 serviceOwned = true,
+                pageLengths = if (continuationToken == null) current.pageLengths
+                    else current.pageLengths + (continuationToken to updatedRequest.songs.size),
             ),
         )
         return true

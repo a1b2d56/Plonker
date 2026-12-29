@@ -359,6 +359,9 @@ class BoundedContextController(
                         filteredEmpty = songs.isEmpty() && (page.songs.isNotEmpty() || page.suggested.isNotEmpty()),
                     ),
                 )
+                if (result.status == ContinuationResultStatus.REJECTED_NO_PROGRESS) {
+                    boundedContextRequest?.handoffToken?.let(BoundedContextRequests::release)
+                }
                 if (result.status != ContinuationResultStatus.COMPLETED) return@launch
             }
         }
