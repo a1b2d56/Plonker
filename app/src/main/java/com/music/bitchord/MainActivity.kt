@@ -1150,8 +1150,7 @@ private fun BitChordApp(
         // An album or artist out of one of those folders goes stale with it.
         val folder = LocalGroups.folderOf(open) ?: open
         if (openPage.songs !is UiState.Loading &&
-            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
-                com.music.bitchord.data.spotify.LocalPlaylistStore.byBrowseId(open) != null)
+            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
         }

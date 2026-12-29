@@ -25,6 +25,7 @@ import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.hasYouTubeOriginal
 import com.music.bitchord.playback.revertToOriginal
@@ -165,6 +166,12 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
     // carries the per-entry id a removal is expressed in.
     val editable = viewModel.editablePlaylist(env.openDetailId)
         ?.takeIf { !fromPlayer && song.setVideoId != null }
+    // Link lookup can copy the song while this menu is open. Only the row
+    // originally held belongs to the imported playlist.
+    val imported = remember(env.openDetailId, fromPlayer, heldSong) {
+        if (fromPlayer) null else LocalPlaylistStore.byBrowseId(env.openDetailId)
+            ?.takeIf { it.containsRow(heldSong) }
+    }
     // Asked of the cache's index off the main thread as the menu opens,
     // so "Remove from cache" is only offered for a track it holds.
     // Re-asked when the cache changes, which is what drops the row
@@ -232,6 +239,11 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
             {
                 env.close()
                 viewModel.removeFromPlaylist(it.browseId, song)
+            }
+        } ?: imported?.let { playlist ->
+            {
+                env.close()
+                LocalPlaylistStore.removeRow(playlist.browseId, heldSong)
             }
         } ?: env.openDetailId
             ?.takeIf { !fromPlayer && song.localUri != null && OfflinePlaylists.isOfflinePlaylist(it) }

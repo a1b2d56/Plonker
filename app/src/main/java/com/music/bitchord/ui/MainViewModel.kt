@@ -1435,15 +1435,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * it just can't offer to take it back out yet.
      */
     fun addSuggestedSong(browseId: String, song: Song) {
-        // The app's own playlist: kept on the device, so no account and no
-        // request — just the same two halves as below.
-        if (LocalPlaylistStore.byBrowseId(browseId) != null) {
-            LocalPlaylistStore.addSong(browseId, song)
-            _detailStack.value = _detailStack.value.map { page ->
-                if (page.browseId != browseId) page
-                else page.copy(suggestedSongs = page.suggestedSongs.filterNot { it.videoId == song.videoId })
-            }
-            appendToOpenPlaylist(browseId, song, null)
+        if (browseId.startsWith("local:")) {
+            // The store updates every open copy of the playlist. A stale
+            // suggestion on a deleted list must never become a remote edit.
+            if (LocalPlaylistStore.byBrowseId(browseId) != null) LocalPlaylistStore.addSong(browseId, song)
             return
         }
         if (!requireSignIn()) return
@@ -1703,6 +1698,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
+        viewModelScope.launch {
+            LocalPlaylistStore.playlists.collect { playlists ->
+                _detailStack.update { stack ->
+                    stack.map { page ->
+                        if (!page.browseId.startsWith(Downloads.PLAYLIST_PREFIX)) return@map page
+                        val playlist = playlists.firstOrNull { it.browseId == page.browseId } ?: return@map page
+                        page.withImportedPlaylist(
+                            playlist,
+                            getApplication<Application>().getString(R.string.local_playlist_subtitle, playlist.songs.size),
+                            text(R.string.spotify_import_empty_playlist),
+                        )
+                    }
+                }
+            }
+        }
         // Supply names for online pins from the active library. No widget-specific network requests.
         viewModelScope.launch {
             combine(_library, _playlists, _signedIn, AppSettings.pinnedPlaylists) { library, owned, signedIn, pins ->

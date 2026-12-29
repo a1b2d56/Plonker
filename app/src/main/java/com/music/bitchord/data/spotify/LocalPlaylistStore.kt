@@ -20,6 +20,10 @@ data class LocalPlaylist(
     val songs: List<Song>,
 ) {
     val browseId: String get() = PLAYLIST_PREFIX + id
+
+    // A sorted or filtered page holds the original row objects. A suggestion
+    // or a menu left over from a previous import must never target an equal row.
+    fun containsRow(row: Song): Boolean = songs.any { it === row }
 }
 
 object LocalPlaylistStore {
@@ -92,12 +96,14 @@ object LocalPlaylistStore {
     fun replaceAll(playlists: List<LocalPlaylist>) = mutate { playlists }
 
     fun savePlaylist(title: String, songs: List<Song>): LocalPlaylist {
+        // Give repeated occurrences their own row, as parsing a saved file does.
+        val rows = songs.map { it.copy(setVideoId = null) }
         lateinit var playlist: LocalPlaylist
         mutate { current ->
             // The id is the clock; two saves in one millisecond must not share it.
             var stamp = System.currentTimeMillis()
             while (current.any { it.id == "sp_local_$stamp" }) stamp++
-            playlist = LocalPlaylist(id = "sp_local_$stamp", title = title, songs = songs)
+            playlist = LocalPlaylist(id = "sp_local_$stamp", title = title, songs = rows)
             listOf(playlist) + current
         }
         return playlist
@@ -125,7 +131,17 @@ object LocalPlaylistStore {
         mutate { current ->
             val playlist = getPlaylist(browseId) ?: return
             if (playlist.songs.any { it.videoId == song.videoId }) return
-            val updated = playlist.copy(songs = playlist.songs + song)
+            val updated = playlist.copy(songs = playlist.songs + song.copy(setVideoId = null))
+            current.map { if (it === playlist) updated else it }
+        }
+    }
+
+    fun removeRow(browseId: String, row: Song) {
+        mutate { current ->
+            val playlist = byBrowseId(browseId) ?: return
+            val index = playlist.songs.indexOfFirst { it === row }
+            if (index < 0) return
+            val updated = playlist.copy(songs = playlist.songs.toMutableList().apply { removeAt(index) })
             current.map { if (it === playlist) updated else it }
         }
     }
