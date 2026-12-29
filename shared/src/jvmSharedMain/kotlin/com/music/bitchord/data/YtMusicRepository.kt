@@ -36,8 +36,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -182,18 +180,11 @@ object YtMusicRepository {
      * under Today and Yesterday headings that the shelf parser doesn't carry
      * through either.
      */
-    private suspend fun fetchHistory(): List<Song> = historyLock.withLock {
-        val cookie = Innertube.cookie
-        // Recents and Top Picks both want the history the moment Home opens;
-        // whichever asks second waits for the first and shares its answer
-        // instead of sending the same request again.
-        historyMemo?.takeIf { it.cookie == cookie && System.currentTimeMillis() - it.at < HISTORY_SHARE_MS }
-            ?.let { return@withLock it.songs }
+    private val historyCache = ListeningHistoryCache(listener = { Innertube.identity }) {
         InnertubeParser.collectSongsDeep(Innertube.browse(HISTORY)).distinctBy { it.videoId }
-            .also { historyMemo = HistoryMemo(cookie, System.currentTimeMillis(), it) }
     }
 
-    private val historyLock = Mutex()
+    private suspend fun fetchHistory(): List<Song> = historyCache.read(HISTORY_SHARE_MS)
 
     /** Two requests for the history this close together are the same request. */
     private const val HISTORY_SHARE_MS = 5_000L
@@ -219,12 +210,11 @@ object YtMusicRepository {
     /** Removes a track from the account's listening history via its feedback token. */
     suspend fun removeFromHistory(token: String): Result<Unit> = call("removeFromHistory") {
         Innertube.sendFeedback(token)
+        historyCache.invalidate()
     }
 
     /** Invalidates the in-memory history cache so the next load fetches fresh data. */
-    fun invalidateHistoryCache() {
-        historyMemo = null
-    }
+    fun invalidateHistoryCache() = historyCache.invalidate()
 
     /**
      * Steps 1 and 2 of [quickPicks], off a home feed already fetched: a "Quick picks"
@@ -1343,21 +1333,8 @@ object YtMusicRepository {
      * [recentlyPlayed] ever sees a stale copy.
      */
     suspend fun recentHistory(): Result<List<Song>> = call("history:recent") {
-        if (Innertube.cookie == null) return@call emptyList()
-        val memo = historyMemo
-        if (memo != null && memo.cookie == Innertube.cookie &&
-            System.currentTimeMillis() - memo.at < HISTORY_MEMO_MS
-        ) {
-            memo.songs
-        } else {
-            fetchHistory()
-        }
+        historyCache.read(HISTORY_MEMO_MS)
     }
-
-    private class HistoryMemo(val cookie: String?, val at: Long, val songs: List<Song>)
-
-    @Volatile
-    private var historyMemo: HistoryMemo? = null
 
     private const val HISTORY_MEMO_MS = 120_000L
 

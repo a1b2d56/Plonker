@@ -681,6 +681,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _history = MutableStateFlow<UiState<List<Song>>>(UiState.Loading)
     val history: StateFlow<UiState<List<Song>>> = _history.asStateFlow()
+    private var historyRequest = 0L
 
     private val _library = MutableStateFlow<UiState<LibraryPage>>(UiState.Loading)
     val library: StateFlow<UiState<LibraryPage>> = _library.asStateFlow()
@@ -2435,6 +2436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * history on.
      */
     fun loadHistory() {
+        val request = ++historyRequest
         if (!_signedIn.value) {
             _history.value = UiState.Error(text(R.string.history_sign_in_required))
             return
@@ -2449,24 +2451,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onFailure = { UiState.Error(it.friendly()) },
             )
-            if (identity == listenerKey()) _history.value = next
+            if (request == historyRequest && identity == listenerKey()) _history.value = next
         }
     }
 
-    /** Removes a track from the account's listening history via its feedback token. Optimistically removes it from the in-memory list on success; leaves the list untouched on failure. */
+    /** Apply the removal only to the listener who requested it. */
     fun removeFromHistory(token: String, onSuccess: () -> Unit = {}, onFailure: (Throwable) -> Unit = {}) {
+        if (!_signedIn.value || token.isBlank()) return
+        val identity = listenerKey()
         viewModelScope.launch {
-            YtMusicRepository.removeFromHistory(token).onSuccess {
-                // Optimistically remove only the first entry whose feedbackToken matches, so the list updates immediately without a loading flash
-                val current = _history.value
-                if (current is UiState.Success) {
-                    _history.value = current.copy(data = current.data.filterNot { it.feedbackToken == token })
+            val result = YtMusicRepository.removeFromHistory(token)
+            if (identity != listenerKey()) return@launch
+            result.onSuccess {
+                when (val current = _history.value) {
+                    is UiState.Success -> {
+                        val remaining = current.data.filterNot { it.feedbackToken == token }
+                        _history.value = if (remaining.isEmpty()) UiState.Error(text(R.string.history_empty))
+                        else UiState.Success(remaining)
+                    }
+                    is UiState.Loading -> loadHistory()
+                    is UiState.Error -> Unit
                 }
-                // Invalidate the in-memory history cache so the next load fetches fresh data from YouTube
-                YtMusicRepository.invalidateHistoryCache()
                 onSuccess()
             }.onFailure {
-                // Keep the existing history list untouched — do NOT replace it with an error
                 Log.w("BitChord", "removeFromHistory failed: ${it.message}")
                 onFailure(it)
             }
@@ -4129,6 +4136,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearListenerState(restoreCached: Boolean = false) {
         _account.value = null
+        historyRequest++
+        YtMusicRepository.invalidateHistoryCache()
         clearRatings()
         _playlistsLoading.value = false
         _playlists.value = emptyList()
@@ -4192,13 +4201,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _googleAccounts.value = emptyList()
         _activeAccountId.value = null
         _activeProfileId.value = null
-        _library.value = UiState.Loading
-        // Ratings and playlists belong to the account that just left; keeping
-        // them would show the next signed-in user someone else's hearts.
-        clearRatings()
-        _playlists.value = emptyList()
-        _playlistOwned.value = emptyMap()
-        ownershipInFlight.clear()
+        clearListenerState()
         _detailStack.value = emptyList()
         navigator.onDetailStackShrunk(0)
         loadHome()
