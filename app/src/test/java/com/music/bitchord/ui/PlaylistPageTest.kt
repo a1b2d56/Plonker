@@ -1,5 +1,6 @@
 package com.music.bitchord.ui
 
+import com.music.bitchord.data.YtMusicRepository.SongPage
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
@@ -18,6 +19,43 @@ import org.junit.Test
 class PlaylistPageTest {
     private val first = Song("a", "Track", "One", "cover A")
     private val other = Song("b", "Other", "Two", "cover B")
+
+    @Test
+    fun emptyAndRepeatedPagesAdvanceToLaterTracksAndClearTheLastToken() = runTest {
+        var page = DetailPage("VL1", "Mix", "", "Cover", UiState.Success(listOf(first)), continuation = "two")
+        val pages = mapOf(
+            "two" to SongPage(listOf(first), "three", suggested = listOf(other)),
+            "three" to SongPage(emptyList(), "four"),
+            "four" to SongPage(listOf(other.copy(thumbnailUrl = null), first.copy(setVideoId = "again")), "last"),
+            "last" to SongPage(emptyList(), null),
+        )
+        val complete = followDetailPages("two", { pages[it] }) { token, response ->
+            page = requireNotNull(page.appendDetailPage(token, response, page.thumbnailUrl))
+            true
+        }
+        assertTrue(complete)
+        assertNull(page.continuation)
+        assertTrue(page.suggestedSongs.isEmpty())
+        val tracks = (page.songs as UiState.Success).data
+        assertEquals(listOf("a", "b", "a"), tracks.map { it.videoId })
+        assertEquals("Cover", tracks[1].thumbnailUrl)
+    }
+
+    @Test
+    fun cyclesFailuresAndStalePagesCannotCompleteTheListing() = runTest {
+        val requests = mutableListOf<String>()
+        val complete = followDetailPages("one", {
+            requests += it
+            check(requests.size <= 2)
+            SongPage(listOf(other), if (it == "one") "two" else "one")
+        }) { _, _ -> true }
+        assertFalse(complete)
+        assertEquals(listOf("one", "two"), requests)
+        assertFalse(followDetailPages("one", { null }) { _, _ -> error("no page") })
+        assertFalse(followDetailPages(" ", { error("blank token") }) { _, _ -> true })
+        val page = DetailPage("VL1", "Mix", "", null, UiState.Success(listOf(first)), continuation = "new")
+        assertNull(page.appendDetailPage("old", SongPage(listOf(other), null), null))
+    }
 
     @Test
     fun importKeepsTheFullOrderOnDeviceIfALaterBatchFails() = runTest {

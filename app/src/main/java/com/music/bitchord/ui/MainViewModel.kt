@@ -126,7 +126,6 @@ import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.BoundedContextRequests
 import com.music.bitchord.playback.DirectSourceGate
-import com.music.bitchord.playback.contextEntryKey
 import com.music.bitchord.playback.StreamChoice
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
@@ -3734,9 +3733,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * waiting on the last one — so a playlist past YouTube's ~1000-track,
      * ten-page shelf still loads to the end instead of stopping there.
      *
-     * Stops the moment the page leaves the stack: there is no one to append
-     * for. A page that adds nothing new (below) is the other exit, for a feed
-     * that loops back on itself instead of running dry.
+     * Stops when the page leaves the stack or the server repeats a token.
      */
     private fun fillIn(browseId: String, token: String, artworkFallback: String?) {
         fillInJobs[browseId]?.cancel()
@@ -3747,55 +3744,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // otherwise start in the same main-loop turn as the state update,
             // making a ready first screen feel as if it were still loading.
             delay(150)
-            var next: String? = token
-            while (next != null) {
-                val fetched = YtMusicRepository.moreSongs(next).getOrNull() ?: return@launch
-                // Repository calls may finish after cancellation. Do not let
-                // an in-flight UI page append after the playback service has
-                // taken the continuation over.
-                currentCoroutineContext().ensureActive()
-                // The same page can be on the stack twice (opened again from
-                // inside itself). One walk per browseId grows every copy; a
-                // second walk replaces the first, so each copy merges by key
-                // and only takes a token from a page that taught it something.
-                val stack = _detailStack.value
-                if (stack.none { it.browseId == browseId }) return@launch
-                var progressed = false
-                val updated = stack.map { current ->
+            var completedSongs: List<Song>? = null
+            val complete = followDetailPages(token, load = { next ->
+                val waiting = _detailStack.value.any { it.browseId == browseId && it.continuation == next }
+                if (waiting && identity == listenerKey()) YtMusicRepository.moreSongs(next).getOrNull() else null
+            }) { next, fetched ->
+                if (identity != listenerKey()) return@followDetailPages false
+                var matched = false
+                val updated = _detailStack.value.map { current ->
                     if (current.browseId != browseId) return@map current
-                    val existing = (current.songs as? UiState.Success)?.data ?: return@map current
-                    val known = existing.mapTo(HashSet()) { it.contextEntryKey() }
-                    val added = fetched.songs
-                        .filter { known.add(it.contextEntryKey()) }
-                        .withArtwork(artworkFallback)
-                    val knownVideoIds = (existing + added).mapTo(HashSet()) { it.videoId }
-                    // Suggestions can arrive on a later page than the real
-                    // tracks, once the playlist's own continuation runs dry —
-                    // see parsePlaylistShelf — so they're tracked separately
-                    // rather than folded into [known].
-                    val knownSuggested = current.suggestedSongs.mapTo(HashSet()) { it.videoId }
-                    val addedSuggested = fetched.suggested
-                        .filter { it.videoId !in knownVideoIds && knownSuggested.add(it.videoId) }
-                        .withArtwork(artworkFallback)
-                    if (added.isEmpty() && addedSuggested.isEmpty()) return@map current
-                    progressed = true
-                    current.copy(
-                        songs = UiState.Success(existing + added),
-                        suggestedSongs = current.suggestedSongs + addedSuggested,
-                        continuation = fetched.continuation,
-                    )
+                    val page = current.appendDetailPage(next, fetched, artworkFallback) ?: return@map current
+                    matched = true
+                    if (fetched.continuation == null) completedSongs = (page.songs as? UiState.Success)?.data
+                    page
                 }
-                // A page with nothing new for any copy means the feed has looped
-                // back rather than run dry with a token still attached.
-                if (!progressed) return@launch
-                _detailStack.value = updated
-                next = fetched.continuation
+                if (matched) _detailStack.value = updated
+                matched
             }
-            // The whole of Liked Music is on screen now, which also makes it
-            // the freshest copy there is to keep. See [LikedCache].
-            if (browseId == YtMusicRepository.LIKED_MUSIC && identity == listenerKey()) {
-                val complete = _detailStack.value.firstOrNull { it.browseId == browseId }?.songs
-                (complete as? UiState.Success)?.data?.let { LikedCache.write(identity, it) }
+            if (complete && browseId == YtMusicRepository.LIKED_MUSIC && identity == listenerKey()) {
+                completedSongs?.let { LikedCache.write(identity, it) }
             }
         }.also { job ->
             job.invokeOnCompletion {
@@ -3848,16 +3815,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.takeIf { it.request.source.id == browseId }
             ?.let(::applyBoundedContextSnapshot)
         return _detailStack.value.lastOrNull { it.browseId == browseId }
-    }
-
-    /**
-     * An album's track listing doesn't repeat the cover on every row — the
-     * page carries it once — so rows arrive with no artwork and stay blank
-     * through to the queue and the notification. Fall back to the page's.
-     */
-    private fun List<Song>.withArtwork(fallback: String?): List<Song> {
-        if (fallback == null) return this
-        return map { if (it.thumbnailUrl == null) it.copy(thumbnailUrl = fallback) else it }
     }
 
     /**

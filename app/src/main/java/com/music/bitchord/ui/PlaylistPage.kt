@@ -1,5 +1,6 @@
 package com.music.bitchord.ui
 
+import com.music.bitchord.data.YtMusicRepository.SongPage
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
@@ -10,7 +11,57 @@ import com.music.bitchord.playback.BoundedContextRequests
 import com.music.bitchord.playback.contextEntryKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+internal fun List<Song>.withArtwork(fallback: String?): List<Song> {
+    if (fallback == null) return this
+    return map { if (it.thumbnailUrl == null) it.copy(thumbnailUrl = fallback) else it }
+}
+
+/** A duplicate-only page can still point at new rows. Only a real end
+ * of the chain is safe to persist as a complete collection. */
+internal suspend fun followDetailPages(
+    firstToken: String,
+    load: suspend (String) -> SongPage?,
+    append: (String, SongPage) -> Boolean,
+): Boolean {
+    val seen = HashSet<String>()
+    var token: String? = firstToken
+    while (token != null) {
+        if (token.isBlank() || !seen.add(token)) return false
+        val page = load(token) ?: return false
+        currentCoroutineContext().ensureActive()
+        if (!append(token, page)) return false
+        token = page.continuation
+    }
+    return true
+}
+
+/** Only update a copy of the page that still expects this response. */
+internal fun DetailPage.appendDetailPage(token: String, page: SongPage, artwork: String?): DetailPage? {
+    if (continuation != token) return null
+    val existing = (songs as? UiState.Success)?.data ?: return null
+    if (page.songs.isEmpty() && page.suggested.isEmpty()) return copy(continuation = page.continuation)
+
+    val entries = existing.mapTo(HashSet()) { it.contextEntryKey() }
+    val added = page.songs.filter { entries.add(it.contextEntryKey()) }.withArtwork(artwork)
+    val tracks = if (added.isEmpty()) existing else existing + added
+    val suggestions = if (suggestedSongs.isEmpty() && page.suggested.isEmpty()) {
+        emptyList()
+    } else {
+        // A suggestion on an early page may be a real entry later on.
+        val known = tracks.mapTo(HashSet()) { it.videoId }
+        val kept = suggestedSongs.filter { known.add(it.videoId) }
+        kept + page.suggested.filter { known.add(it.videoId) }.withArtwork(artwork)
+    }
+    return copy(
+        songs = if (added.isEmpty()) songs else UiState.Success(tracks),
+        suggestedSongs = suggestions,
+        continuation = page.continuation,
+    )
+}
 
 /**
  * Accept only an extension of the same listing. A queue still has its old
