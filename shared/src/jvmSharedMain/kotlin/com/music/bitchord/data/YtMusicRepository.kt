@@ -863,7 +863,7 @@ object YtMusicRepository {
         }
         val shelf = InnertubeParser.parsePlaylistShelf(response)
         val rows = (shelf?.songs ?: InnertubeParser.collectSongsDeep(response)).size
-        val more = (shelf?.continuation ?: InnertubeParser.continuationToken(response)) != null
+        val more = if (shelf != null) shelf.continuation != null else InnertubeParser.continuationToken(response) != null
         if (rows < albumRows && !more) {
             Log.w(TAG, "album playlist $playlistId has $rows rows vs album's $albumRows, keeping album rows")
             return null
@@ -939,42 +939,62 @@ object YtMusicRepository {
      * Takes as long as the list is long — see [songsPaged].
      */
     suspend fun allSongs(browseId: String): Result<List<Song>> = call("all:$browseId") {
-        songsPaged(browseId).ifEmpty { error("No tracks here") }
+        songsPaged(browseId, Listing.COMPLETE).ifEmpty { error("No tracks here") }
     }
 
-    /**
-     * Every track behind a browse id, following continuations.
-     *
-     * A playlist page returns its first ~100 rows and a token for the rest, so
-     * a long list otherwise arrives silently truncated. Capped at
-     * [MAX_PAGES] so a runaway feed can't hold the UI open forever, and a
-     * failed page keeps whatever was already collected.
-     *
-     * Holds its caller until the last page lands, so it belongs behind things
-     * nobody is watching — the library sync, an artist's back catalogue. For
-     * anything a screen is waiting on, use [browseSongs] and [moreSongs].
-     */
-    private suspend fun songsPaged(browseId: String): List<Song> {
-        val out = LinkedHashMap<String, Song>()
+    internal enum class Listing { PREVIEW, COMPLETE, REORDER }
+
+    private suspend fun songsPaged(browseId: String, listing: Listing = Listing.PREVIEW): List<Song> {
         var response = Innertube.browse(browseId)
         if (browseId.startsWith("MPREb")) {
             val albumRows = InnertubeParser.collectSongsDeep(response).size
             albumPlaylistOf(response, albumRows)?.let { response = it }
         }
-        var page = 1
-        // Named by the first page alone; see [InnertubeParser.podcastShow].
-        val show = InnertubeParser.podcastShow(response)
+        return readSongPages(response, listing) { Innertube.browseContinuation(it) }
+    }
+
+    /** Only a library or artist preview can safely return a prefix of the listing. */
+    internal suspend fun readSongPages(
+        first: JsonObject,
+        listing: Listing,
+        loadMore: suspend (String) -> JsonObject,
+    ): List<Song> {
+        val preview = listing == Listing.PREVIEW
+        val seen = HashSet<String>()
+        val out = LinkedHashMap<String, Song>()
+        val show = InnertubeParser.podcastShow(first)
+        var response = first
         while (true) {
-            // Same shelf-scoping as pageOf: a playlist (Liked Music and the
-            // Library Songs auto-playlist included) is read from its own
-            // shelf so a trailing "Suggested tracks" shelf never joins in.
             val shelf = InnertubeParser.parsePlaylistShelf(response)
-            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach {
-                out.putIfAbsent(if (shelf != null) it.contextEntryKey() else it.videoId, it)
+            if (listing == Listing.REORDER) checkNotNull(shelf) { "Missing playlist shelf" }
+            val rows = shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)
+            if (!preview && shelf == null && rows.isEmpty() && seen.isNotEmpty()) {
+                error("Missing continuation rows")
             }
-            val token = shelf?.continuation ?: InnertubeParser.continuationToken(response)
-            if (token == null || page++ >= MAX_PAGES) break
-            response = runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
+            for (song in rows) {
+                val key = when {
+                    listing == Listing.REORDER -> checkNotNull(song.setVideoId) { "Missing playlist entry id" }
+                    shelf != null -> song.contextEntryKey()
+                    else -> song.videoId
+                }
+                out.putIfAbsent(key, song)
+            }
+            // A playlist shelf with no next page is final, even if a different
+            // shelf (e.g. suggestions) has its own refresh token.
+            val token = if (shelf != null) shelf.continuation else InnertubeParser.continuationToken(response)
+            if (token == null || (preview && seen.size >= MAX_PAGES - 1)) break
+            if (token.isBlank() || !seen.add(token)) {
+                if (preview) break
+                error("Invalid playlist continuation")
+            }
+            response = try {
+                loadMore(token)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (!preview) throw failure
+                break
+            }
         }
         return out.values.toList()
     }
@@ -1153,22 +1173,7 @@ object YtMusicRepository {
      * name, rather than offering to reorder something it can't.
      */
     suspend fun playlistEntries(browseId: String): Result<List<Song>> = call("entries:$browseId") {
-        val out = LinkedHashMap<String, Song>()
-        var response = Innertube.browse(browseId)
-        var page = 1
-        while (true) {
-            val shelf = InnertubeParser.parsePlaylistShelf(response) ?: break
-            shelf.songs.forEach { song ->
-                val setVideoId = song.setVideoId ?: error("playlist entry without an id")
-                out.putIfAbsent(setVideoId, song)
-            }
-            val token = shelf.continuation ?: break
-            // Same cap as [songsPaged] — a playlist past it can't be listed
-            // whole, and a partial list can't be reordered safely.
-            if (page++ >= MAX_PAGES) error("playlist too long to reorder")
-            response = Innertube.browseContinuation(token)
-        }
-        out.values.toList()
+        songsPaged(browseId, Listing.REORDER)
     }
 
     /**
