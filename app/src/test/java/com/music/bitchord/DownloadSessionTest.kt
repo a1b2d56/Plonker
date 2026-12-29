@@ -129,6 +129,20 @@ class DownloadSessionTest {
     }
 
     @Test
+    fun `stopping a sync removes its abandoned rows together and preserves settled tracks`() {
+        val abandoned = (1..2000).map { it.toString() }.toSet()
+        DownloadSession.queuedAll(listOf(song("done"), song("failed")) + abandoned.map { song(it) })
+        DownloadSession.done("done")
+        DownloadSession.failed("failed", "offline")
+        DownloadSession.forgetAll(abandoned)
+        val state = DownloadSession.state.value
+        assertEquals(listOf("done", "failed"), state.items.map { it.videoId })
+        assertEquals(1, state.failed)
+        assertFalse(state.busy)
+        assertTrue(state.visible)
+    }
+
+    @Test
     fun `cancelling the only download leaves nothing to report`() {
         DownloadSession.queued(song("a"))
         DownloadSession.forget("a")

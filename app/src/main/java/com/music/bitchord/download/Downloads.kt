@@ -45,8 +45,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.MapSerializer
@@ -608,39 +606,29 @@ object Downloads {
                 }
             }
         }
-        val slots = Semaphore(BATCH_WORKERS)
         try {
-            coroutineScope {
-                claimed.forEach { claim ->
-                    launch {
-                        slots.withPermit {
-                            val id = claim.id
-                            if (synchronized(lock) { !running.owns(claim) }) {
-                                handled += id
-                                return@withPermit
-                            }
-                            // Sync may have been switched off, the playlist removed,
-                            // or Wi-Fi lost while waiting for a free slot.
-                            if (!canContinue()) return@withPermit
-                            val job = launch(start = CoroutineStart.LAZY) { run(context, claim) }
-                            onRunning(claim, job)
-                            job.join()
-                            val calledOff = synchronized(lock) { !running.owns(claim) }
-                            if (calledOff || id in _saved.value) handled += id
-                        }
-                    }
-                }
+            runSyncBatch(claimed, canContinue) { claim ->
+                // onRunning cancels the lazy job if the listener already cancelled this claim.
+                val job = launch(start = CoroutineStart.LAZY) { run(context, claim) }
+                onRunning(claim, job)
+                job.join()
+                // Release failed tracks immediately so a manual retry can start
+                // while the rest of this playlist is still downloading.
+                val calledOff = synchronized(lock) { !running.finish(claim) }
+                if (calledOff || claim.id in _saved.value) handled += claim.id
             }
         } finally {
-            claimed.forEach { claim ->
-                synchronized(lock) {
-                    if (!running.finish(claim)) return@synchronized
-                    // Leave failures visible, but remove abandoned rows from this batch.
+            synchronized(lock) {
+                // Only unfinished sync claims are left. They have no service
+                // journal entries. Remove them in a single UI update.
+                val abandoned = claimed.mapNotNullTo(HashSet()) { claim ->
+                    if (!running.finish(claim)) return@mapNotNullTo null
                     val state = _active.value[claim.id]
-                    if (state is DownloadState.Queued || state is DownloadState.Running) {
-                        clear(claim.id)
-                        DownloadSession.forget(claim.id)
-                    }
+                    claim.id.takeIf { state is DownloadState.Queued || state is DownloadState.Running }
+                }
+                if (abandoned.isNotEmpty()) {
+                    _active.update { it - abandoned }
+                    DownloadSession.forgetAll(abandoned)
                 }
             }
         }
@@ -2075,9 +2063,6 @@ object Downloads {
      * that show it as a toast so the two cannot drift apart.
      */
     internal const val WIFI_ONLY_REFUSAL = "Downloads are set to Wi-Fi only"
-
-    /** As `DownloadService.WORKERS`, whose reasoning is the same here. */
-    private const val BATCH_WORKERS = 4
 
     /**
      * Dropped when the sheet is reopened; a failure is worth showing once.

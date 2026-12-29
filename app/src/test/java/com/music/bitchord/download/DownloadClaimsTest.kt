@@ -2,6 +2,8 @@ package com.music.bitchord.download
 
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +14,33 @@ import org.junit.Test
 class DownloadClaimsTest {
     private val song = Song("track", "Track", "Artist", null)
     private val running = DownloadClaims()
+
+    @Test
+    fun aLargeSyncUsesFourWorkersAndVisitsEachClaimOnce() = runTest {
+        val claims = List(2000) { running.claim(song.copy(videoId = it.toString()), fromSync = true) }
+        val workers = mutableSetOf<Job>()
+        val handled = mutableSetOf<String>()
+        runSyncBatch(claims, canContinue = { true }) { claim ->
+            workers.add(checkNotNull(coroutineContext[Job]))
+            assertTrue(handled.add(claim.id))
+            delay(1)
+        }
+        assertEquals(4, workers.size)
+        assertEquals(claims.size, handled.size)
+    }
+
+    @Test
+    fun disablingSyncLetsStartedTracksFinishWithoutStartingMore() = runTest {
+        val claims = List(100) { running.claim(song.copy(videoId = it.toString()), fromSync = true) }
+        var allowed = true
+        val finished = mutableSetOf<String>()
+        runSyncBatch(claims, canContinue = { allowed }) { claim ->
+            delay(1)
+            allowed = false
+            finished += claim.id
+        }
+        assertEquals(setOf("0", "1", "2", "3"), finished)
+    }
 
     @Test
     fun progressSkipsBufferBurstsAndLateSegmentsButAlwaysFinishes() {

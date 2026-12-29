@@ -1,7 +1,12 @@
 package com.music.bitchord.download
 
 import com.music.bitchord.data.model.Song
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /** A retry gets a new claim even if the song and video id are identical. */
 internal class DownloadClaim(val song: Song, val fromSync: Boolean) {
@@ -48,5 +53,26 @@ internal class DownloadClaims {
         val ids = active.values.filterNot { it.fromSync }.map { it.id }
         ids.forEach { active.remove(it) }
         return ids
+    }
+}
+
+/** Worker limit per queue, shared by foreground downloads and background playlist sync. */
+internal const val DOWNLOAD_WORKERS = 4
+
+/** A fixed pool keeps even a large first sync from suspending a coroutine per queued track. */
+internal suspend fun runSyncBatch(
+    claims: List<DownloadClaim>,
+    canContinue: () -> Boolean,
+    transfer: suspend CoroutineScope.(DownloadClaim) -> Unit,
+) = coroutineScope {
+    val next = AtomicInteger()
+    repeat(minOf(DOWNLOAD_WORKERS, claims.size)) {
+        launch {
+            while (isActive) {
+                val claim = claims.getOrNull(next.getAndIncrement()) ?: break
+                if (!canContinue()) break
+                transfer(claim)
+            }
+        }
     }
 }
