@@ -5,6 +5,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.PlaylistSync
 import com.music.bitchord.download.SavedCollection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,7 +64,7 @@ class PlaylistSyncTest {
     }
 
     @Test
-    fun `a feed that loops back on itself ends instead of running forever`() = runTest {
+    fun `a repeated token stops the walk without marking an incomplete check as finished`() = runTest {
         var requests = 0
         val listing = PlaylistSync.readWholePlaylist(
             first = { page("a", next = "t") },
@@ -74,7 +75,33 @@ class PlaylistSyncTest {
         )
         assertEquals(1, requests)
         assertEquals(listOf("a"), ids(listing.songs))
+        assertFalse(listing.complete)
+    }
+
+    @Test
+    fun `repeated and empty pages with fresh tokens do not hide later additions`() = runTest {
+        val pages = mapOf("two" to page("a", "a", next = "three"), "three" to page(next = "four"), "four" to page("b"))
+        val listing = PlaylistSync.readWholePlaylist({ page("a", next = "two") }, { pages.getValue(it) })
+        assertEquals(listOf("a", "b"), ids(listing.songs))
         assertTrue(listing.complete)
+    }
+
+    @Test
+    fun `a cycle cannot refetch a page even if it added songs`() = runTest {
+        val requested = mutableListOf<String>()
+        val listing = PlaylistSync.readWholePlaylist({ page("a", next = "two") }) { token ->
+            requested += token
+            check(requested.size <= 2)
+            if (token == "two") page("b", next = "three") else page("c", next = "two")
+        }
+        assertEquals(listOf("two", "three"), requested)
+        assertEquals(listOf("a", "b", "c"), ids(listing.songs))
+        assertFalse(listing.complete)
+    }
+
+    @Test(expected = CancellationException::class)
+    fun `cancellation cannot become a partial download`() = runTest {
+        PlaylistSync.readWholePlaylist({ page("a", next = "next") }) { Result.failure(CancellationException()) }
     }
 
     @Test

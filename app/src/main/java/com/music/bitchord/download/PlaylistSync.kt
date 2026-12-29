@@ -32,6 +32,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -376,8 +377,8 @@ object PlaylistSync {
     /**
      * Every track in a playlist, however many pages it runs to.
      *
-     * Its own walk rather than [YtMusicRepository.allSongs], which stops at a
-     * page limit and turns a failed page into a shorter list without saying so.
+     * Sync can use a partial listing and retry later. Whole-list actions in
+     * [YtMusicRepository.allSongs] instead require every page to succeed.
      * Every page is read every time: a new track can be anywhere in a playlist,
      * and one added and one removed leave its count unchanged.
      *
@@ -388,22 +389,24 @@ object PlaylistSync {
         first: suspend () -> Result<YtMusicRepository.SongPage>,
         more: suspend (String) -> Result<YtMusicRepository.SongPage>,
     ): Listing {
-        val opening = first().getOrNull() ?: return Listing(emptyList(), complete = false)
+        fun Result<YtMusicRepository.SongPage>.pageOrNull() =
+            onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+        val opening = first().pageOrNull() ?: return Listing(emptyList(), complete = false)
         val cover = opening.header?.thumbnailUrl
         val songs = LinkedHashMap<String, Song>()
         opening.songs.forEach { songs.putIfAbsent(it.videoId, it) }
+        val seen = HashSet<String>()
         var next = opening.continuation
-        while (next != null) {
+        // Repeated tracks are legitimate. Only a repeated token means the
+        // request itself would be made again.
+        while (!next.isNullOrBlank() && seen.add(next)) {
             delay(PAUSE_MILLIS)
-            val page = more(next).getOrNull() ?: return Listing(songs.values.toList(), complete = false, cover)
-            val before = songs.size
+            val page = more(next).pageOrNull() ?: break
             page.songs.forEach { songs.putIfAbsent(it.videoId, it) }
-            // A page with nothing new is a feed that has looped back on itself
-            // with a token still attached, not one with more to give.
-            if (songs.size == before) break
             next = page.continuation
         }
-        return Listing(songs.values.toList(), complete = true, cover)
+        return Listing(songs.values.toList(), complete = next == null, cover)
     }
 
     /**
