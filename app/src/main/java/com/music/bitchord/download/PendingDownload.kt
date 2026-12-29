@@ -98,3 +98,13 @@ internal fun recoverableDownloads(
     ids: Collection<String>,
     jobs: Map<String, PendingDownload>,
 ): List<PendingDownload> = jobs.values.filter { it.videoId in ids }
+
+/** A service start error belongs only to the exact submissions still waiting.
+ * A worker may already have taken a song, or a retry may have replaced it. */
+internal fun removeUnstarted(
+    submitted: List<PendingDownload>,
+    jobs: Map<String, PendingDownload>,
+    pending: MutableMap<String, Song>,
+): List<Song> = submitted.mapNotNull { job ->
+    if (jobs[job.videoId] === job) pending.remove(job.videoId) else null
+}

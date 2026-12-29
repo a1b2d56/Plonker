@@ -143,6 +143,24 @@ class DownloadSessionTest {
     }
 
     @Test
+    fun `a refused batch keeps retry labels and reports only once the queue settles`() {
+        DownloadSession.queued(song("active"))
+        DownloadSession.queued(song("retry"), "mix")
+        DownloadSession.rejected(listOf(song("retry")), null, "startup")
+        assertEquals("mix", DownloadSession.state.value.items.last().from)
+        assertTrue(DownloadSession.state.value.busy)
+        DownloadSession.done("active")
+        DownloadSession.markSeen()
+        assertFalse(DownloadSession.state.value.visible)
+        DownloadSession.rejected(List(2000) { song(it.toString()) }, "playlist", "Wi-Fi")
+        val state = DownloadSession.state.value
+        assertFalse(state.busy)
+        assertTrue(state.visible)
+        assertEquals(2001, state.failed)
+        assertEquals("playlist", state.items.last().from)
+    }
+
+    @Test
     fun `cancelling the only download leaves nothing to report`() {
         DownloadSession.queued(song("a"))
         DownloadSession.forget("a")

@@ -234,9 +234,9 @@ object Downloads {
                     pendingJobs[job.videoId] = job
                     pending[job.videoId] = job.toSong()
                 }
+                _active.update { active -> active + restored.associate { it.videoId to DownloadState.Queued } }
+                DownloadSession.restore(restored)
             }
-            _active.update { active -> active + restored.associate { it.videoId to DownloadState.Queued } }
-            DownloadSession.restore(restored)
             scheduleRecovery(context.applicationContext)
             Log.d(TAG, "restored ${restored.size} pending download job(s)")
         }
@@ -399,24 +399,25 @@ object Downloads {
             // here to leave alone, and a refusal nobody is told about reads as a
             // dead button. A download already queued or running started on a
             // connection that allowed it and is none of this check's business.
-            val inFlight = _active.value[id]
-            if (inFlight !is DownloadState.Queued && inFlight !is DownloadState.Running) {
-                DownloadSession.queued(song, from)
-                fail(id, WIFI_ONLY_REFUSAL)
+            synchronized(lock) {
+                if (id !in pending && id !in running) reject(listOf(song), from, WIFI_ONLY_REFUSAL)
             }
             return
         }
+        val submitted = PendingDownload.from(song, from)
         synchronized(lock) {
             if (id in pending || id in running) return
             pending[id] = song
-            pendingJobs[id] = PendingDownload.from(song, from)
+            pendingJobs[id] = submitted
             if (picked != null) queuedQuality[id] = picked else queuedQuality.remove(id)
+            // A running service can take this track as soon as the lock is
+            // released. Never reset its progress after writing the journal.
+            _active.update { it + (id to DownloadState.Queued) }
+            DownloadSession.queued(song, from)
         }
         // Persist before scheduling. A process death between these two
         // operations leaves recoverable work, never an invisible queued row.
         persistJournal()
-        _active.update { it + (id to DownloadState.Queued) }
-        DownloadSession.queued(song, from)
         // Marked before the recovery work is enqueued, so the worker it starts
         // sees this process already starting the service (see
         // [serviceDrainingHere]) instead of racing onCreate with a second,
@@ -432,10 +433,23 @@ object Downloads {
             // means the queue has nothing to drain it and would sit there
             // looking accepted forever.
             Log.w(TAG, "could not start the download service: ${it.message}")
-            synchronized(lock) { pending.remove(id) }
-            // Takes the journal entry with it.
-            fail(id, "Downloads can't start right now")
+            rejectServiceStart(listOf(submitted))
         }
+    }
+
+    private fun rejectServiceStart(submitted: List<PendingDownload>) {
+        synchronized(lock) {
+            val unstarted = removeUnstarted(submitted, pendingJobs, pending)
+            unstarted.forEach { forgetJob(it.videoId) }
+            reject(unstarted, null, "Downloads can't start right now")
+        }
+    }
+
+    /** Called under [lock] for tracks with no live worker or journal entry. */
+    private fun reject(songs: List<Song>, from: String?, reason: String) {
+        if (songs.isEmpty()) return
+        _active.update { current -> current + songs.associate { it.videoId to DownloadState.Failed(reason) } }
+        DownloadSession.rejected(songs, from, reason)
     }
 
     /**
@@ -449,15 +463,16 @@ object Downloads {
     fun enqueueAll(context: Context, songs: List<Song>, from: String? = null) {
         if (songs.isEmpty()) return
         val app = context.applicationContext
-        val accepted = mutableListOf<Song>()
-        val refused = mutableListOf<Song>()
-        synchronized(lock) {
+        val submitted = synchronized(lock) {
+            val accepted = mutableListOf<Song>()
+            val refused = mutableListOf<Song>()
+            val allowed = AppSettings.downloadsAllowedNow
             for (song in songs) {
                 val id = song.videoId
                 // Taken whatever happens below, so a pick never outlives its tap.
                 val picked = pickedQuality.remove(id)
                 if (id in pending || id in running) continue
-                if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
+                if (!allowed && !servableFromCache(id)) {
                     refused += song
                     continue
                 }
@@ -466,18 +481,16 @@ object Downloads {
                 if (picked != null) queuedQuality[id] = picked else queuedQuality.remove(id)
                 accepted += song
             }
-        }
-        if (accepted.isNotEmpty()) {
-            _active.update { current ->
-                current + accepted.associate { it.videoId to DownloadState.Queued }
+            if (accepted.isNotEmpty()) {
+                _active.update { current ->
+                    current + accepted.associate { it.videoId to DownloadState.Queued }
+                }
+                DownloadSession.queuedAll(accepted, from)
             }
-            DownloadSession.queuedAll(accepted, from)
+            reject(refused, from, WIFI_ONLY_REFUSAL)
+            accepted.map { pendingJobs.getValue(it.videoId) }
         }
-        for (song in refused) {
-            DownloadSession.queued(song, from)
-            fail(song.videoId, WIFI_ONLY_REFUSAL)
-        }
-        if (accepted.isEmpty()) return
+        if (submitted.isEmpty()) return
         // See [serviceDrainingHere].
         serviceStartRequestedAtMs = SystemClock.elapsedRealtime()
         val started = runCatching {
@@ -485,8 +498,7 @@ object Downloads {
         }.onFailure {
             serviceStartRequestedAtMs = 0L
             Log.w(TAG, "could not start the download service: ${it.message}")
-            synchronized(lock) { accepted.forEach { pending.remove(it.videoId) } }
-            accepted.forEach { fail(it.videoId, "Downloads can't start right now") }
+            rejectServiceStart(submitted)
         }.isSuccess
         // The journal write and the recovery schedule of [enqueueNow], in the
         // same order, but not on this thread: they are disk and binder work,
@@ -1302,7 +1314,7 @@ object Downloads {
      * has nowhere to be restored from and is reported as interrupted.
      */
     internal fun onStopped(context: Context) {
-        val (recoverable, abandoned) = synchronized(lock) {
+        val recoverable = synchronized(lock) {
             // Only the service's own claims. A playlist sync fetching in its own
             // job has claims here too, and clearing those read to it as every one
             // of its tracks having been called off by the listener.
@@ -1315,15 +1327,25 @@ object Downloads {
             // in whatever order the old workers happened to be holding.
             val durable = recoverableDownloads(ids, pendingJobs)
             durable.forEach { job -> pending[job.videoId] = job.toSong() }
-            durable to (ids - durable.map { it.videoId }.toSet())
+            if (durable.isNotEmpty()) {
+                _active.update { active -> active + durable.associate { it.videoId to DownloadState.Queued } }
+                DownloadSession.restore(durable)
+            }
+            // A worker may already have published success or failure just
+            // before shutdown, with onIdle still waiting to release its claim.
+            for (id in ids) {
+                if (id in pending) continue
+                val state = _active.value[id]
+                if (state is DownloadState.Queued || state is DownloadState.Running) {
+                    fail(id, "Download stopped — tap to retry")
+                }
+            }
+            durable
         }
         if (recoverable.isNotEmpty()) {
-            _active.update { active -> active + recoverable.associate { it.videoId to DownloadState.Queued } }
-            DownloadSession.restore(recoverable)
             scheduleRecovery(context.applicationContext)
             Log.d(TAG, "kept ${recoverable.size} interrupted download(s) for recovery")
         }
-        abandoned.forEach { fail(it, "Download stopped — tap to retry") }
     }
 
     /**

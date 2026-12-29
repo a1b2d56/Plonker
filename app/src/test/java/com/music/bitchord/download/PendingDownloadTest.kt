@@ -19,6 +19,22 @@ class PendingDownloadTest {
     )
 
     @Test
+    fun refusedStartLeavesRunningCancelledAndIdenticalResubmittedSongsAlone() {
+        val submitted = listOf("waiting", "running", "cancelled", "retry").map {
+            PendingDownload.from(song(it), "mix", enqueuedAt = 10L)
+        }
+        val journal = submitted.associateBy { it.videoId }.toMutableMap()
+        journal.remove("cancelled")
+        // Two taps in the same millisecond can be equal by value.
+        journal["retry"] = journal.getValue("retry").copy()
+        val pending = mutableMapOf("waiting" to song("waiting"), "retry" to song("retry"))
+        val failed = removeUnstarted(submitted, journal, pending)
+
+        assertEquals(listOf("waiting"), failed.map { it.videoId })
+        assertEquals(setOf("retry"), pending.keys)
+    }
+
+    @Test
     fun codecPreservesOrderAndReconstructionFieldsAcrossRestart() {
         val jobs = listOf(
             PendingDownload.from(song("a"), "album", enqueuedAt = 1L),

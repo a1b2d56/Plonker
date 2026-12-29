@@ -175,7 +175,15 @@ object DownloadSession {
     internal fun restore(jobs: List<PendingDownload>) =
         queueBatch(jobs, PendingDownload::toSong, PendingDownload::from)
 
-    private fun <T> queueBatch(rows: List<T>, songOf: (T) -> Song, sourceOf: (T) -> String?) {
+    internal fun rejected(songs: List<Song>, from: String?, reason: String) =
+        queueBatch(songs, { it }, { from }, DownloadProgress.Failed(reason))
+
+    private fun <T> queueBatch(
+        rows: List<T>,
+        songOf: (T) -> Song,
+        sourceOf: (T) -> String?,
+        progress: DownloadProgress = DownloadProgress.Queued,
+    ) {
         if (rows.isEmpty()) return
         update { state ->
             // Replacing a value in a LinkedHashMap keeps its original position.
@@ -186,12 +194,13 @@ object DownloadSession {
                 items[song.videoId] = Item(
                     videoId = song.videoId,
                     song = song,
-                    progress = DownloadProgress.Queued,
+                    progress = progress,
                     from = sourceOf(row) ?: previous?.from,
                     sequence = previous?.sequence ?: tick(),
                 )
             }
-            state.copy(items = items.values.toList())
+            val quiet = progress.settled && items.values.all { it.progress.settled }
+            state.copy(items = items.values.toList(), settledAt = if (quiet) tick() else state.settledAt)
         }
     }
 
