@@ -10,7 +10,6 @@ import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SourceResolver
@@ -97,8 +96,7 @@ internal class ReadAheadCoordinator(
     }
 
     /**
-     * The quality ceiling just stopped paying for [lost] — the setting was
-     * lowered, the phone moved onto mobile data, or the watch took the music.
+     * Sources in [lost] were switched off, removed, or ruled out by the quality ceiling.
      *
      * [SourceRegistry.activeForPlayback] already keeps those sources out of
      * every resolve from here on, but a lot of playback is never resolved
@@ -116,7 +114,7 @@ internal class ReadAheadCoordinator(
      * ceiling starts with the next track. The next track is spared too once
      * the player has started loading it, for the same reason.
      */
-    fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
+    fun onSourcesRestricted(lost: List<SourceKind>) {
         val exoPlayer = player() ?: return
         val keep = buildSet {
             exoPlayer.currentMediaItem?.mediaId?.let(::add)
@@ -131,7 +129,7 @@ internal class ReadAheadCoordinator(
         }
         TrackLog.d(
             "BitChord",
-            "quality ceiling now ${ceiling.name}; letting go of ${lost.joinToString { it.label }} " +
+            "sources restricted, letting go of ${lost.joinToString { it.label }} " +
                 "except for ${keep.joinToString()}",
         )
         val permitted = { stream: SourceStream -> SourceRegistry.permitsForPlayback(stream.sourceConfigId) }

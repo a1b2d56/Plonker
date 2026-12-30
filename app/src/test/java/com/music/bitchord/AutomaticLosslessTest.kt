@@ -1,5 +1,6 @@
 package com.music.bitchord
 
+import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -73,6 +74,30 @@ class AutomaticLosslessTest {
         assertTrue(SourceRegistry.enabledConfigs(paused).containsAll(custom))
         val restored = init(Json.decodeFromString<List<SourceConfig>>(Json.encodeToString(paused)))
         assertEquals(narrowed, SourceRegistry.withLosslessSelection(restored, true))
+    }
+
+    @Test
+    fun pausedProvidersCannotWinLateUpgradesEvenAtLosslessQuality() {
+        val before = SourceRegistry.configs.value
+        try {
+            val custom = SourceConfig(kind = SourceKind.TIDAL, label = "My Tidal", baseUrl = "https://custom.example")
+            val all = init(listOf(custom))
+            SourceRegistry.configs.value = all
+            val permitted = SourceRegistry.playbackProviders(all, AudioQuality.LOSSLESS)
+            val paused = SourceRegistry.withLosslessSelection(all, false)
+            SourceRegistry.configs.value = paused
+            val after = SourceRegistry.playbackProviders(paused, AudioQuality.LOSSLESS)
+            assertEquals(defaults, (permitted - after.keys).values.toSet())
+            assertTrue(SourceRegistry.permitsForPlayback(custom.id, AudioQuality.LOSSLESS))
+            assertFalse(SourceRegistry.permitsForPlayback(custom.id, AudioQuality.HIGH))
+            for (source in paused.filter { it.isAutomaticLossless }) {
+                assertFalse(SourceRegistry.permitsForPlayback(source.id, AudioQuality.LOSSLESS))
+            }
+            assertFalse(SourceRegistry.permitsForPlayback("removed", AudioQuality.LOSSLESS))
+            assertTrue(SourceRegistry.permitsForPlayback(null, AudioQuality.LOW))
+        } finally {
+            SourceRegistry.configs.value = before
+        }
     }
 
     @Test

@@ -60,8 +60,7 @@ import com.music.bitchord.data.stats.ListeningRecorder
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.BitPerfectMode
-import com.music.bitchord.data.settings.permits
-import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.widget.MediaWidget
 import com.music.bitchord.widget.MediaWidgetSnapshot
 import com.music.bitchord.wear.WearBridge
@@ -1029,20 +1028,20 @@ class PlaybackService : MediaLibraryService() {
                 .collect { pipeline.requestOutputReconfiguration() }
         }
         scope.launch {
-            // Every resolve reads the ceiling afresh, but not everything that
-            // plays is resolved afresh — see [onCeilingLowered].
-            var previous = AppSettings.effectiveAudioQuality
+            // A settings change can invalidate already-prepared streams even on the same network.
+            var previous = SourceRegistry.playbackProviders(SourceRegistry.configs.value, AppSettings.effectiveAudioQuality)
             combine(
                 AppSettings.audioQualityWifi,
                 AppSettings.audioQualityCellular,
                 AppSettings.meteredConnection,
                 AppSettings.streamCeilingOverride,
-            ) { _, _, _, _ -> AppSettings.effectiveAudioQuality }
+                SourceRegistry.configs,
+            ) { _, _, _, _, configs -> SourceRegistry.playbackProviders(configs, AppSettings.effectiveAudioQuality) }
                 .distinctUntilChanged()
-                .collect { ceiling ->
-                    val lost = SourceKind.entries.filter { previous.permits(it) && !ceiling.permits(it) }
-                    previous = ceiling
-                    if (lost.isNotEmpty()) readAhead.onCeilingLowered(ceiling, lost)
+                .collect { current ->
+                    val lost = previous.filter { (id, kind) -> current[id] != kind }.values.distinct()
+                    previous = current
+                    if (lost.isNotEmpty()) readAhead.onSourcesRestricted(lost)
                 }
         }
 

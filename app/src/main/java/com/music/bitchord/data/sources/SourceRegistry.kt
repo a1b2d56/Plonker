@@ -361,20 +361,18 @@ object SourceRegistry {
         return active().filter { ceiling.permits(it.kind) }
     }
 
-    /**
-     * Whether a stream [configId] served may still be played under the ceiling
-     * in force — the same test as [activeForPlayback], asked of a stream that
-     * was found earlier, under whatever ceiling applied then.
-     *
-     * Null or unknown is a yes: a stream that names no source is YouTube's own,
-     * and YouTube is permitted on every rung.
-     */
+    /** Track ids, since a custom instance can share a kind with a disabled built-in. */
+    internal fun playbackProviders(all: List<SourceConfig>, ceiling: AudioQuality): Map<String, SourceKind> =
+        enabledConfigs(all).filter { ceiling.permits(it.kind) }.associate { it.id to it.kind }
+
+    /** A pending upgrade can outlive a toggle or a network change. Native YouTube has no config id. */
     fun permitsForPlayback(
         configId: String?,
         ceiling: AudioQuality = AppSettings.effectiveAudioQuality,
     ): Boolean {
-        val kind = configId?.let { config(it)?.kind } ?: return true
-        return ceiling.permits(kind)
+        if (configId == null) return true
+        val current = config(configId) ?: return false
+        return current.enabled && current.isComplete && ceiling.permits(current.kind)
     }
 
     fun instance(configId: String): MusicSource? = instances[configId]

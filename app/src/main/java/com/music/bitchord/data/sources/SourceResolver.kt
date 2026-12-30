@@ -231,13 +231,14 @@ object SourceResolver {
                 // track's own source, which is the one the user picked and may
                 // well hold something better. It falls through to the pinned
                 // source instead, and to [bestAcross] below if that fails.
-                if (upgraded.format.isLossless != true) continue
+                if (upgraded.format.isLossless != true || !stillEnabled(source, upgraded)) continue
                 TrackLog.d(TAG, "lossless upgrade: '${target.title}' served by ${source.displayName}")
                 return upgraded
             }
             // The automatic group has one rank. A slow member must not hold up the others.
-            bestAcross(automatic, target, request) { _, stream -> stream.format.isLossless == true }
-                ?.let { return it.second }
+            bestAcross(automatic, target, request) { source, stream ->
+                stream.format.isLossless == true && stillEnabled(source, stream)
+            }?.let { return it.second }
         }
 
         if (pinned != null) {
@@ -248,6 +249,7 @@ object SourceResolver {
                     pinned.stream(trackId, request)
                 }
             }
+                ?.takeIf { stillEnabled(pinned, it) }
                 ?.let { return it.copy(sourceConfigId = pinned.configId) }
         }
 
@@ -262,7 +264,7 @@ object SourceResolver {
         val fallbacks = active.filterNot {
             it.configId == configId || (pickedMix != null && it.kind == SourceKind.YOUTUBE)
         }
-        val (fallbackSource, stream) = bestAcross(fallbacks, target, request) ?: return null
+        val (fallbackSource, stream) = bestAcross(fallbacks, target, request, accept = ::stillEnabled) ?: return null
         TrackLog.d(TAG, "fallback: '${target.title}' served by ${fallbackSource.displayName}")
         return stream
     }
@@ -298,7 +300,7 @@ object SourceResolver {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()
-        val (source, stream) = bestAcross(rankedAbove(youtube.configId, active), target, request)
+        val (source, stream) = bestAcross(rankedAbove(youtube.configId, active), target, request, accept = ::stillEnabled)
             ?: return null
         // Says what was found, not what the caller will do with it. This
         // line used to read "substituted" unconditionally, including for
@@ -475,6 +477,7 @@ object SourceResolver {
                 driftSec = upgradeSlackSec(),
                 lengthLater = length?.let { pending -> { pending.await() } },
                 checkFileLength = true,
+                accept = ::stillEnabled,
             )
         } finally {
             length?.cancel()
@@ -544,7 +547,7 @@ object SourceResolver {
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val quick = rankedAbove(youtube.configId, active).filter { it.kind.worthPrefetching }
         if (quick.isEmpty()) return null
-        val (source, stream) = bestAcross(quick, target, requestForNow()) ?: return null
+        val (source, stream) = bestAcross(quick, target, requestForNow(), accept = ::stillEnabled) ?: return null
         TrackLog.d(
             TAG,
             "warmed: '${target.title}' from ${source.displayName} at ${stream.format.summary}",
@@ -1069,6 +1072,9 @@ object SourceResolver {
         active.indexOfFirst { it.configId == configId }
             .let { if (it < 0) active.size else it }
             .let { active.take(it) }
+
+    private fun stillEnabled(source: MusicSource, stream: SourceStream): Boolean =
+        SourceRegistry.permitsForPlayback(stream.sourceConfigId ?: source.configId)
 
     /**
      * The best stream the configured [sources] can serve for [target] — **all
