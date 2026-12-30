@@ -149,8 +149,8 @@ fun HomeScreen(
      * collection opens the album / playlist one.
      */
     onItemLongPress: ((ShelfItem) -> Unit)? = null,
-    // Explore doesn't page — only Home has a continuation worth following.
-    onLoadMore: (() -> Unit)? = null,
+    onLoadMore: ((retry: Boolean) -> Unit)? = null,
+    paging: UiState<Int>? = null,
     loadingMore: Boolean = false,
     recentlyPlayedLoading: Boolean = false,
     currentSong: Song? = null,
@@ -276,7 +276,7 @@ fun HomeScreen(
                     if (recentlyPlayedLoading && !chipFeed) {
                         recentlyPlayedSkeleton()
                     }
-                    if (chipFeed && state.data.isEmpty()) {
+                    if (chipFeed && state.data.isEmpty() && paging == null) {
                         item { MessageState(stringResource(Res.string.home_chip_empty)) }
                     }
                     itemsIndexedShelves(
@@ -289,7 +289,17 @@ fun HomeScreen(
                         isPlaying = isPlaying,
                         revealedSections = revealedSections,
                     )
-                    if (loadingMore) feedMoreSkeleton()
+                    if (loadingMore) {
+                        feedMoreSkeleton()
+                    } else if (paging is UiState.Error && onLoadMore != null) {
+                        item(key = "home:retry") {
+                            MessageState(
+                                message = paging.message,
+                                actionLabel = stringResource(Res.string.retry),
+                                onAction = { onLoadMore(true) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -298,22 +308,15 @@ fun HomeScreen(
     }
     }
 
-    if (onLoadMore != null && state is UiState.Success) {
+    if (onLoadMore != null && state is UiState.Success && paging is UiState.Success && !loadingMore && !refreshing) {
         val loadMore by rememberUpdatedState(onLoadMore)
-        // Re-checked on every layout change, rather than on the rising edge of
-        // "the tail is in view". A page that appends only a shelf or two leaves
-        // the list still near its end, so an edge-triggered effect would never
-        // fire a second time: the feed dead-ended at the bottom with no
-        // skeleton and no request in flight to explain it. Restarting on
-        // [loadingMore] re-checks the moment a page settles, so the next one is
-        // asked for while the tail is still on screen to show it loading.
-        LaunchedEffect(listState, loadingMore) {
+        // A whole page may be filtered out. Recheck each new page even if the list hasn't grown.
+        LaunchedEffect(listState, paging, selectedChip, state.data.isEmpty()) {
             snapshotFlow {
                 val layout = listState.layoutInfo
-                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
-            }.collect { (lastVisible, total) ->
-                if (!loadingMore && total > 0 && lastVisible >= total - 3) loadMore()
-            }
+                val last = layout.visibleItemsInfo.lastOrNull()?.index
+                state.data.isEmpty() || (last != null && last >= layout.totalItemsCount - 3)
+            }.collect { nearEnd -> if (nearEnd) loadMore(false) }
         }
     }
 }

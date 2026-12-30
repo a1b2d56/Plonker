@@ -71,7 +71,6 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.withoutRepeatsOf
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
@@ -132,7 +131,6 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.model.MusicSearchIndex
 import com.music.bitchord.data.model.musicSearchText
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -150,16 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
 
-    /**
-     * Token for the next page of Home shelves; null once there's nothing
-     * more. Declared here rather than by [loadMoreHome] because [init] calls
-     * [loadHome] synchronously up to its first suspension point — a property
-     * declared after [init] would still be null when that runs.
-     */
-    private var homeContinuation: String? = null
-
-    /** Titles already on screen, so a later page can't repeat a shelf. */
-    private val homeSeenTitles = mutableSetOf<String>()
+    private val homePager = HomePager()
 
     /**
      * YouTube Music's chips across the top of Home (Energize, Workout,
@@ -180,13 +169,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val _homeChipFeed = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val homeChipFeed: StateFlow<UiState<List<HomeShelf>>> = _homeChipFeed.asStateFlow()
-    private var homeChipContinuation: String? = null
-    private val homeChipSeenTitles = mutableSetOf<String>()
-    private val _homeChipLoadingMore = MutableStateFlow(false)
-    val homeChipLoadingMore: StateFlow<Boolean> = _homeChipLoadingMore.asStateFlow()
+    private val homeChipPager = HomePager()
+    val homeChipPaging = homeChipPager.state
     private var homeChipJob: Job? = null
-
-    private val _homeLoadingMore = MutableStateFlow(false)
 
     /**
      * Requests still filling out the first Play page. The core feed and each
@@ -218,9 +203,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** True whenever shelves are still due at the end of the feed, from either source. */
     val homeLoadingMore: StateFlow<Boolean> =
-        combine(_homeLoadingMore, _homePendingShelves, _homeShowingCached) { paging, pending, cached ->
-            !cached && (paging || pending > 0)
+        combine(homePager.state, _homePendingShelves, _homeShowingCached) { paging, pending, cached ->
+            !cached && (paging is UiState.Loading || pending > 0)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val homePaging: StateFlow<UiState<Int>?> =
+        combine(homePager.state, _homeShowingCached) { paging, cached -> paging.takeUnless { cached } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _homeRecentlyPlayedLoading = MutableStateFlow(false)
     val homeRecentlyPlayedLoading: StateFlow<Boolean> =
@@ -231,7 +220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Home's "Top Picks for You" row: null until built, empty if there was
      * nothing to build it from. Declared ahead of [init] for the same reason
-     * as [homeContinuation] — [loadHome] reaches it synchronously.
+     * as [homePager] — [loadHome] reaches it synchronously.
      */
     private val _topPicks = MutableStateFlow<List<TopPick>?>(null)
     val topPicks: StateFlow<List<TopPick>?> = _topPicks.asStateFlow()
@@ -1852,14 +1841,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val identity = listenerKey()
         val generation = homeLoadGeneration.incrementAndGet()
         _home.value = UiState.Loading
-        homeContinuation = null
-        homeSeenTitles.clear()
+        homePager.reset()
         // A new listener, or a retry: start from the whole feed again.
         clearHomeChip()
         _homeRaw.value = emptyList()
         homeCachedRaw = null
         _homeShowingCached.value = false
-        _homeLoadingMore.value = false
         _homeRecentlyPlayedLoading.value = _signedIn.value
         // The core feed plus one browse per supplement. Recently played is left
         // out: it has its own skeleton at the head of the page rather than the
@@ -1877,7 +1864,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         var outstanding = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size + (if (recentPending) 1 else 0)
         fun settled() {
-            if (--outstanding == 0 && coreLanded) keepHomeCache(identity, generation, cacheOwner)
+            if (--outstanding != 0 || !isCurrentHomeLoad(identity, generation)) return
+            if (_home.value is UiState.Loading) {
+                _home.value = if (homePager.state.value != null) UiState.Success(emptyList())
+                else UiState.Error(text(R.string.no_results))
+            }
+            if (coreLanded) keepHomeCache(identity, generation, cacheOwner)
         }
 
         viewModelScope.launch {
@@ -1886,8 +1878,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     YtMusicRepository.home()
                         .onSuccess { feed ->
                             if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
-                            homeContinuation = feed.continuation
-                            if (feed.chips.isNotEmpty()) _homeChips.value = feed.chips
+                            homePager.reset(feed.continuation)
+                            _homeChips.value = feed.chips
                             publishHomeShelves(feed.shelves)
                             coreLanded = true
                             releaseWhenReady()
@@ -2135,16 +2127,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (prepend) {
             // YouTube's core home can also contain a stale "Recently played"
             // shelf. The dedicated history endpoint wins and replaces it.
-            val replacing = shelves.map { it.title.lowercase(Locale.ROOT) }.toSet()
-            homeSeenTitles.addAll(replacing)
+            val replacing = shelves.map { it.title.trim().lowercase() }.toSet()
             _homeRaw.value = shelves + existing.filterNot {
-                it.title.lowercase(Locale.ROOT) in replacing
+                it.title.trim().lowercase() in replacing
             }
             publishHome()
             return
         }
-        val added = shelves.withoutRepeatsOf(existing)
-            .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+        val added = shelves.newHomeShelves(existing)
         if (added.isNotEmpty()) {
             _homeRaw.value = existing + added
             publishHome()
@@ -2168,12 +2158,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var coreLanded = false
         YtMusicRepository.home().onSuccess { feed ->
             if (identity != listenerKey()) return@onSuccess
-            homeContinuation = feed.continuation
-            if (feed.chips.isNotEmpty()) _homeChips.value = feed.chips
-            homeSeenTitles.clear()
-            val shelves = feed.shelves.withoutRepeatsOf(emptyList())
-                .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+            val shelves = feed.shelves.newHomeShelves()
             if (shelves.isNotEmpty()) {
+                homePager.reset(feed.continuation)
+                _homeChips.value = feed.chips
                 _homeRaw.value = shelves
                 homeCachedRaw = null
                 _homeShowingCached.value = false
@@ -2187,33 +2175,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (coreLanded) keepHomeCache(identity, generation, cacheOwner)
     }
 
-    /**
-     * Called as the Home list nears its end. A no-op while a page is already
-     * in flight, once the feed is exhausted, or before the first page has
-     * loaded — [homeContinuation] covers all three by construction.
-     */
-    fun loadMoreHome() {
-        val token = homeContinuation ?: return
-        if (_homeLoadingMore.value) return
+    fun loadMoreHome(retry: Boolean = false) {
+        if (_homeShowingCached.value || AppSettings.effectiveOffline.value) return
         val identity = listenerKey()
-        _homeLoadingMore.value = true
+        val generation = homeLoadGeneration.get()
         viewModelScope.launch {
-            YtMusicRepository.moreHome(token).onSuccess { feed ->
-                if (identity == listenerKey()) {
-                    val existing = _homeRaw.value
-                    val added = feed.shelves.withoutRepeatsOf(existing)
-                        .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                    // A page with nothing new signals the feed has looped back on
-                    // itself rather than run dry with a token still attached —
-                    // treat it the same as exhausted so scrolling can't spin here.
-                    homeContinuation = feed.continuation.takeIf { added.isNotEmpty() }
-                    if (added.isNotEmpty()) {
-                        _homeRaw.value = existing + added
-                        publishHome()
-                    }
-                }
+            val page = homePager.next(retry, { it.friendly() }, YtMusicRepository::moreHome) ?: return@launch
+            if (!isCurrentHomeLoad(identity, generation)) return@launch
+            publishHomeShelves(page.shelves)
+            if (_homeRaw.value.isEmpty() && homePager.state.value == null) {
+                _home.value = UiState.Error(text(R.string.no_results))
             }
-            if (identity == listenerKey()) _homeLoadingMore.value = false
         }
     }
 
@@ -2237,9 +2209,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         homeChipJob = null
         _selectedHomeChip.value = null
         _homeChipFeed.value = UiState.Loading
-        homeChipContinuation = null
-        homeChipSeenTitles.clear()
-        _homeChipLoadingMore.value = false
+        homeChipPager.reset()
     }
 
     /**
@@ -2249,22 +2219,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchHomeChip(chip: HomeChip, identity: String?, keepShown: Boolean) {
         if (!keepShown) {
             _homeChipFeed.value = UiState.Loading
-            homeChipContinuation = null
-            _homeChipLoadingMore.value = false
+            homeChipPager.reset()
         }
         val result = YtMusicRepository.home(chip.params)
         if (identity != listenerKey() || _selectedHomeChip.value != chip) return
         result
             .onSuccess { feed ->
-                homeChipSeenTitles.clear()
-                val shelves = feed.shelves.withoutRepeatsOf(emptyList())
-                    .filter { homeChipSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                homeChipContinuation = feed.continuation.takeIf { shelves.isNotEmpty() }
-                _homeChipFeed.value = if (shelves.isNotEmpty() || !keepShown) {
-                    UiState.Success(shelves)
-                } else {
-                    _homeChipFeed.value
-                }
+                val shelves = feed.shelves.newHomeShelves()
+                if (keepShown && shelves.isEmpty() && _homeChipFeed.value is UiState.Success) return@onSuccess
+                homeChipPager.reset(feed.continuation)
+                _homeChipFeed.value = UiState.Success(shelves)
             }
             .onFailure { failure ->
                 if (!keepShown || _homeChipFeed.value !is UiState.Success) {
@@ -2273,26 +2237,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
-    /** [loadMoreHome] for the selected chip's feed. */
-    fun loadMoreHomeChip() {
+    fun loadMoreHomeChip(retry: Boolean = false) {
         val chip = _selectedHomeChip.value ?: return
-        val token = homeChipContinuation ?: return
-        if (_homeChipLoadingMore.value) return
+        if (AppSettings.effectiveOffline.value || !homeChipPaging.value.canLoadPage(retry)) return
         val identity = listenerKey()
-        _homeChipLoadingMore.value = true
         homeChipJob = viewModelScope.launch {
-            try {
-                YtMusicRepository.moreHome(token).onSuccess { feed ->
-                    if (identity != listenerKey() || _selectedHomeChip.value != chip) return@onSuccess
-                    val existing = (_homeChipFeed.value as? UiState.Success)?.data.orEmpty()
-                    val added = feed.shelves.withoutRepeatsOf(existing)
-                        .filter { homeChipSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                    homeChipContinuation = feed.continuation.takeIf { added.isNotEmpty() }
-                    if (added.isNotEmpty()) _homeChipFeed.value = UiState.Success(existing + added)
-                }
-            } finally {
-                if (_selectedHomeChip.value == chip) _homeChipLoadingMore.value = false
-            }
+            val page = homeChipPager.next(retry, { it.friendly() }, YtMusicRepository::moreHome) ?: return@launch
+            if (identity != listenerKey() || _selectedHomeChip.value != chip) return@launch
+            val existing = (_homeChipFeed.value as? UiState.Success)?.data.orEmpty()
+            val added = page.shelves.newHomeShelves(existing)
+            if (added.isNotEmpty()) _homeChipFeed.value = UiState.Success(existing + added)
         }
     }
 
@@ -2642,7 +2596,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMoreSearchResults(retry: Boolean = false) {
         val session = searchSession ?: return
         val token = session.page.nextToken ?: return
-        if (!_searchPaging.value.canLoadSearchPage(retry)) return
+        if (!_searchPaging.value.canLoadPage(retry)) return
         _searchPaging.value = UiState.Loading
         viewModelScope.launch {
             val key = session.request.key

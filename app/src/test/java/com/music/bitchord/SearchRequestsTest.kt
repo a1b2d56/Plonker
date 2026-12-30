@@ -4,7 +4,7 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.ui.SearchKey
 import com.music.bitchord.ui.SearchRequests
-import com.music.bitchord.ui.canLoadSearchPage
+import com.music.bitchord.ui.canLoadPage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -18,13 +18,13 @@ class SearchRequestsTest {
     @Test
     fun `scroll may advance a ready page but only an explicit retry can repeat a failure`() {
         val error = UiState.Error("offline")
-        assertFalse(error.canLoadSearchPage(retry = false))
-        assertTrue(error.canLoadSearchPage(retry = true))
-        assertTrue(UiState.Success(2).canLoadSearchPage(retry = false))
-        assertFalse(UiState.Success(2).canLoadSearchPage(retry = true))
+        assertFalse(error.canLoadPage(retry = false))
+        assertTrue(error.canLoadPage(retry = true))
+        assertTrue(UiState.Success(2).canLoadPage(retry = false))
+        assertFalse(UiState.Success(2).canLoadPage(retry = true))
         for (retry in listOf(true, false)) {
-            assertFalse(UiState.Loading.canLoadSearchPage(retry))
-            assertFalse(null.canLoadSearchPage(retry))
+            assertFalse(UiState.Loading.canLoadPage(retry))
+            assertFalse(null.canLoadPage(retry))
         }
     }
 

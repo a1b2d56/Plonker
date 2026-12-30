@@ -53,6 +53,7 @@ fun TvHomeScreen(
 ) {
     val homeState by viewModel.home.collectAsState()
     val loadingMore by viewModel.homeLoadingMore.collectAsState()
+    val paging by viewModel.homePaging.collectAsState()
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
@@ -60,11 +61,11 @@ fun TvHomeScreen(
         is UiState.Loading -> TvShelvesLoading(modifier)
         is UiState.Error -> TvErrorState(
             message = state.message,
-            onRetry = { viewModel.refresh(MainViewModel.Feed.HOME) },
+            onRetry = viewModel::loadHome,
             modifier = modifier,
         )
         is UiState.Success -> {
-            if (state.data.isEmpty()) {
+            if (state.data.isEmpty() && paging == null) {
                 TvEmptyState(
                     title = "Nothing Here Yet",
                     message = "Sign in from Settings, or check your connection, to see your recommendations.",
@@ -74,7 +75,8 @@ fun TvHomeScreen(
                 TvShelfFeed(
                     shelves = state.data,
                     loadingMore = loadingMore,
-                    onNearEnd = { viewModel.loadMoreHome() },
+                    paging = paging,
+                    onNearEnd = viewModel::loadMoreHome,
                     onPlaySong = { song ->
                         scope.launch { mediaController?.playSongs(listOf(song), 0) }
                         onNavigateToNowPlaying()
@@ -127,20 +129,23 @@ internal fun TvShelfFeed(
     modifier: Modifier = Modifier,
     picksFirst: Boolean = false,
     loadingMore: Boolean = false,
-    onNearEnd: (() -> Unit)? = null,
+    paging: UiState<Int>? = null,
+    onNearEnd: ((retry: Boolean) -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     TvChromeScrollEffect(listState)
 
-    if (onNearEnd != null) {
+    if (onNearEnd != null && paging is UiState.Success && !loadingMore) {
         val nearEnd by remember(listState) {
             derivedStateOf {
-                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                last >= listState.layoutInfo.totalItemsCount - 3
+                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                last != null && last >= listState.layoutInfo.totalItemsCount - 3
             }
         }
-        LaunchedEffect(nearEnd, shelves.size) { if (nearEnd) onNearEnd() }
+        LaunchedEffect(nearEnd, paging, shelves.size) {
+            if (nearEnd || shelves.isEmpty()) onNearEnd(false)
+        }
     }
 
     // The first shelf's cards rest just under its title: ContentTop, the title's
@@ -228,6 +233,10 @@ internal fun TvShelfFeed(
                 Box(modifier = Modifier.fillMaxWidth().padding(19.dp), contentAlignment = Alignment.Center) {
                     TvActivityIndicator()
                 }
+            }
+        } else if (paging is UiState.Error && onNearEnd != null) {
+            item(key = "home:retry") {
+                TvErrorState(message = paging.message, onRetry = { onNearEnd(true) })
             }
         }
     }

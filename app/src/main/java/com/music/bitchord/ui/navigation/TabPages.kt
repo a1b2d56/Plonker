@@ -173,7 +173,8 @@ fun HomeTab(
     val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
     val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
-    val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
+    val homeChipPaging by viewModel.homeChipPaging.collectAsStateWithLifecycle()
+    val homePaging by viewModel.homePaging.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
@@ -228,8 +229,13 @@ fun HomeTab(
             onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
             pullState = homePull,
             contentPadding = listPadding,
-            onLoadMore = if (chip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
-            loadingMore = if (chip != null) homeChipLoadingMore else homeLoadingMore,
+            onLoadMore = when {
+                offline -> null
+                chip != null -> viewModel::loadMoreHomeChip
+                else -> viewModel::loadMoreHome
+            },
+            paging = if (chip != null) homeChipPaging else homePaging,
+            loadingMore = !offline && (if (chip != null) homeChipPaging is UiState.Loading else homeLoadingMore),
             chips = homeChips,
             selectedChip = chip,
             onChipSelect = selectChip.takeUnless { offline },
