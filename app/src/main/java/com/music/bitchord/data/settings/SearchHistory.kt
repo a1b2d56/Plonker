@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import com.music.bitchord.data.model.EntityType
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.withCorrectedType
 
@@ -23,9 +26,6 @@ import com.music.bitchord.data.model.withCorrectedType
  * character, separators included.
  */
 object SearchHistory {
-
-    /** Deep enough to be useful, shallow enough that the list stays scannable. */
-    private const val MAX_ENTRIES = 20
 
     private lateinit var prefs: SharedPreferences
     private val json = Json
@@ -50,7 +50,7 @@ object SearchHistory {
         if (AppSettings.pauseSearchHistory.value) return
         val text = query.trim()
         if (text.isEmpty()) return
-        saveAddon((listOf(text) + _addonRecent.value.filterNot { it.equals(text, ignoreCase = true) }).take(MAX_ENTRIES))
+        saveAddon(recentQueries((listOf(text) + _addonRecent.value).asSequence()))
     }
 
     fun removeAddonQuery(query: String) = saveAddon(_addonRecent.value.filterNot { it == query })
@@ -76,13 +76,8 @@ object SearchHistory {
      */
     fun reload() {
         if (!this::prefs.isInitialized) return
-        _recent.value = runCatching {
-            json.decodeFromString(serializer, prefs.getString(KEY_HISTORY, null) ?: "[]")
-                .map { it.withCorrectedType() }
-        }.getOrDefault(emptyList())
-        _addonRecent.value = runCatching {
-            json.decodeFromString(addonSerializer, prefs.getString(KEY_ADDON_HISTORY, null) ?: "[]")
-        }.getOrDefault(emptyList())
+        _recent.value = decodeRecentEntities(prefs.getString(KEY_HISTORY, null))
+        _addonRecent.value = decodeRecentQueries(prefs.getString(KEY_ADDON_HISTORY, null))
     }
 
     /**
@@ -92,12 +87,12 @@ object SearchHistory {
     fun record(entity: SearchHistoryEntity) {
         // Paused: the search still runs, it just isn't remembered.
         if (AppSettings.pauseSearchHistory.value) return
-        val deduped = _recent.value.filterNot { it.id.equals(entity.id, ignoreCase = true) }
-        save((listOf(entity) + deduped).take(MAX_ENTRIES))
+        if (entity.id.isBlank()) return
+        save(recentEntities((listOf(entity) + _recent.value).asSequence()))
     }
 
     fun remove(id: String) {
-        save(_recent.value.filterNot { it.id.equals(id, ignoreCase = true) })
+        save(_recent.value.filterNot { it.id == id })
     }
 
     fun clear() = save(emptyList())
@@ -110,3 +105,33 @@ object SearchHistory {
     private const val KEY_HISTORY = "search_history"
     private const val KEY_ADDON_HISTORY = "addon_search_history"
 }
+
+private const val MAX_ENTRIES = 20
+
+internal val SearchHistoryEntity.savedQuery: String?
+    get() = if (entityType == EntityType.TRACK && id.startsWith("q:")) {
+        id.removePrefix("q:").trim().ifEmpty { title.trim() }
+    } else null
+
+/** Only free text is case insensitive. Two video ids can differ by one capital letter. */
+private fun recentEntities(rows: Sequence<SearchHistoryEntity>): List<SearchHistoryEntity> =
+    rows.filter { it.id.isNotBlank() && it.savedQuery != "" }
+        .map { it.withCorrectedType() }
+        .distinctBy { row -> row.savedQuery?.let { "q:${it.lowercase()}" } ?: row.id }
+        .take(MAX_ENTRIES)
+        .toList()
+
+private fun recentQueries(rows: Sequence<String>): List<String> =
+    rows.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(MAX_ENTRIES).toList()
+
+private fun historyRows(raw: String?) =
+    raw?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() }.orEmpty().asSequence()
+
+/** Restored data can contain obsolete row types and repeated Compose list keys. */
+internal fun decodeRecentEntities(raw: String?): List<SearchHistoryEntity> =
+    recentEntities(historyRows(raw).mapNotNull { row ->
+        runCatching { Json.decodeFromJsonElement(SearchHistoryEntity.serializer(), row) }.getOrNull()
+    })
+
+internal fun decodeRecentQueries(raw: String?): List<String> =
+    recentQueries(historyRows(raw).mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content })

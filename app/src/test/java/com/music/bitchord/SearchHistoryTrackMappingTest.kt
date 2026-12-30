@@ -4,6 +4,9 @@ import com.music.bitchord.data.model.EntityType
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.toSong
 import com.music.bitchord.data.model.withCorrectedType
+import com.music.bitchord.data.settings.decodeRecentEntities
+import com.music.bitchord.data.settings.decodeRecentQueries
+import com.music.bitchord.data.settings.savedQuery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -58,6 +61,28 @@ class SearchHistoryTrackMappingTest {
         )
 
         assertNull(query.toSong())
+        assertEquals("some search", query.savedQuery)
+    }
+
+    @Test
+    fun restoredEntitiesKeepCaseSensitiveIdsAndSkipBrokenOrDuplicateRows() {
+        fun row(id: String, title: String) =
+            """{"id":"$id","title":"$title","subtitle":"","artworkUrl":null,"entityType":"TRACK","timestamp":1}"""
+        val rows = listOf(
+            row("Ab", "new"), "null", "{}", row("ab", "other"), row("Ab", "old"),
+            row(" ", "empty"), row("q:Query", "Query"), row("q:query", "query"),
+        )
+        val restored = decodeRecentEntities(rows.joinToString(",", "[", "]"))
+        assertEquals(listOf("new", "other", "Query"), restored.map { it.title })
+        assertNull(restored.first().savedQuery)
+        assertEquals(emptyList<Any>(), decodeRecentEntities("broken"))
+    }
+
+    @Test
+    fun restoredAddonQueriesKeepTheNewestSpellingAndRespectTheLimit() {
+        assertEquals(listOf("abc", "other"), decodeRecentQueries("""[" abc ",null,42," ","ABC","other"]"""))
+        val many = (1..40).joinToString(",", "[", "]") { "\"$it\"" }
+        assertEquals((1..20).map { it.toString() }, decodeRecentQueries(many))
     }
 
     @Test

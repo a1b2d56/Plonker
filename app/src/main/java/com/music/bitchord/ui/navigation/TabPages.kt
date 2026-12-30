@@ -36,6 +36,8 @@ import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.SearchHistoryEntity
+import com.music.bitchord.data.model.toSong
+import com.music.bitchord.data.settings.savedQuery
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPick
@@ -621,8 +623,6 @@ fun SearchTab(
             suggestions = searchSuggestions,
             typeaheadResults = viewModel.typeaheadResults.collectAsStateWithLifecycle().value,
             onSubmit = viewModel::submitSearch,
-            // Suggestions land in search history via searchFor → recordSearch.
-            // History items (onHistoryClick) navigate/play without re-logging.
             onSuggestionClick = viewModel::searchFor,
             onHistoryClick = { entity ->
                 // Tap a history entity: navigate to it or play it directly.
@@ -630,16 +630,9 @@ fun SearchTab(
                 // must not update its timestamp and push it to the top.
                 when (entity.entityType) {
                     EntityType.TRACK -> {
-                        // Play the track by its video id
-                        playRadio(
-                            com.music.bitchord.data.model.Song(
-                                videoId = entity.id,
-                                title = entity.title,
-                                artist = entity.subtitle,
-                                thumbnailUrl = entity.artworkUrl,
-                            ),
-                            QueueSource(entity.title, PlaybackSourceType.SEARCH),
-                        )
+                        val song = entity.toSong()
+                        if (song != null) playRadio(song, QueueSource(entity.title, PlaybackSourceType.SEARCH))
+                        else entity.savedQuery?.let(viewModel::searchFor)
                     }
                     EntityType.ALBUM, EntityType.ARTIST, EntityType.PLAYLIST, EntityType.OTHER -> {
                         viewModel.openDetail(
@@ -683,7 +676,7 @@ fun SearchTab(
                 !SourceRegistry.permitsForPlayback(configId, addonCeiling)
             },
             onBlockedSongClick = { song -> blockedAddonSong = song },
-            addonHistory =viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
+            addonHistory = viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
             onAddonHistoryClick = { term ->
                 viewModel.onQueryChange(term)
                 viewModel.submitSearch()
