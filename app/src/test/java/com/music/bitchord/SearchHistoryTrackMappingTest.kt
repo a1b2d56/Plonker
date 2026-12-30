@@ -79,6 +79,16 @@ class SearchHistoryTrackMappingTest {
     }
 
     @Test
+    fun legacyQueriesWithOnlyAPrefixReceiveUniqueKeysAndPlayableTracksStaySeparate() {
+        fun row(id: String, title: String) =
+            """{"id":"$id","title":"$title","subtitle":"","artworkUrl":null,"entityType":"TRACK","timestamp":1}"""
+        val raw = listOf(row("q:", "Sky"), row("q:", "Sea"), row("q:sky", ""), row("q:", ""), row("Sea", "song"))
+        val restored = decodeRecentEntities(raw.joinToString(",", "[", "]"))
+        assertEquals(listOf("q:Sky", "q:Sea", "Sea"), restored.map { it.id })
+        assertEquals(listOf("Sky", "Sea", null), restored.map { it.savedQuery })
+    }
+
+    @Test
     fun restoredAddonQueriesKeepTheNewestSpellingAndRespectTheLimit() {
         assertEquals(listOf("abc", "other"), decodeRecentQueries("""[" abc ",null,42," ","ABC","other"]"""))
         val many = (1..40).joinToString(",", "[", "]") { "\"$it\"" }

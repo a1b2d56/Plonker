@@ -115,8 +115,13 @@ internal val SearchHistoryEntity.savedQuery: String?
 
 /** Only free text is case insensitive. Two video ids can differ by one capital letter. */
 private fun recentEntities(rows: Sequence<SearchHistoryEntity>): List<SearchHistoryEntity> =
-    rows.filter { it.id.isNotBlank() && it.savedQuery != "" }
-        .map { it.withCorrectedType() }
+    rows.filter { it.id.isNotBlank() }
+        .mapNotNull { row ->
+            if (!row.id.startsWith("q:")) return@mapNotNull row.withCorrectedType()
+            // Some backups have only the prefix in the id. The title distinguishes those rows.
+            val query = row.savedQuery?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            row.copy(id = "q:$query", title = row.title.ifBlank { query })
+        }
         .distinctBy { row -> row.savedQuery?.let { "q:${it.lowercase()}" } ?: row.id }
         .take(MAX_ENTRIES)
         .toList()
