@@ -42,6 +42,8 @@ import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.model.toSong
+import com.music.bitchord.data.settings.savedQuery
 import com.music.bitchord.playback.playSongs
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.tv.components.TvActivityIndicator
@@ -201,18 +203,10 @@ fun TvSearchScreen(
                             EntityType.TRACK -> null
                             else -> BrowseType.OTHER
                         }
-                        when {
-                            type != null -> onNavigateToDetail(entity.id, entity.title, entity.subtitle, entity.artworkUrl, type)
-                            // A typed query with nothing behind it: run it again.
-                            entity.id.startsWith("q:") || entity.id.isBlank() -> viewModel.searchFor(entity.title)
-                            else -> playSong(
-                                Song(
-                                    videoId = entity.id,
-                                    title = entity.title,
-                                    artist = entity.subtitle,
-                                    thumbnailUrl = entity.artworkUrl,
-                                ),
-                            )
+                        if (type != null) {
+                            onNavigateToDetail(entity.id, entity.title, entity.subtitle, entity.artworkUrl, type)
+                        } else {
+                            entity.toSong()?.let(playSong) ?: entity.savedQuery?.let(viewModel::searchFor)
                         }
                     },
                     onClearHistory = viewModel::clearSearchHistory,
@@ -374,18 +368,15 @@ private fun LazyListScope.groupedResults(
     }
 }
 
-/** One kind only: songs as a three-column list, everything else as a grid of lockups. */
-private fun LazyListScope.filteredResults(
+/** A filtered response can still contain a promoted song alongside browse matches. */
+internal fun LazyListScope.filteredResults(
     results: List<SearchResult>,
     onPlaySong: (Song) -> Unit,
     onOpen: (BrowseItem) -> Unit,
     onSongMenu: (Song) -> Unit,
 ) {
     val songs = results.mapNotNull { it.song() }
-    if (songs.size >= results.size / 2) {
-        songGrid(songs, onPlaySong, onSongMenu, keyPrefix = "fsong")
-        return
-    }
+    songGrid(songs, onPlaySong, onSongMenu, keyPrefix = "fsong")
     val browse = results.filterIsInstance<SearchResult.Browse>().map { it.item }
     items(browse.chunked(GridColumns), key = { row -> "frow:${row.first().browseId}" }) { row ->
         TvGridRow(count = row.size) { index, cell ->
