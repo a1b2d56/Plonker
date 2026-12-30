@@ -1349,7 +1349,7 @@ private fun BitChordApp(
     }
     // Keyed on the account too: the mixes are one listener's, and a sign-in
     // or switch while the page is open is a different set of them.
-    LaunchedEffect(currentFeed, signedIn, account) {
+    LaunchedEffect(currentFeed, signedIn, activeAccountId, activeProfileId, account) {
         if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onMixesShown()
     }
 

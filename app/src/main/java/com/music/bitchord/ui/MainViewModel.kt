@@ -216,6 +216,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         combine(_homeRecentlyPlayedLoading, _homeShowingCached) { loading, cached -> loading && !cached }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val homeLoadGeneration = AtomicLong(0L)
+    private var homeLoadJob: Job? = null
+    private var homeRecentsJob: Job? = null
+    private val refreshes = FeedRefreshes<Feed>(viewModelScope)
+    val refreshing = refreshes.active
 
     /**
      * Home's "Top Picks for You" row: null until built, empty if there was
@@ -1636,7 +1640,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!_signedIn.value) return
         val identity = listenerKey()
         val generation = homeLoadGeneration.get()
-        viewModelScope.launch {
+        homeRecentsJob?.cancel()
+        homeRecentsJob = viewModelScope.launch {
             YtMusicRepository.homeRecentlyPlayed().onSuccess { shelf ->
                 // A full load that started meanwhile fetches Recents itself.
                 if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
@@ -1683,9 +1688,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     enum class Feed { HOME, EXPLORE, LIBRARY, MIXES }
 
-    private val _refreshing = MutableStateFlow(emptySet<Feed>())
-    val refreshing: StateFlow<Set<Feed>> = _refreshing.asStateFlow()
-
     /**
      * Re-fetches [feed] in place. Unlike the `load*` entry points this leaves
      * the current content on screen rather than dropping back to the loading
@@ -1693,11 +1695,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * experience than the stale content it replaces.
      */
     fun refresh(feed: Feed) {
-        if (feed in _refreshing.value) return
         if ((feed == Feed.LIBRARY || feed == Feed.MIXES) && !_signedIn.value) return
         val identity = listenerKey()
-        _refreshing.value = _refreshing.value + feed
-        viewModelScope.launch {
+        refreshes.start(feed) {
             when (feed) {
                 // A chip's feed refreshes on its own; the whole feed waits
                 // underneath, as it was, until the chip is left.
@@ -1705,9 +1705,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: refreshHome(identity)
                 Feed.EXPLORE -> fetchExplore()
                 Feed.LIBRARY -> fetchLibrary(identity)
-                Feed.MIXES -> fetchMixes(identity)
+                Feed.MIXES -> fetchMixes(identity, refreshing = true)
             }
-            _refreshing.value = _refreshing.value - feed
         }
     }
 
@@ -1727,13 +1726,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whose mixes are on screen, so an account switch loads the new listener's. */
     private var mixesRequestedFor: String? = null
     private var mixesRequested = false
+    private var mixesJob: Job? = null
 
     fun loadMixes() {
+        refreshes.cancel(Feed.MIXES)
+        mixesJob?.cancel()
         mixesRequested = true
         val identity = listenerKey()
         mixesRequestedFor = identity
         _mixes.value = UiState.Loading
-        viewModelScope.launch { fetchMixes(identity) }
+        mixesJob = viewModelScope.launch { fetchMixes(identity) }
     }
 
     /**
@@ -1745,8 +1747,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!mixesRequested || mixesRequestedFor != listenerKey()) loadMixes()
     }
 
-    private suspend fun fetchMixes(identity: String?) {
+    private suspend fun fetchMixes(identity: String?, refreshing: Boolean = false) {
         val result = YtMusicRepository.mixedForYouKeyed()
+        currentCoroutineContext().ensureActive()
         // A switch while this was in flight has already asked for the new
         // listener's; this answer is for someone who is no longer here.
         if (identity != listenerKey()) return
@@ -1754,6 +1757,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The read fails as a whole when its English half does, which beats
         // a list sorted by translated titles but shouldn't cost the old one.
         if (result.isFailure && _mixes.value is UiState.Success) return
+        if (refreshing && result.isSuccess) mixesJob?.cancel()
         _mixes.value = result.fold(
             onSuccess = { UiState.Success(it) },
             onFailure = { UiState.Error(it.friendly()) },
@@ -1837,16 +1841,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         navigator.onDetailStackShrunk(0)
     }
 
-    fun loadHome() {
-        val identity = listenerKey()
+    /** Invalidate older callbacks before cancelling them, including first-page supplements. */
+    private fun retireHomeLoad(): Long {
         val generation = homeLoadGeneration.incrementAndGet()
+        homeLoadJob?.cancel()
+        homeLoadJob = null
+        homeRecentsJob?.cancel()
+        homeRecentsJob = null
+        _homePendingShelves.value = 0
+        _homeRecentlyPlayedLoading.value = false
+        return generation
+    }
+
+    private fun resetHome(): Long {
+        refreshes.cancel(Feed.HOME)
+        val generation = retireHomeLoad()
         _home.value = UiState.Loading
+        _homeChips.value = emptyList()
         homePager.reset()
-        // A new listener, or a retry: start from the whole feed again.
         clearHomeChip()
         _homeRaw.value = emptyList()
         homeCachedRaw = null
         _homeShowingCached.value = false
+        homeStale = false
+        return generation
+    }
+
+    fun loadHome() {
+        val identity = listenerKey()
+        val generation = resetHome()
         _homeRecentlyPlayedLoading.value = _signedIn.value
         // The core feed plus one browse per supplement. Recently played is left
         // out: it has its own skeleton at the head of the page rather than the
@@ -1872,7 +1895,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (coreLanded) keepHomeCache(identity, generation, cacheOwner)
         }
 
-        viewModelScope.launch {
+        homeLoadJob = viewModelScope.launch {
             launch {
                 try {
                     YtMusicRepository.home()
@@ -1917,7 +1940,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             launch {
                 try {
                     loadCommunityPlaylists(identity, generation)
-                } catch (_: Exception) {}
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Log.w("BitChord", "Community playlists unavailable: ${failure.message}")
+                }
             }
             YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
                 launch {
@@ -1949,6 +1976,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val stored = withContext(Dispatchers.IO) {
                 runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()?.let(TopPicks::decode)
             }?.takeIf { it.listener == identity && it.picks.isNotEmpty() }
+            if (identity != listenerKey()) return@launch
             stored?.let { AppleArtistPhotos.seed(it.photos) }
             if (stored != null) {
                 _topPicks.value = stored.picks
@@ -2149,7 +2177,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
-        val generation = homeLoadGeneration.get()
+        var generation = homeLoadGeneration.get()
         val cacheOwner = homeCacheOwner(identity)
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
         // Top Picks keeps to its hour; a pull refreshes the feed, not the
@@ -2157,9 +2185,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (topPicksJob?.isActive != true) loadTopPicks(identity, rebuild = false)
         var coreLanded = false
         YtMusicRepository.home().onSuccess { feed ->
-            if (identity != listenerKey()) return@onSuccess
+            ensureActive()
+            if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
             val shelves = feed.shelves.newHomeShelves()
             if (shelves.isNotEmpty()) {
+                // Until a usable replacement arrives the previous feed can still finish.
+                generation = retireHomeLoad()
                 homePager.reset(feed.continuation)
                 _homeChips.value = feed.chips
                 _homeRaw.value = shelves
@@ -2170,7 +2201,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         recent?.await()?.onSuccess { shelf ->
-            if (identity == listenerKey()) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
+            ensureActive()
+            if (isCurrentHomeLoad(identity, generation)) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
         }
         if (coreLanded) keepHomeCache(identity, generation, cacheOwner)
     }
@@ -2194,6 +2226,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * chip already shown asks for its feed again, which is also its retry.
      */
     fun selectHomeChip(chip: HomeChip?) {
+        refreshes.cancel(Feed.HOME)
         if (chip == null) {
             clearHomeChip()
             return
@@ -2222,11 +2255,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             homeChipPager.reset()
         }
         val result = YtMusicRepository.home(chip.params)
+        currentCoroutineContext().ensureActive()
         if (identity != listenerKey() || _selectedHomeChip.value != chip) return
         result
             .onSuccess { feed ->
                 val shelves = feed.shelves.newHomeShelves()
                 if (keepShown && shelves.isEmpty() && _homeChipFeed.value is UiState.Success) return@onSuccess
+                if (keepShown) homeChipJob?.cancel()
                 homeChipPager.reset(feed.continuation)
                 _homeChipFeed.value = UiState.Success(shelves)
             }
@@ -3818,6 +3853,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearListenerState(restoreCached: Boolean = false) {
         _account.value = null
+        accountReloadJob?.cancel()
+        refreshes.cancelAll()
+        resetHome()
+        topPicksJob?.cancel()
+        _topPicks.value = null
+        _topPicksLoading.value = false
+        topPicksSlotShown = null
+        mixesJob?.cancel()
+        mixesRequested = false
+        mixesRequestedFor = null
+        _mixes.value = UiState.Loading
         searchCache.evictAll()
         if (_searchSource.value == SearchSource.YOUTUBE) {
             resetSearch()
@@ -3848,6 +3894,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var accountReloadJob: Job? = null
+
     /**
      * Everything that is "the signed-in listener's", refetched.
      *
@@ -3858,8 +3906,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * itself.
      */
     private fun reloadForAccount() {
-        viewModelScope.launch {
+        val identity = listenerKey()
+        accountReloadJob?.cancel()
+        accountReloadJob = viewModelScope.launch {
             Innertube.ensureSessionScope()
+            ensureActive()
+            if (identity != listenerKey()) return@launch
             loadHome()
             loadLibrary()
             loadAccount()
