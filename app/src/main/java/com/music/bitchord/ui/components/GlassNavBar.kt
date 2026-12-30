@@ -469,19 +469,10 @@ private fun GlassNowPlaying(
     }
 }
 
-/**
- * The accessory's type, measured off Apple's, collapsed and expanded alike:
- * 13pt over 12pt, set looser than the scale's 16 and 14 as SF Pro Text spaces
- * these sizes — the title less so than measured, tuned by eye on device: in
- * Semibold +0.4 read loose and the cut's own spacing tight.
- */
+/** Both accessory sizes use the same compact type scale. */
 private val ACCESSORY_TITLE_SIZE = 13.sp
 
-/**
- * W700, which in this app's family draws the Semibold cut (see SFProDisplay):
- * Apple's accessory sets its title in Semibold, and the scale's W600 — the
- * Medium cut — read thin at 13sp.
- */
+/** The phone's W700 maps to Inter Semibold. */
 private val ACCESSORY_TITLE_WEIGHT = FontWeight.W700
 private val ACCESSORY_TITLE_TRACKING = 0.15.sp
 private val ACCESSORY_ARTIST_SIZE = 12.sp

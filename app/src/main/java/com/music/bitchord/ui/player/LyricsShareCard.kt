@@ -740,7 +740,7 @@ internal class LyricsCardPainter internal constructor(
             // Flush preceding flat run
             run(cursor, from, 0f)
 
-            if (isGrown && grow != null) {
+            if (isGrown) {
                 for (k in from until to) {
                     val letter = rowStart + k - span.first
                     grow.sampleInto(letter, positionMs, growth)
@@ -925,7 +925,7 @@ private fun fittestPlan(
 /**
  * The rows at one [size], set in the face the lyrics panel draws with.
  *
- * SF Pro Display Heavy with the panel's tight tracking and its line advance,
+ * Inter ExtraBold uses the panel's tight tracking and line advance,
  * carried over as the same ratios the panel's 34sp headline uses — so the card
  * reads as a still of that panel rather than as a different app quoting it.
  * Compose's tracking is absolute and `Paint`'s is a fraction of the size, hence

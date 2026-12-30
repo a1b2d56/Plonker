@@ -50,7 +50,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.music.bitchord.R
+import com.music.bitchord.ui.theme.interFont
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.HEADER_ART_PX
@@ -312,12 +312,8 @@ private fun CoverWall(year: ReplayYear, start: Long, modifier: Modifier) {
     }
 }
 
-/**
- * SF Pro's Heavy cut, for the year alone. The app's own family stops at Bold
- * (its W900 falls back to that), which is too light for the one word the
- * story opens on.
- */
-private val YearDigits = FontFamily(Font(R.font.sf_pro_display_heavy, FontWeight.W900))
+/** The year opens the story one weight heavier than the largest phone headline. */
+private val YearDigits = FontFamily(interFont(FontWeight.W900, 800))
 
 private val WALL_COVER = 96.dp
 private val WALL_GAP = 10.dp

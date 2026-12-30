@@ -67,7 +67,7 @@ private class KaraokePages {
         if (text == lastText && size == lastSize && lastDensity == metrics.density) return starts
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
-            typeface = context.resources.getFont(R.font.sf_pro_display_semibold)
+            typeface = context.resources.getFont(R.font.inter_semibold)
         }
         starts = widths.associate { width ->
             val px = ((width - 36) * metrics.density).roundToInt().coerceAtLeast(1)

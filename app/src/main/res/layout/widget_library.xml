@@ -20,7 +20,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:fontFamily="@font/sf_pro_display_semibold"
+            android:fontFamily="@font/inter_semibold"
             android:maxLines="1"
             android:paddingStart="5dp"
             android:paddingEnd="1dp"

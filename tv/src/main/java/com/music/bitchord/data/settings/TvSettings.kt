@@ -29,7 +29,6 @@ object TvSettings {
     val tvRefreshRate = MutableStateFlow("AUTO")
     val tvNickname = MutableStateFlow("Listener")
     val tvTheme = MutableStateFlow("dynamic_artwork")
-    val tvFontFamily = MutableStateFlow("sf_pro")
     val spatialAudioEnabled = MutableStateFlow(true)
     val soundCheckEnabled = MutableStateFlow(true)
     val addPlaylistSongsToLibrary = MutableStateFlow(true)
@@ -51,7 +50,6 @@ object TvSettings {
         tvRefreshRate.value = prefs.getString(KEY_TV_REFRESH_RATE, "AUTO") ?: "AUTO"
         tvNickname.value = prefs.getString(KEY_TV_NICKNAME, "Listener") ?: "Listener"
         tvTheme.value = prefs.getString(KEY_TV_THEME, "dynamic_artwork") ?: "dynamic_artwork"
-        tvFontFamily.value = prefs.getString(KEY_TV_FONT, "sf_pro") ?: "sf_pro"
         spatialAudioEnabled.value = prefs.getBoolean(KEY_TV_SPATIAL_AUDIO, true)
         soundCheckEnabled.value = prefs.getBoolean(KEY_SOUND_CHECK, true)
         addPlaylistSongsToLibrary.value = prefs.getBoolean(KEY_ADD_PLAYLIST_SONGS_TO_LIBRARY, true)
@@ -74,11 +72,6 @@ object TvSettings {
 
     private fun save(edit: SharedPreferences.Editor.() -> Unit) {
         if (this::prefs.isInitialized) prefs.edit().apply(edit).apply()
-    }
-
-    fun setTvFontFamily(fontId: String) {
-        tvFontFamily.value = fontId
-        save { putString(KEY_TV_FONT, fontId) }
     }
 
     fun setTvUiScale(scale: Float) {
@@ -288,7 +281,6 @@ object TvSettings {
     private const val KEY_TV_REFRESH_RATE = "tv_refresh_rate"
     private const val KEY_TV_NICKNAME = "tv_nickname"
     private const val KEY_TV_THEME = "tv_theme"
-    private const val KEY_TV_FONT = "tv_font_family"
     private const val KEY_TV_SPATIAL_AUDIO = "tv_spatial_audio"
     private const val KEY_SOUND_CHECK = "tv_sound_check"
     private const val KEY_ADD_PLAYLIST_SONGS_TO_LIBRARY = "tv_add_playlist_songs_to_library"
