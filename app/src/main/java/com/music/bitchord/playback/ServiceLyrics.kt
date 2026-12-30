@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.widget.LyricsWidget
@@ -15,14 +16,12 @@ import com.music.bitchord.widget.widgetLyricFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 
 /**
  * The lyric line under the notification's title.
@@ -52,9 +51,8 @@ internal class ServiceLyrics(
     private val inCar: () -> Boolean = { false },
 ) {
     private var serviceLyricsJob: Job? = null
-    private var serviceLyrics: List<LyricLine>? = null
-    /** The song [serviceLyrics] belong to: the previous track's lines never time against the next one. */
-    private var serviceLyricsFor: String? = null
+    private var serviceLyrics: OriginOsMusicCard.PlayerLyrics? = null
+    private var displayed: OriginOsMusicCard.PlayerLyrics? = null
     /** What the session's subtitle last said, so an unchanged line is not re-sent. */
     var lastPublishedSubtitle: String? = null
         private set
@@ -65,15 +63,15 @@ internal class ServiceLyrics(
     /** Lock-screen lyrics on ColorOS and OxygenOS, and null on every other phone. See [ColorOsLyrics]. */
     private val colorOs: ColorOsLyrics? = if (ColorOsLyrics.isSupportedDevice()) ColorOsLyrics() else null
 
-    /** The track whose lock-screen lyrics came from the player screen, which outrank this class's own lookup. */
-    private var colorOsFromPlayer: ColorOsLyrics.Token? = null
+    private val originOs = OriginOsMusicCard.isSupportedDevice()
+    private var originPublishJob: Job? = null
 
     init {
         // A manual source change should reach a paused widget immediately.
         scope.launch(Dispatchers.Main) {
             OriginOsMusicCard.playerLyrics.collect {
-                takePlayerLyrics(it)
-                updateWidget()
+                selectLyrics(player()?.currentMediaItem?.toSong())
+                update()
             }
         }
         scope.launch(Dispatchers.Main) {
@@ -84,24 +82,6 @@ internal class ServiceLyrics(
             // the session read its metadata again, with or without them.
             scope.launch(Dispatchers.Main) {
                 AppSettings.colorOsLockScreenLyrics.drop(1).collect { onColorOsLyricsChanged() }
-            }
-        }
-        if (OriginOsMusicCard.isSupportedDevice()) {
-            scope.launch {
-                OriginOsMusicCard.playerLyrics.collectLatest { playerLrc ->
-                    if (playerLrc == null) return@collectLatest
-                    val currentSong = player()?.currentMediaItem?.toSong() ?: return@collectLatest
-                    val trackKey = OriginOsMusicCard.trackKeyOf(currentSong)
-                    if (playerLrc.trackKey != trackKey) return@collectLatest
-                    delay(OriginOsMusicCard.PLAYER_LYRICS_SETTLE_MS)
-                    val lrc = OriginOsMusicCard.lrcOf(playerLrc.lines) ?: return@collectLatest
-                    val mediaId = player()?.currentMediaItem?.mediaId ?: return@collectLatest
-                    val extras = OriginOsMusicCard.lyricsExtras(mediaId, lrc)
-                    currentOriginOsExtras = extras
-                    withContext(Dispatchers.Main) {
-                        setSessionExtras(extras)
-                    }
-                }
             }
         }
     }
@@ -115,7 +95,7 @@ internal class ServiceLyrics(
     suspend fun loopMixLyrics(item: MediaItem, durationMs: Long): List<LyricLine>? {
         if (!AppSettings.syncedLyrics.value) return null
         val song = item.toSong()
-        return kotlinx.coroutines.withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
+        return withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
             song.localUri?.let { EmbeddedLyrics.forUri(context, it) }
                 ?: LyricsRepository.lyrics(
                     videoId = song.videoId,
@@ -132,29 +112,17 @@ internal class ServiceLyrics(
     fun load() {
         serviceLyricsJob?.cancel()
         serviceLyricsJob = null
-        val currentSong = player()?.currentMediaItem?.toSong() ?: run {
-            serviceLyrics = null
-            LyricsWidget.show(null)
+        serviceLyrics = null
+        val currentSong = player()?.currentMediaItem?.toSong()
+        selectLyrics(currentSong)
+        if (currentSong == null || !AppSettings.syncedLyrics.value) {
             stopTicker()
-            colorOs?.clear()
-            return
-        }
-
-        if (!AppSettings.syncedLyrics.value) {
-            serviceLyrics = null
-            stopTicker()
-            if (colorOs?.clear() == true) onColorOsLyricsChanged()
             return
         }
 
         val trackDurationMs = player()?.duration?.takeIf { it > 0 } ?: currentSong.durationMillis()
 
-        // A track the player screen already has lyrics for, one played again
-        // say, gets them on the lock screen without waiting for the lookup.
-        val colorOsToken = colorOs?.select(currentSong)
-        takePlayerLyrics(OriginOsMusicCard.playerLyrics.value)
-
-        updateWidget(loading = true)
+        updateWidget(loading = displayed == null)
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
             val localUri = currentSong.localUri
             var lines: List<LyricLine>? = null
@@ -175,23 +143,12 @@ internal class ServiceLyrics(
                 lines = found?.lines
             }
             withContext(Dispatchers.Main) {
-                serviceLyrics = lines
-                serviceLyricsFor = currentSong.videoId
+                val active = player()?.currentMediaItem?.toSong() ?: return@withContext
+                val key = OriginOsMusicCard.trackKeyOf(currentSong)
+                if (OriginOsMusicCard.trackKeyOf(active) != key) return@withContext
+                serviceLyrics = lines?.let { OriginOsMusicCard.PlayerLyrics(key, it) }
                 serviceLyricsJob = null
-                if (colorOs != null && colorOsToken != null && colorOsFromPlayer != colorOsToken &&
-                    colorOs.accept(colorOsToken, lines?.let { ColorOsLyrics.lrcOf(it) })
-                ) {
-                    onColorOsLyricsChanged()
-                }
-                if (OriginOsMusicCard.isSupportedDevice() && lines != null) {
-                    val lrc = OriginOsMusicCard.lrcOf(lines)
-                    val mediaId = currentSong.videoId
-                    if (lrc != null) {
-                        val extras = OriginOsMusicCard.lyricsExtras(mediaId, lrc)
-                        currentOriginOsExtras = extras
-                        setSessionExtras(extras)
-                    }
-                }
+                selectLyrics(active)
                 // Paused too: a track chosen while paused shows its own line
                 // now, not only once Play is pressed.
                 update()
@@ -201,11 +158,13 @@ internal class ServiceLyrics(
 
     fun startTicker() {
         if (!AppSettings.syncedLyrics.value) return
-        if (OriginOsMusicCard.isSupportedDevice() && originLyricsTickerJob?.isActive != true) {
+        if (originOs && originLyricsTickerJob?.isActive != true) {
             originLyricsTickerJob = scope.launch(Dispatchers.Main) {
                 while (isActive) {
                     val extras = currentOriginOsExtras
-                    if (extras != null) {
+                    if (extras != null && AppSettings.syncedLyrics.value &&
+                        displayed?.trackKey == player()?.currentMediaItem?.mediaId
+                    ) {
                         setSessionExtras(extras)
                     }
                     delay(OriginOsMusicCard.LYRICS_RESEND_INTERVAL_MS)
@@ -242,7 +201,7 @@ internal class ServiceLyrics(
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         // Between a track change and its own lookup, the last track's lines
         // would otherwise be timed against this one.
-        val lines = serviceLyrics?.takeIf { serviceLyricsFor == currentSong.videoId }
+        val lines = displayed?.takeIf { it.trackKey == OriginOsMusicCard.trackKeyOf(currentSong) }?.lines
         val pos = loopPositionMs() ?: exoPlayer.currentPosition
         // Not while a car is connected. Each line is a fresh now-playing update, every
         // couple of seconds, and Android Auto redraws Now Playing and its queue on each
@@ -291,21 +250,44 @@ internal class ServiceLyrics(
         return colorOs.payload(song, context.packageName)
     }
 
-    private fun takePlayerLyrics(shown: OriginOsMusicCard.PlayerLyrics?) {
-        val colorOs = colorOs ?: return
-        if (shown == null || !AppSettings.syncedLyrics.value) return
-        val song = player()?.currentMediaItem?.toSong() ?: return
-        if (shown.trackKey != OriginOsMusicCard.trackKeyOf(song)) return
-        val token = colorOs.select(song) ?: return
-        colorOsFromPlayer = token
-        if (colorOs.accept(token, ColorOsLyrics.lrcOf(shown.lines))) onColorOsLyricsChanged()
+    /** Widgets, notification and lock screen follow the same provider, even while paused. */
+    private fun selectLyrics(song: Song?) {
+        val active = song?.takeIf { AppSettings.syncedLyrics.value }
+        val picked = OriginOsMusicCard.playerLyrics.value
+        val next = currentTrackLyrics(active?.let { OriginOsMusicCard.trackKeyOf(it) }, picked, serviceLyrics)
+        val changed = displayed != next
+        displayed = next
+        if (colorOs != null) {
+            if (active == null) {
+                if (colorOs.clear()) onColorOsLyricsChanged()
+            } else {
+                val token = colorOs.select(active)
+                if (changed && token != null && colorOs.accept(token, next?.lines?.let { ColorOsLyrics.lrcOf(it) })) {
+                    onColorOsLyricsChanged()
+                }
+            }
+        }
+        if (!originOs || !changed) return
+        originPublishJob?.cancel()
+        if (currentOriginOsExtras != null) {
+            currentOriginOsExtras = null
+            setSessionExtras(android.os.Bundle.EMPTY)
+        }
+        if (next == null) return
+        originPublishJob = scope.launch(Dispatchers.Main) {
+            val text = next.originTextWhenCurrent(settle = next === picked) {
+                player()?.currentMediaItem?.mediaId?.takeIf { AppSettings.syncedLyrics.value }
+            } ?: return@launch
+            val extras = OriginOsMusicCard.lyricsExtras(next.trackKey, text)
+            currentOriginOsExtras = extras
+            setSessionExtras(extras)
+        }
     }
 
     private fun updateWidget(loading: Boolean = serviceLyricsJob?.isActive == true) {
         val active = player() ?: return LyricsWidget.show(null)
         val item = active.currentMediaItem ?: return LyricsWidget.show(null)
-        val picked = OriginOsMusicCard.playerLyrics.value?.takeIf { it.trackKey == item.mediaId }
-        val lines = picked?.lines ?: serviceLyrics?.takeIf { serviceLyricsFor == item.mediaId }
+        val lines = displayed?.takeIf { it.trackKey == item.mediaId && AppSettings.syncedLyrics.value }?.lines
         val position = (loopPositionMs() ?: active.currentPosition) - AppSettings.lyricsOffsetMs.value
         LyricsWidget.show(
             widgetLyricFrame(
@@ -320,6 +302,9 @@ internal class ServiceLyrics(
     /** The service is going. */
     fun release() {
         LyricsWidget.show(null)
+        originPublishJob?.cancel()
+        originPublishJob = null
+        displayed = null
         originLyricsTickerJob?.cancel()
         originLyricsTickerJob = null
         currentOriginOsExtras = null
@@ -334,6 +319,23 @@ internal class ServiceLyrics(
         /** How long the loop mix waits for a song's synced lyrics before planning on the vocal mask. */
         const val LOOP_MIX_LYRICS_TIMEOUT_MS = 10_000L
     }
+}
+
+internal fun currentTrackLyrics(
+    key: String?,
+    picked: OriginOsMusicCard.PlayerLyrics?,
+    fallback: OriginOsMusicCard.PlayerLyrics?,
+): OriginOsMusicCard.PlayerLyrics? =
+    picked?.takeIf { it.trackKey == key } ?: fallback?.takeIf { it.trackKey == key }
+
+/** Check the playing track after the settling delay and formatting, immediately before publishing. */
+internal suspend fun OriginOsMusicCard.PlayerLyrics.originTextWhenCurrent(
+    settle: Boolean,
+    activeKey: () -> String?,
+): String? {
+    if (settle) delay(OriginOsMusicCard.PLAYER_LYRICS_SETTLE_MS)
+    val lrc = withContext(Dispatchers.Default) { OriginOsMusicCard.lrcOf(lines) }
+    return lrc?.takeIf { activeKey() == trackKey }
 }
 
 /**

@@ -1,7 +1,12 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.data.lyrics.LyricLine
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /** What the notification's subtitle shows as a song plays. */
@@ -34,6 +39,30 @@ class ServiceLyricsTest {
         assertEquals("Artist", lyricSubtitle(emptyList(), 6_000L, "Artist"))
         val plain = listOf(LyricLine(0, "First"), LyricLine(0, "Last"))
         assertEquals("Artist", lyricSubtitle(plain, 6_000L, "Artist"))
+    }
+
+    @Test
+    fun theCurrentPlayersProviderWinsOverTheBackgroundLookup() {
+        val picked = OriginOsMusicCard.PlayerLyrics("one", lines)
+        val fallback = OriginOsMusicCard.PlayerLyrics("one", lines.drop(1))
+        assertSame(picked, currentTrackLyrics("one", picked, fallback))
+        assertSame(fallback, currentTrackLyrics("one", picked.copy(trackKey = "old"), fallback))
+        assertNull(currentTrackLyrics("two", picked, fallback))
+        assertNull(currentTrackLyrics(null, picked, fallback))
+    }
+
+    @Test
+    fun delayedLockScreenUpdateCannotAttachOldLinesToANewTrack() = runTest {
+        var active: String? = "one"
+        val picked = OriginOsMusicCard.PlayerLyrics("one", lines)
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            picked.originTextWhenCurrent(settle = true) { active }
+        }
+        active = "two"
+        assertNull(pending.await())
+        active = null
+        assertNull(picked.originTextWhenCurrent(settle = true) { active })
+        assertEquals(OriginOsMusicCard.lrcOf(lines), picked.originTextWhenCurrent(settle = true) { "one" })
     }
 
     @Test
