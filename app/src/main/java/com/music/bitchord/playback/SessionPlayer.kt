@@ -115,24 +115,20 @@ internal class SessionPlayer(
             !crossfade.isTransitioning() && !versionSwapActive() && !SleepFade.running
 
     private companion object {
-        val CAST_DEVICE: DeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
-            .setMinVolume(0)
-            .setMaxVolume(100)
-            .build()
-
         /** A hardware key press, as a share of the receiver's range. */
         const val VOLUME_STEP = 0.05f
 
         /**
-         * A DAC on direct USB output, whose volume is its own hardware
-         * attenuator: remote, as far as Android's volume keys are
-         * concerned, since the music stream no longer reaches it.
+         * Cast and direct USB both handle their own volume. Android's music
+         * stream no longer reaches either output, so both report a remote route.
          */
-        val DAC_DEVICE: DeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
+        val REMOTE_DEVICE: DeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
             .setMinVolume(0)
             .setMaxVolume(100)
             .build()
 
+        // Older controllers check the commands without flags before sending a key press.
+        @Suppress("DEPRECATION")
         val DEVICE_VOLUME_COMMANDS = intArrayOf(
             Player.COMMAND_GET_DEVICE_VOLUME,
             Player.COMMAND_SET_DEVICE_VOLUME,
@@ -274,13 +270,7 @@ internal class SessionPlayer(
     override fun getContentDuration(): Long =
         if (cast.active && cast.durationMs != C.TIME_UNSET) cast.durationMs else super.getContentDuration()
 
-    // The receiver is a remote output with a volume of its own, which is
-    // what makes the hardware keys move it instead of the phone's.
-    override fun getDeviceInfo(): DeviceInfo = when {
-        cast.active -> CAST_DEVICE
-        dac -> DAC_DEVICE
-        else -> super.getDeviceInfo()
-    }
+    override fun getDeviceInfo(): DeviceInfo = if (hasRemoteVolume) REMOTE_DEVICE else super.getDeviceInfo()
 
     override fun getDeviceVolume(): Int = when {
         cast.active -> cast.deviceVolume
@@ -288,22 +278,13 @@ internal class SessionPlayer(
         else -> super.getDeviceVolume()
     }
 
-    override fun isDeviceMuted(): Boolean = if (cast.active || dac) false else super.isDeviceMuted()
+    override fun isDeviceMuted(): Boolean = !hasRemoteVolume && super.isDeviceMuted()
 
     override fun setDeviceVolume(volume: Int, flags: Int) {
         when {
             cast.active -> cast.setVolume(volume / 100f)
             dac -> DacVolume.set(volume / 100f)
             else -> super.setDeviceVolume(volume, flags)
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    override fun setDeviceVolume(volume: Int) {
-        when {
-            cast.active -> cast.setVolume(volume / 100f)
-            dac -> DacVolume.set(volume / 100f)
-            else -> super.setDeviceVolume(volume)
         }
     }
 
@@ -315,15 +296,6 @@ internal class SessionPlayer(
         }
     }
 
-    @Suppress("DEPRECATION")
-    override fun increaseDeviceVolume() {
-        when {
-            cast.active -> nudgeReceiverVolume(+VOLUME_STEP)
-            dac -> DacVolume.step(+1)
-            else -> super.increaseDeviceVolume()
-        }
-    }
-
     override fun decreaseDeviceVolume(flags: Int) {
         when {
             cast.active -> nudgeReceiverVolume(-VOLUME_STEP)
@@ -332,23 +304,22 @@ internal class SessionPlayer(
         }
     }
 
-    @Suppress("DEPRECATION")
-    override fun decreaseDeviceVolume() {
-        when {
-            cast.active -> nudgeReceiverVolume(-VOLUME_STEP)
-            dac -> DacVolume.step(-1)
-            else -> super.decreaseDeviceVolume()
-        }
-    }
-
     override fun setDeviceMuted(muted: Boolean, flags: Int) {
-        if (!cast.active && !dac) super.setDeviceMuted(muted, flags)
+        if (!hasRemoteVolume) super.setDeviceMuted(muted, flags)
     }
 
-    @Suppress("DEPRECATION")
-    override fun setDeviceMuted(muted: Boolean) {
-        if (!cast.active && !dac) super.setDeviceMuted(muted)
-    }
+    // Keep ExoPlayer's original SHOW_UI default for callers using the legacy overloads.
+    @Deprecated("Use setDeviceVolume(volume, flags)")
+    override fun setDeviceVolume(volume: Int) = setDeviceVolume(volume, C.VOLUME_FLAG_SHOW_UI)
+
+    @Deprecated("Use increaseDeviceVolume(flags)")
+    override fun increaseDeviceVolume() = increaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI)
+
+    @Deprecated("Use decreaseDeviceVolume(flags)")
+    override fun decreaseDeviceVolume() = decreaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI)
+
+    @Deprecated("Use setDeviceMuted(muted, flags)")
+    override fun setDeviceMuted(muted: Boolean) = setDeviceMuted(muted, C.VOLUME_FLAG_SHOW_UI)
 
     private fun nudgeReceiverVolume(delta: Float) =
         cast.setVolume(cast.deviceVolume / 100f + delta)
