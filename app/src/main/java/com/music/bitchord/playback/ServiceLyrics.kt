@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.widget.LyricsWidget
 import com.music.bitchord.widget.KaraokeWidget
@@ -76,7 +77,7 @@ internal class ServiceLyrics(
             }
         }
         scope.launch(Dispatchers.Main) {
-            AppSettings.lyricsOffsetMs.drop(1).collect { updateWidget() }
+            AppSettings.lyricsOffsetMs.drop(1).collect { update() }
         }
         if (colorOs != null) {
             // The lyrics are kept either way, so the switch only has to have
@@ -146,7 +147,7 @@ internal class ServiceLyrics(
             return
         }
 
-        val trackDurationMs = (player()?.duration ?: 0L).takeIf { it > 0 } ?: 0L
+        val trackDurationMs = player()?.duration?.takeIf { it > 0 } ?: currentSong.durationMillis()
 
         // A track the player screen already has lyrics for, one played again
         // say, gets them on the lock screen without waiting for the lookup.
@@ -253,6 +254,7 @@ internal class ServiceLyrics(
             lines = lines.takeIf { AppSettings.syncedLyrics.value && !inCar() },
             positionMs = pos,
             artist = currentSong.artist,
+            offsetMs = AppSettings.lyricsOffsetMs.value,
         )
 
         val wanted = MediaMetadata.Builder()
@@ -339,8 +341,9 @@ internal class ServiceLyrics(
  * with a note, or [artist] before the first line, in an instrumental gap, and
  * when there are no synced [lines] at all.
  */
-internal fun lyricSubtitle(lines: List<LyricLine>?, positionMs: Long, artist: String): String {
-    if (lines.isNullOrEmpty()) return artist
-    val line = lines.getOrNull(lines.indexOfLast { it.timeMs <= positionMs })
+internal fun lyricSubtitle(lines: List<LyricLine>?, positionMs: Long, artist: String, offsetMs: Int = 0): String {
+    if (lines.isNullOrEmpty() || lines.none { it.isTimed && !it.isGap }) return artist
+    val lyricPosition = positionMs - offsetMs
+    val line = lines.getOrNull(lines.indexOfLast { it.timeMs <= lyricPosition })
     return if (line != null && !line.isGap && line.text.isNotBlank()) "♪ ${line.text}" else artist
 }

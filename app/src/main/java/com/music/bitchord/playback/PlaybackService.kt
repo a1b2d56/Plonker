@@ -661,12 +661,6 @@ class PlaybackService : MediaLibraryService() {
                 partySync?.onLocalIntent()
             }
             autoplay.reload()
-            lyrics.load()
-            sponsorBlock.onMediaItemTransition(mediaItem?.mediaId)
-            if (exoPlayer.isPlaying) {
-                lyrics.startTicker()
-                sponsorBlock.startTicker()
-            }
             refreshCustomLayouts()
         }
 
@@ -1651,6 +1645,8 @@ class PlaybackService : MediaLibraryService() {
     ) {
         val exoPlayer = player ?: return
         if (mediaItem == null || exoPlayer.mediaItemCount <= 0) {
+            lyrics.load()
+            sponsorBlock.onMediaItemTransition(null)
             currentAudioInputFormat = null
             NerdStats.onTrackTransition(null)
             nerdStats.onTrackTransition()

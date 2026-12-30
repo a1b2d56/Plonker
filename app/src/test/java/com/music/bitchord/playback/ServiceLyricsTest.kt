@@ -32,5 +32,16 @@ class ServiceLyricsTest {
     fun `the artist with no synced lyrics`() {
         assertEquals("Artist", lyricSubtitle(null, 6_000L, "Artist"))
         assertEquals("Artist", lyricSubtitle(emptyList(), 6_000L, "Artist"))
+        val plain = listOf(LyricLine(0, "First"), LyricLine(0, "Last"))
+        assertEquals("Artist", lyricSubtitle(plain, 6_000L, "Artist"))
+    }
+
+    @Test
+    fun notificationRespectsTimingAdjustmentsIncludingASyncedFirstLineAtZero() {
+        val fromStart = listOf(LyricLine(0, "Start")) + lines
+        assertEquals("Artist", lyricSubtitle(fromStart, 200, "Artist", offsetMs = 500))
+        assertEquals("♪ Start", lyricSubtitle(fromStart, 500, "Artist", offsetMs = 500))
+        assertEquals("♪ First line", lyricSubtitle(lines, 4_500, "Artist", offsetMs = -500))
+        assertEquals("Artist", lyricSubtitle(lines, 9_500, "Artist", offsetMs = 500))
     }
 }
