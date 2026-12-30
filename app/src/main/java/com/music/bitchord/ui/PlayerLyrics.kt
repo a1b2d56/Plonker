@@ -1,0 +1,180 @@
+package com.music.bitchord.ui
+
+import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.lyrics.LyricsSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+
+/** Duration can arrive after the song, including while reading embedded lyrics. */
+internal data class LyricsLookupKey(
+    val videoId: String,
+    val sources: Set<LyricsSource>,
+    val order: List<LyricsSource>,
+    val prioritizeSyllableSync: Boolean,
+    val title: String,
+    val artist: String,
+    val album: String?,
+    val localUri: String?,
+)
+
+internal class LyricsProviderEvents(
+    val started: (LyricsSource) -> Unit,
+    val finished: (LyricsSource, LyricsRepository.Result?) -> Unit,
+    val cancelled: (LyricsSource) -> Unit,
+)
+
+private suspend fun fetchPlayerLyrics(
+    key: LyricsLookupKey,
+    durationMs: Long,
+    manual: LyricsSource?,
+    events: LyricsProviderEvents,
+) = LyricsRepository.lyrics(
+    videoId = key.videoId,
+    title = key.title,
+    artist = key.artist,
+    durationMs = durationMs,
+    album = key.album,
+    sources = manual?.let { setOf(it) } ?: key.sources,
+    order = manual?.let { listOf(it) } ?: key.order,
+    prioritizeSyllableSync = manual == null && key.prioritizeSyllableSync,
+    rememberMisses = manual == null,
+    onSourceStarted = events.started,
+    onSourceResult = events.finished,
+    onSourceCancelled = events.cancelled,
+)
+
+/** Provider jobs call back from IO. Only the current track's main scope may update the player. */
+internal class PlayerLyrics(
+    private val scope: CoroutineScope,
+    private val embedded: suspend (String) -> List<LyricLine>?,
+    private val publish: (LyricsLookupKey?, List<LyricLine>?) -> Unit,
+    private val fetch: suspend (LyricsLookupKey, Long, LyricsSource?, LyricsProviderEvents) -> LyricsRepository.Result? =
+        ::fetchPlayerLyrics,
+) {
+    private val initialStates = LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
+    private val _states = MutableStateFlow(initialStates)
+    val states = _states.asStateFlow()
+    private val _lines = MutableStateFlow<List<LyricLine>?>(null)
+    val lines = _lines.asStateFlow()
+    private val _source = MutableStateFlow<LyricsSource?>(null)
+    val source = _source.asStateFlow()
+    private val _checked = MutableStateFlow(false)
+    val checked = _checked.asStateFlow()
+    private var current: Session? = null
+
+    fun load(key: LyricsLookupKey?, durationMs: Long) {
+        if (current?.key != key) {
+            current?.work?.cancel()
+            current = null
+            _lines.value = null
+            _source.value = null
+            _states.value = initialStates
+            publish(null, null)
+            if (key != null) {
+                val session = Session(key)
+                current = session
+                _checked.value = key.sources.isEmpty()
+                if (key.sources.isNotEmpty()) session.start()
+            }
+        }
+        if (key == null) _checked.value = true
+        if (durationMs > 0) current?.duration?.complete(durationMs)
+    }
+
+    fun select(source: LyricsSource) {
+        if (source.hidden) return
+        current?.select(source)
+    }
+
+    private inner class Session(val key: LyricsLookupKey) {
+        val work = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
+        val duration = CompletableDeferred<Long>()
+        private val hits = mutableMapOf<LyricsSource, LyricsRepository.Result>()
+        private val manual = mutableSetOf<LyricsSource>()
+        private var selected: LyricsSource? = null
+
+        fun start() {
+            work.launch {
+                val local = key.localUri?.let { embedded(it) }
+                ensureActive()
+                if (!local.isNullOrEmpty()) {
+                    if (selected !in hits) show(null, local)
+                    return@launch
+                }
+                val automatic = fetch(key, duration.await(), null, events(automatic = true))
+                ensureActive()
+                val result = hits[selected] ?: automatic
+                if (result != null) show(result.source, result.lines)
+                _checked.value = true
+            }
+        }
+
+        fun select(source: LyricsSource) {
+            if (_states.value[source] == LyricsProviderState.NOT_FOUND) return
+            selected = source
+            hits[source]?.let {
+                show(it.source, it.lines)
+                return
+            }
+            if (_states.value[source] != LyricsProviderState.FETCHING) request(source)
+        }
+
+        private fun request(source: LyricsSource) {
+            if (!manual.add(source)) return
+            setState(source, LyricsProviderState.FETCHING)
+            work.launch {
+                try {
+                    fetch(key, duration.await(), source, events(automatic = false))
+                } finally {
+                    manual.remove(source)
+                }
+            }
+        }
+
+        private fun setState(source: LyricsSource, state: LyricsProviderState) {
+            _states.value = _states.value + (source to state)
+        }
+
+        private fun events(automatic: Boolean) = LyricsProviderEvents(
+            started = { source ->
+                work.launch {
+                    if (source !in hits) setState(source, LyricsProviderState.FETCHING)
+                }
+            },
+            finished = { source, result ->
+                work.launch {
+                    if (result != null) {
+                        hits[source] = result
+                        setState(source, LyricsProviderState.FOUND)
+                        if (selected == source) show(source, result.lines)
+                    } else if (source !in hits && (!automatic || source !in manual)) {
+                        setState(source, LyricsProviderState.NOT_FOUND)
+                    }
+                }
+            },
+            cancelled = { source ->
+                work.launch {
+                    if (source in hits || (automatic && source in manual)) return@launch
+                    setState(source, LyricsProviderState.NOT_FETCHED)
+                    // If the priority race cancelled a source the user tapped, ask it once directly.
+                    if (automatic && selected == source) request(source)
+                }
+            },
+        )
+
+        private fun show(source: LyricsSource?, lines: List<LyricLine>) {
+            _lines.value = lines
+            _source.value = source
+            _checked.value = true
+            publish(key, lines)
+        }
+    }
+}

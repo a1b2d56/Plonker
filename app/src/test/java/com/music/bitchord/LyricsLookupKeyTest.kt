@@ -1,7 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.ui.lyricsLookupKey
+import com.music.bitchord.ui.LyricsLookupKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -12,11 +12,19 @@ class LyricsLookupKeyTest {
     private val order = listOf(LyricsSource.LRCLIB, LyricsSource.GENIUS)
 
     private fun key(order: List<LyricsSource> = this.order, prioritize: Boolean = false) =
-        lyricsLookupKey("abcdefghijk", sources, order, prioritize)
+        LyricsLookupKey("abcdefghijk", sources, order, prioritize, "Title", "Artist", null, null)
 
     @Test
     fun `the same track under the same settings is not looked up twice`() {
         assertEquals(key(), key())
+    }
+
+    @Test
+    fun localFileAndCorrectedMetadataAreNewLookups() {
+        assertNotEquals(key(), key().copy(localUri = "content://media/1"))
+        assertNotEquals(key(), key().copy(title = "Corrected"))
+        assertNotEquals(key(), key().copy(artist = "Corrected"))
+        assertNotEquals(key(), key().copy(album = "Live"))
     }
 
     @Test

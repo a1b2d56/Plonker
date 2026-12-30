@@ -59,6 +59,10 @@ object OriginOsMusicCard {
     private val _playerLyrics = MutableStateFlow<PlayerLyrics?>(null)
     val playerLyrics: StateFlow<PlayerLyrics?> = _playerLyrics.asStateFlow()
 
+    fun clearPlayerLyrics() {
+        _playerLyrics.value = null
+    }
+
     fun publishPlayerLyrics(title: String, artist: String, videoId: String?, lines: List<LyricLine>) {
         _playerLyrics.value = PlayerLyrics(trackKeyOf(title, artist, videoId), lines)
     }

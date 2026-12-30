@@ -42,6 +42,7 @@ import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.toggleAutoplay
 import com.music.bitchord.playback.toggleShuffle
 import com.music.bitchord.ui.MainViewModel
+import com.music.bitchord.ui.ObservePlayerLyrics
 import com.music.bitchord.ui.tv.dialogs.TvSongActionMenuDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,6 +80,7 @@ fun TvNowPlayingScreen(
     modifier: Modifier = Modifier,
 ) {
     val song = playerState.song
+    ObservePlayerLyrics(viewModel, song, playerState.durationMs)
     if (song == null) {
         BackHandler(onBack = onBack)
         TvNothingPlaying(onBrowse = onBack, modifier = modifier)
@@ -104,16 +106,6 @@ fun TvNowPlayingScreen(
     val shuffle by com.music.bitchord.playback.QueueShuffle.enabled.collectAsState()
     val autoplay by AppSettings.autoplay.collectAsState()
     val playerStyle by TvSettings.tvPlayerStyle.collectAsState()
-
-    LaunchedEffect(song.videoId, durationMs) {
-        viewModel.loadLyrics(
-            videoId = song.videoId,
-            title = song.title,
-            artist = song.artist,
-            durationMs = durationMs.coerceAtLeast(0L),
-            album = song.albumName,
-        )
-    }
 
     var lyricsHidden by rememberSaveable { mutableStateOf(false) }
     val hasLyrics = !lyrics.isNullOrEmpty()
