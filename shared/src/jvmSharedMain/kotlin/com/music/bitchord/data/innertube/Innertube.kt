@@ -744,24 +744,27 @@ object Innertube {
         put("params", Base64.getEncoder().encodeToString(bytes))
     }
 
+    private suspend fun postSearch(
+        anonymous: Boolean,
+        endpoint: String = "search",
+        query: Map<String, String> = emptyMap(),
+        body: JsonObjectBuilder.() -> Unit,
+    ): JsonObject = if (anonymous) {
+        postMusicAnonymous(endpoint, query = query, region = searchRegion, bodyExtras = body)
+    } else {
+        postMusic(endpoint, query = query, region = searchRegion, bodyExtras = body)
+    }
+
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =
-        if (anonymous) {
-            postMusicAnonymous("search", region = searchRegion) {
-                put("query", query)
-                params?.let { put("params", it) }
-            }
-        } else {
-            postMusic("search", region = searchRegion) {
-                put("query", query)
-                params?.let { put("params", it) }
-            }
+        postSearch(anonymous) {
+            put("query", query)
+            params?.let { put("params", it) }
         }
 
-    /** The next page of a filtered search result. */
-    suspend fun searchContinuation(token: String): JsonObject = postMusic(
-        endpoint = "search",
+    /** Continuation tokens belong to the same session mode as the first page. */
+    suspend fun searchContinuation(token: String, anonymous: Boolean): JsonObject = postSearch(
+        anonymous = anonymous,
         query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-        region = searchRegion,
     ) {
         put("continuation", token)
     }
@@ -775,25 +778,9 @@ object Innertube {
      * no shelves, thumbnails or playback endpoints in it, which is what makes
      * it affordable per keystroke where a search is not.
      */
-    suspend fun searchSuggestions(input: String): JsonObject =
-        postMusic("music/get_search_suggestions", region = searchRegion) {
+    suspend fun searchSuggestions(input: String, anonymous: Boolean): JsonObject =
+        postSearch(anonymous, endpoint = "music/get_search_suggestions") {
             put("input", input)
-        }
-
-    /**
-     * Live media results for the typeahead phase — same shape as [search] but
-     * deliberately unauthenticated so YouTube Music does not log each debounced
-     * keystroke to the account's server-side search history.
-     *
-     * The regular [search] endpoint records every call against the signed-in
-     * account, which turns a slow typist's intermediate queries ("P", "Pe",
-     * "Perf…") into polluting history entries.  By omitting the session cookie
-     * here we still get full search results (tracks, artists, albums) but they
-     * land as anonymous lookups that don't touch the user's account history.
-     */
-    suspend fun searchTypeahead(query: String): JsonObject =
-        postMusicAnonymous("search", region = searchRegion) {
-            put("query", query)
         }
 
     /** The stats endpoints a player response nominates for one playback. */
@@ -1321,12 +1308,14 @@ object Innertube {
         clientId: String = WEB_REMIX_CLIENT_ID,
         clientName: String = "WEB_REMIX",
         clientVersion: String = webRemixVersion,
+        query: Map<String, String> = emptyMap(),
         bodyExtras: JsonObjectBuilder.() -> Unit,
     ): JsonObject {
         return withRetry {
             client.post("$MUSIC_BASE/$endpoint") {
                 contentType(ContentType.Application.Json)
                 parameter("prettyPrint", "false")
+                query.forEach { (key, value) -> parameter(key, value) }
                 header("X-Origin", MUSIC_ORIGIN)
                 header("Origin", MUSIC_ORIGIN)
                 header("Referer", "$MUSIC_ORIGIN/")
