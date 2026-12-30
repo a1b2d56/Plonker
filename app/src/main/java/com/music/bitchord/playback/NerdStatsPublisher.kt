@@ -314,9 +314,9 @@ internal class NerdStatsPublisher(
                 Pair(liveMeasuredKbps, TelemetryProvenance.MEASURED)
             localReading != null ->
                 Pair(localReading.kbps, localReading.provenance)
-            !isLossless && dsd == null && (format?.averageBitrate ?: 0) > 0 ->
+            !isLossless && (format?.averageBitrate ?: 0) > 0 ->
                 Pair((format!!.averageBitrate + 500) / 1000, TelemetryProvenance.AUTHORITATIVE)
-            !isLossless && dsd == null && (format?.bitrate ?: 0) > 0 ->
+            !isLossless && (format?.bitrate ?: 0) > 0 ->
                 Pair((format!!.bitrate + 500) / 1000, TelemetryProvenance.AUTHORITATIVE)
             dsd == null && isRawPcm && pcmDataRate != null ->
                 Pair(pcmDataRate, TelemetryProvenance.DERIVED)
