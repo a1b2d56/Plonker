@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -164,9 +165,10 @@ internal fun TopPicksShelf(
     onLongPress: ((TopPick) -> Unit)?,
 ) {
     val rowState = rememberLazyListState()
-    // Which cards turned out to have a clip, by index, and which one plays.
-    val hasClip = remember(picks) { mutableStateMapOf<Int, Boolean>() }
-    var owner by remember(picks) { mutableIntStateOf(-1) }
+    // Each indexed card registers its clip until disposal. Replacing this map
+    // when an unrelated pick updates loses registrations for cards still on screen.
+    val hasClip = remember { mutableStateMapOf<Int, Boolean>() }
+    var owner by remember { mutableIntStateOf(-1) }
     // Handed on only once a swipe has come to rest: passing it card to card
     // mid-swipe would start a decoder for every card the row slid past.
     LaunchedEffect(rowState, hasClip) {
@@ -542,7 +544,9 @@ private fun CardMotion(
     if (source == null || !LocalArtworkImages.current) return
     // Looked up whether or not the clip may play yet, so the answer is to hand
     // when it may, and the row knows which cards have one to give the slot to.
-    val clip by produceState<CanvasArtwork?>(null, source.key) { value = source.lookup() }
+    val clip by key(source.key) {
+        produceState<CanvasArtwork?>(null) { value = source.lookup() }
+    }
     val slot = LocalClipSlot.current
     val reportFound by rememberUpdatedState(slot?.onClipFound)
     val found = clip != null

@@ -142,9 +142,8 @@ private fun dayMixPick(shelves: List<HomeShelf>, viewModel: MainViewModel): TopP
         }
     }
     val candidates = remember(shelves) { shelves.take(DayMix.MAX_SHELVES) }
-    val generation = remember(candidates, window) { Any() }
-    val songs by key(generation) {
-        produceState(emptyList<Song>(), ratings, skips) {
+    val songs by key(window) {
+        produceState(emptyList<Song>(), candidates, ratings, skips) {
             value = withContext(Dispatchers.Default) { window.queue(candidates, ratings, skips.forMix(window)) }
         }
     }
@@ -233,7 +232,12 @@ fun HomeTab(
     val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val chip = selectedHomeChip.takeUnless { offline }
     val dayMix = if (!offline && !hideTopPicks && chip == null && visibleHomeState is UiState.Success) {
-        dayMixPick(visibleHomeState.data, viewModel)
+        // Keep the card in place during paging, but drop it immediately for a new listener or filter.
+        val accountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
+        val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+        key(accountId, profileId, hideRecents, hideExplicit, hideHomeVideos, aiChannels, recommendationVersion) {
+            dayMixPick(visibleHomeState.data, viewModel)
+        }
     } else null
     val picks = remember(topPicks, dayMix) {
         if (dayMix == null) topPicks else topPicks.orEmpty().toMutableList().apply {
