@@ -81,7 +81,7 @@ fun TvSearchScreen(
     val filter by viewModel.filter.collectAsState()
     val history by viewModel.searchHistory.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
-    val loadingMore by viewModel.searchLoadingMore.collectAsState()
+    val paging by viewModel.searchPaging.collectAsState()
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
@@ -127,14 +127,16 @@ fun TvSearchScreen(
 
     val results = (resultsState as? UiState.Success)?.data
     val deduped = remember(results) { results?.deduplicated().orEmpty() }
-    if (results != null && filter != SearchFilter.ALL) {
+    if (results != null && paging is UiState.Success && (filter != SearchFilter.ALL || results.isEmpty())) {
         val nearEnd by remember(listState) {
             derivedStateOf {
-                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                last >= listState.layoutInfo.totalItemsCount - 3
+                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                last != null && last >= listState.layoutInfo.totalItemsCount - 3
             }
         }
-        LaunchedEffect(nearEnd, results.size) { if (nearEnd) viewModel.loadMoreSearchResults() }
+        LaunchedEffect(nearEnd, paging, results.size) {
+            if (nearEnd || results.isEmpty()) viewModel.loadMoreSearchResults()
+        }
     }
 
     LazyColumn(
@@ -224,24 +226,34 @@ fun TvSearchScreen(
             is UiState.Error -> item(key = "error") {
                 TvErrorState(message = state.message, onRetry = viewModel::submitSearch, modifier = Modifier.height(256.dp))
             }
-            is UiState.Success -> if (deduped.isEmpty()) {
-                item(key = "empty") {
-                    TvEmptyState(
-                        title = "No Results",
-                        message = "Nothing matched “$query”. Check the spelling or try other words.",
-                        modifier = Modifier.height(256.dp),
-                    )
+            is UiState.Success -> {
+                if (deduped.isEmpty() && paging == null) {
+                    item(key = "empty") {
+                        TvEmptyState(
+                            title = "No Results",
+                            message = "Nothing matched “$query”. Check the spelling or try other words.",
+                            modifier = Modifier.height(256.dp),
+                        )
+                    }
+                } else if (filter == SearchFilter.ALL) {
+                    groupedResults(deduped, playResult, openBrowse, onSongMenu = { menuSong = it })
+                } else {
+                    filteredResults(deduped, playResult, openBrowse, onSongMenu = { menuSong = it })
                 }
-            } else if (filter == SearchFilter.ALL) {
-                groupedResults(deduped, playResult, openBrowse, onSongMenu = { menuSong = it })
-            } else {
-                filteredResults(deduped, playResult, openBrowse, onSongMenu = { menuSong = it })
-                if (loadingMore) {
-                    item(key = "more") {
+                when (val page = paging) {
+                    UiState.Loading -> item(key = "more") {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             TvActivityIndicator()
                         }
                     }
+                    is UiState.Error -> item(key = "retry") {
+                        TvErrorState(
+                            message = page.message,
+                            onRetry = { viewModel.loadMoreSearchResults(retry = true) },
+                            modifier = Modifier.height(256.dp),
+                        )
+                    }
+                    else -> Unit
                 }
             }
         }

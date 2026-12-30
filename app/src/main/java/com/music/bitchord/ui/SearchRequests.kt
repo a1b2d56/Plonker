@@ -1,8 +1,15 @@
 package com.music.bitchord.ui
 
 import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.UiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
+
+internal fun UiState<Int>?.canLoadSearchPage(retry: Boolean): Boolean = when (this) {
+    is UiState.Success -> !retry
+    is UiState.Error -> retry
+    UiState.Loading, null -> false
+}
 
 /** Separate anonymous and account results, including any continuation tokens. */
 internal data class SearchKey(val query: String, val filter: SearchFilter, val anonymous: Boolean) {

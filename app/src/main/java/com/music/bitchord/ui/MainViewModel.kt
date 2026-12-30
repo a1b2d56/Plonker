@@ -262,8 +262,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _filter = MutableStateFlow(SearchFilter.ALL)
     val filter: StateFlow<SearchFilter> = _filter.asStateFlow()
 
-    private val _searchLoadingMore = MutableStateFlow(false)
-    val searchLoadingMore: StateFlow<Boolean> = _searchLoadingMore.asStateFlow()
+    /** Ready page number advances even for duplicate-only pages. Null means no next page. */
+    private val _searchPaging = MutableStateFlow<UiState<Int>?>(null)
+    val searchPaging: StateFlow<UiState<Int>?> = _searchPaging.asStateFlow()
 
     /** Increments once per first-page request so the UI can reset its list. */
     private val _searchScrollReset = MutableStateFlow(0)
@@ -331,14 +332,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val searchRequests = SearchRequests()
 
-    private data class SearchCacheEntry(
-        val rows: List<SearchResult>,
-        val continuation: String?,
-    )
+    private data class SearchSession(val request: SearchRequests.Submit, val page: YtMusicRepository.SearchPage)
 
-    private data class SearchSession(val request: SearchRequests.Submit, val continuation: String?)
-
-    private val searchCache = LruCache<SearchKey, SearchCacheEntry>(SEARCH_CACHE_ENTRIES)
+    private val searchCache = LruCache<SearchKey, YtMusicRepository.SearchPage>(SEARCH_CACHE_ENTRIES)
     private var searchSession: SearchSession? = null
 
     /** Synced lyrics for whatever is playing; null while unknown or absent. */
@@ -2460,7 +2456,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetSearch() {
         searchRequests.clear()
         searchSession = null
-        _searchLoadingMore.value = false
+        _searchPaging.value = null
         _results.value = null
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
@@ -2520,7 +2516,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (_searchSource.value) {
             SearchSource.LIBRARY -> Unit
             SearchSource.ADDONS -> runAddonSearch(_query.value.trim())
-            SearchSource.YOUTUBE -> runSearch(recordHistory = !AppSettings.pauseSearchHistory.value)
+            SearchSource.YOUTUBE -> runSearch(recordHistory = _signedIn.value && !AppSettings.pauseSearchHistory.value)
         }
     }
 
@@ -2626,48 +2622,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@collectLatest
             }
             val exact = searchCache.get(key)
-            val cached = exact?.rows ?: prefixMatch(key)
-            _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
             // A deliberate signed-in submission still needs to reach the server.
             if (exact != null && key.anonymous) {
-                searchSession = SearchSession(request, exact.continuation)
+                publishSearchPage(request, exact)
                 return@collectLatest
             }
-
+            val cached = exact?.rows ?: prefixMatch(key)
+            _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
             val result = YtMusicRepository.searchPage(key.query, key.filter, key.anonymous)
             if (!searchRequests.isCurrent(request)) return@collectLatest
-            _results.value = result.fold(
-                onSuccess = { page -> published(page, request) },
-                onFailure = { failure -> UiState.Error(failure.friendly()) },
+            result.fold(
+                onSuccess = { page -> publishSearchPage(request, page) },
+                onFailure = { failure -> _results.value = UiState.Error(failure.friendly()) },
             )
         }
     }
 
-    /**
-     * Continues the visible search only when the list reaches its end. This is
-     * deliberately separate from the first-page request: waiting for every
-     * continuation was the reason a search sat on a spinner for seconds.
-     */
-    fun loadMoreSearchResults() {
+    /** Only an explicit retry can reissue a failed request while the list is still at the end. */
+    fun loadMoreSearchResults(retry: Boolean = false) {
         val session = searchSession ?: return
-        val token = session.continuation ?: return
-        if (_searchLoadingMore.value) return
-        _searchLoadingMore.value = true
+        val token = session.page.nextToken ?: return
+        if (!_searchPaging.value.canLoadSearchPage(retry)) return
+        _searchPaging.value = UiState.Loading
         viewModelScope.launch {
             val key = session.request.key
-            try {
-                val next = YtMusicRepository.searchContinuation(token, key.filter, key.anonymous)
-                if (!searchRequests.isCurrent(session.request)) return@launch
-                next.onSuccess { page ->
-                    val current = (_results.value as? UiState.Success)?.data.orEmpty()
-                    val merged = (current + page.rows).distinctBy(::searchResultKey)
-                    searchCache.put(key, SearchCacheEntry(merged, page.continuation))
-                    searchSession = session.copy(continuation = page.continuation)
-                    _results.value = UiState.Success(merged)
-                }
-            } finally {
-                if (searchRequests.isCurrent(session.request)) _searchLoadingMore.value = false
-            }
+            val next = YtMusicRepository.searchContinuation(token, key.filter, key.anonymous)
+            if (!searchRequests.isCurrent(session.request)) return@launch
+            next.fold(
+                onSuccess = { page -> publishSearchPage(session.request, session.page.append(page)) },
+                onFailure = { failure -> _searchPaging.value = UiState.Error(failure.friendly()) },
+            )
         }
     }
 
@@ -2692,22 +2676,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun published(
-        page: YtMusicRepository.SearchPage,
-        request: SearchRequests.Submit,
-    ): UiState<List<SearchResult>> {
-        val rows = page.rows
-        if (rows.isEmpty()) return UiState.Error(text(R.string.no_results))
-        searchCache.put(request.key, SearchCacheEntry(rows, page.continuation))
-        searchSession = SearchSession(request, page.continuation)
-        prefetchTopResult(rows)
-        return UiState.Success(rows)
-    }
-
-    private fun searchResultKey(row: SearchResult): String = when (row) {
-        is SearchResult.TopTrack -> "v:${row.song.videoId}"
-        is SearchResult.Track -> "v:${row.song.videoId}"
-        is SearchResult.Browse -> "b:${row.item.browseId}"
+    private fun publishSearchPage(request: SearchRequests.Submit, page: YtMusicRepository.SearchPage) {
+        if (page.rows.isEmpty() && page.nextToken == null) {
+            searchCache.remove(request.key)
+            searchSession = null
+            _searchPaging.value = null
+            _results.value = UiState.Error(text(R.string.no_results))
+            return
+        }
+        searchCache.put(request.key, page)
+        searchSession = SearchSession(request, page)
+        _results.value = UiState.Success(page.rows)
+        _searchPaging.value = page.nextToken?.let { UiState.Success(page.pageNumber) }
+        if (page.pageNumber == 1) prefetchTopResult(page.rows)
     }
 
     /**

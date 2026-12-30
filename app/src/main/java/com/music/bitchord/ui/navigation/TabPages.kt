@@ -477,7 +477,7 @@ fun SearchTab(
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
     val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
-    val results = remember(loadedResults, hideExplicit, aiChannels, recommendationVersion) {
+    val filteredResults = remember(loadedResults, hideExplicit, aiChannels, recommendationVersion) {
         val loaded = loadedResults as? UiState.Success
         val channels = aiChannels
         val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
@@ -491,7 +491,11 @@ fun SearchTab(
             UiState.Success(rows)
         }
     }
-    val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
+    val searchPaging by viewModel.searchPaging.collectAsStateWithLifecycle()
+    // Filters may hide an entire page. Let paging continue until the last token is consumed.
+    val results = if (filteredResults is UiState.Success && filteredResults.data.isEmpty() && searchPaging == null) {
+        UiState.Error(stringResource(R.string.no_results))
+    } else filteredResults
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
     val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -537,7 +541,7 @@ fun SearchTab(
             isPlaying = player.isPlaying,
             onFilterChange = viewModel::onFilterChange,
             results = results,
-            loadingMore = searchLoadingMore,
+            paging = searchPaging,
             onLoadMore = viewModel::loadMoreSearchResults,
             listState = searchListState,
             scrollResetTrigger = searchScrollReset,

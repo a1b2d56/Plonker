@@ -358,11 +358,37 @@ object YtMusicRepository {
                 .firstOrNull()
         }
 
-    /** One page of a search response, with the token for its next page if present. */
+    /** Keep the used tokens with the rows so restoring a cached search cannot restart a cycle. */
     data class SearchPage(
         val rows: List<SearchResult>,
         val continuation: String?,
-    )
+        private val consumed: Set<String> = emptySet(),
+    ) {
+        val nextToken: String? = continuation?.takeIf { it.isNotBlank() && it !in consumed }
+        val pageNumber: Int get() = consumed.size + 1
+
+        fun append(next: SearchPage): SearchPage {
+            val token = nextToken ?: return this
+            val merged = (rows + next.rows).distinctBy { it.identityKey() }
+            return SearchPage(merged, next.continuation, consumed + token)
+        }
+    }
+
+    /** Only one promoted card has a place in the UI. Other cards are playable song rows. */
+    internal fun InnertubeParser.SearchPage.toResults(promoteTop: Boolean): SearchPage {
+        var promoted = false
+        val results = rows.distinctBy { it.identityKey() }.map { row ->
+            when {
+                row !is SearchResult.TopTrack -> row
+                !promoteTop || promoted -> SearchResult.Track(row.song)
+                else -> {
+                    promoted = true
+                    row
+                }
+            }
+        }
+        return SearchPage(results, continuation)
+    }
 
     /**
      * Fetches only the first search page. Publishing it immediately keeps the
@@ -374,9 +400,7 @@ object YtMusicRepository {
             InnertubeParser.parseSearchPage(
                 Innertube.search(query, filter.params, anonymous),
                 includeVideos = filter == SearchFilter.VIDEOS,
-            ).let { page ->
-                SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
-            }
+            ).toResults(promoteTop = filter == SearchFilter.ALL)
         }
 
     /** Fetches the next page of a search only when the result list needs it. */
@@ -388,9 +412,7 @@ object YtMusicRepository {
         InnertubeParser.parseSearchPage(
             Innertube.searchContinuation(token, anonymous),
             includeVideos = filter == SearchFilter.VIDEOS,
-        ).let { page ->
-            SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
-        }
+        ).toResults(promoteTop = false)
     }
 
     /**

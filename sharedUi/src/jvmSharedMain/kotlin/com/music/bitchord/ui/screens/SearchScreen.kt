@@ -106,8 +106,8 @@ fun SearchScreen(
     isPlaying: Boolean,
     onFilterChange: (SearchFilter) -> Unit,
     results: UiState<List<SearchResult>>?,
-    loadingMore: Boolean,
-    onLoadMore: () -> Unit,
+    paging: UiState<Int>?,
+    onLoadMore: (retry: Boolean) -> Unit,
     listState: LazyListState,
     scrollResetTrigger: Int,
     focusRequested: Boolean,
@@ -209,14 +209,15 @@ fun SearchScreen(
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
-    LaunchedEffect(listState, results, loadingMore, searchingLibrary, searchingAddons) {
-        if (results !is UiState.Success || searchingLibrary || searchingAddons) return@LaunchedEffect
+    LaunchedEffect(listState, results, paging, searchingLibrary, searchingAddons, suggesting) {
+        if (results !is UiState.Success || paging !is UiState.Success ||
+            searchingLibrary || searchingAddons || suggesting
+        ) return@LaunchedEffect
         snapshotFlow {
             val layout = listState.layoutInfo
-            (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
-        }.collect { (lastVisible, total) ->
-            if (!loadingMore && total > 0 && lastVisible >= total - 4) onLoadMore()
-        }
+            val last = layout.visibleItemsInfo.lastOrNull()?.index
+            results.data.isEmpty() || (last != null && last >= layout.totalItemsCount - 4)
+        }.collect { nearEnd -> if (nearEnd) onLoadMore(false) }
     }
     Column(modifier = modifier.fillMaxSize()) {
         // Search field and filter tabs stay fixed at the top, outside the
@@ -443,12 +444,20 @@ fun SearchScreen(
                             }
                         }
                     }
-                    if (loadingMore) {
+                    if (paging is UiState.Loading) {
                         songListSkeleton(
                             count = 3,
                             keyPrefix = "skeleton:search:more",
                             circular = filter == SearchFilter.ARTISTS,
                         )
+                    } else if (paging is UiState.Error) {
+                        item(key = "search:retry") {
+                            MessageState(
+                                message = paging.message,
+                                actionLabel = stringResource(Res.string.retry),
+                                onAction = { onLoadMore(true) },
+                            )
+                        }
                     }
                 }
             }
