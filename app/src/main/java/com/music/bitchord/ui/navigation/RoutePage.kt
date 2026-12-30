@@ -80,6 +80,7 @@ class AppOverlayState {
     var showSpotifyLogin by mutableStateOf(false)
     var showTidalLogin by mutableStateOf(false)
     var showMonochromeEditor by mutableStateOf(false)
+    var showAutomaticLossless by mutableStateOf(false)
     var showBedsideMode by mutableStateOf(false)
 
     /** What the playlist tags sheet is open on, or null when it is shut. */
@@ -309,7 +310,7 @@ fun RoutePage(
                 onEditSmb = { showSmbEditor = true },
                 onEditJellyfin = { showJellyfinEditor = true },
                 onEditSubsonic = { showSubsonicEditor = true },
-                onEditMonochrome = { showMonochromeEditor = true },
+                onManageLossless = { showAutomaticLossless = true },
                 onConfirmJioSaavn = { confirmJioSaavn = true },
             )
         } else if (pageRoute == AppRoute.Downloads) {

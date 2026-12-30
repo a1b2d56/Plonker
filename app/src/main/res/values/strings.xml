@@ -882,9 +882,12 @@
     <string name="playback_speed">Playback speed</string>
     <string name="playback_speed_normal">Normal (1.0×)</string>
     <string name="playback_speed_reset">Reset to 1.0×</string>
-    <string name="sources_no_lossless">No lossless source enabled. Add an addon for lossless playback.</string>
+    <string name="automatic_lossless_title">Lossless &amp; Hi-Res</string>
+    <string name="source_automatic">Automatic</string>
+    <string name="tidal_update_servers">Auto-update Tidal servers</string>
+    <string name="sources_no_lossless">Turn on Lossless &amp; Hi-Res or add a lossless source.</string>
     <string name="sources_order_footer">Sources above YouTube upgrade matching tracks automatically.</string>
-    <string name="sources_quality_capped">Streaming is transcoded below High quality. Downloads are unaffected.</string>
+    <string name="sources_quality_capped">Lossless streaming is off on this connection. Downloads are unaffected.</string>
     <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
     <string name="enable_jiosaavn">Enable JioSaavn?</string>
     <string name="enable_anyway">Enable anyway</string>

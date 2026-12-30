@@ -714,6 +714,7 @@ private fun BitChordApp(
     var showSpotifyLogin by overlays::showSpotifyLogin
     var showTidalLogin by overlays::showTidalLogin
     var showMonochromeEditor by overlays::showMonochromeEditor
+    var showAutomaticLossless by overlays::showAutomaticLossless
     var showBedsideMode by overlays::showBedsideMode
     var editingTranslatorKey by overlays::editingTranslatorKey
     var showProxyEditor by overlays::showProxyEditor
@@ -4434,6 +4435,20 @@ private fun BitChordApp(
                 onDismiss = { showSubsonicEditor = false },
                 caution = { (url) ->
                     subsonicCleartextWarning.takeIf { com.music.bitchord.data.Cleartext.exposed(url) }
+                },
+            )
+        }
+
+        IosModalContainer(
+            visible = showAutomaticLossless,
+            onDismiss = { showAutomaticLossless = false },
+        ) {
+            com.music.bitchord.ui.screens.AutomaticLosslessAlert(
+                hazeState = hazeState,
+                onDismiss = { showAutomaticLossless = false },
+                onEditMirrors = {
+                    showAutomaticLossless = false
+                    showMonochromeEditor = true
                 },
             )
         }

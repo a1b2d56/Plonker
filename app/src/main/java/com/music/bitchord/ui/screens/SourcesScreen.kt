@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -63,8 +64,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
@@ -80,7 +84,12 @@ import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceHealth
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.tidal.TidalInstances
 import com.music.bitchord.ui.components.AddonEditorAlert
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.AlertScaffold
+import com.music.bitchord.ui.components.LocalAlertDismiss
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -129,8 +138,7 @@ fun SourcesScreen(
     onEditJellyfin: () -> Unit = {},
     /** As [onEditWebDav], for the Navidrome / Subsonic server editor. */
     onEditSubsonic: () -> Unit = {},
-    /** As [onEditWebDav], for custom Monochrome Hi-Res mirrors. */
-    onEditMonochrome: () -> Unit = {},
+    onManageLossless: () -> Unit,
     /** Opens the full-window warning before JioSaavn is opted into. */
     onConfirmJioSaavn: () -> Unit,
     modifier: Modifier = Modifier,
@@ -162,10 +170,13 @@ fun SourcesScreen(
     // was any good, and the only place a manifest that fails validation gets to
     // say why. Except an addon waiting on a lossless output: it is not to be
     // contacted at all until one is connected, and connecting one re-runs this.
-    val probeKey = configs.filter { it.kind.needsServer }
+    // The automatic row is available as long as any of its catalogues can answer.
+    // Opening settings should not contact a bundled server, especially while the group is off.
+    val servers = configs.filter { it.kind.needsServer && !it.isAutomaticLossless }
+    val probeKey = servers
         .joinToString { "${it.id}@${it.baseUrl}@${it.checkValidLossless}" } + "@${losslessOutput.capable}"
     LaunchedEffect(probeKey) {
-        configs.filter { it.kind.needsServer && it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
+        servers.filter { it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
             val source = SourceRegistry.instance(config.id) ?: return@forEach
             health[config.id] = withContext(Dispatchers.IO) {
                 runCatching { source.health() }
@@ -241,8 +252,7 @@ fun SourcesScreen(
             // under a second heading would break the one thing this screen is
             // for.
             val addons = configs.filter { it.kind.isUserAdded }
-            val fixed = configs.filterNot { it.kind.isUserAdded }
-                .sortedBy { it.kind.rank }
+            val fixed = fixedSourceRows(configs)
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
                 { position, config, handle ->
@@ -262,12 +272,8 @@ fun SourcesScreen(
                         needsUpdate = config.needsAddonUpdate,
                         onMetered = metered == true,
                         ceiling = ceiling,
-                        // Anything the user configured is theirs to edit or
-                        // delete. JioSaavn and YouTube have no address to
-                        // change, so a tap on them would open an empty editor.
-                        // Tidal Hi-Fi is sealed: toggle on/off only.
                         onClick = when {
-                            config.kind == SourceKind.HIRES -> ({ onEditMonochrome() })
+                            config.isAutomaticLossless -> onManageLossless
                             config.kind.needsServer && config.kind != SourceKind.TIDAL -> ({ onEditSource(config) })
                             else -> null
                         },
@@ -279,10 +285,10 @@ fun SourcesScreen(
                             null
                         } else {
                             ({ enabled ->
-                                if (config.kind == SourceKind.JIOSAAVN && enabled && !config.enabled) {
-                                    onConfirmJioSaavn()
-                                } else {
-                                    SourceRegistry.setEnabled(config.id, enabled)
+                                when {
+                                    config.isAutomaticLossless -> SourceRegistry.setAutomaticLossless(enabled)
+                                    config.kind == SourceKind.JIOSAAVN && enabled && !config.enabled -> onConfirmJioSaavn()
+                                    else -> SourceRegistry.setEnabled(config.id, enabled)
                                 }
                             })
                         },
@@ -318,12 +324,6 @@ fun SourcesScreen(
             AddSourceRow(
                 onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
             )
-            // Community instances rotate, so the pool refreshes daily from the
-            // curated list — off, and only the primary URL is contacted.
-            if (configs.any { it.kind == SourceKind.TIDAL }) {
-                RowDivider()
-                TidalAutoUpdateRow()
-            }
         }
 
         SettingsGroup(header = stringResource(R.string.remote_libraries)) {
@@ -681,6 +681,66 @@ private fun ReorderableAddons(
  */
 private const val SWAP_THRESHOLD = 0.6f
 
+/** Give the group a single position and reflect its master switch without inventing a playable id. */
+internal fun fixedSourceRows(configs: List<SourceConfig>): List<SourceConfig> {
+    val (group, fixed) = configs.filterNot { it.kind.isUserAdded }.partition { it.isAutomaticLossless }
+    val representative = group.firstOrNull { it.enabled } ?: group.firstOrNull()
+    return (listOfNotNull(representative) + fixed).sortedBy { it.kind.rank }
+}
+
+@Composable
+internal fun AutomaticLosslessAlert(
+    hazeState: HazeState?,
+    onDismiss: () -> Unit,
+    onEditMirrors: () -> Unit,
+) {
+    val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    val autoUpdate by TidalInstances.autoUpdate.collectAsStateWithLifecycle()
+    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
+        val dismiss = LocalAlertDismiss.current ?: onDismiss
+        Text(
+            text = stringResource(R.string.automatic_lossless_title),
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 18.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            configs.filter { it.isAutomaticLossless }.forEach { config ->
+                key(config.id) {
+                    val label = if (config.kind == SourceKind.HIRES) "Monochrome" else config.displayName
+                    LosslessOption(label, config.enabled) { SourceRegistry.setEnabled(config.id, it) }
+                }
+            }
+            LosslessOption(stringResource(R.string.tidal_update_servers), autoUpdate, TidalInstances::setAutoUpdate)
+            AlertRule()
+            AlertAction(label = stringResource(R.string.monochrome_mirrors), onClick = onEditMirrors)
+        }
+        AlertRule()
+        AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = dismiss)
+    }
+}
+
+@Composable
+private fun LosslessOption(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    AlertRule()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        IosSwitch(checked = checked, onCheckedChange = null)
+    }
+}
+
 /**
  * The one row on this screen that adds something rather than describing
  * something.
@@ -690,45 +750,6 @@ private const val SWAP_THRESHOLD = 0.6f
  * row sitting under the numbered ones is the clearest way to say "and you can
  * put another one in here".
  */
-@Composable
-private fun TidalAutoUpdateRow() {
-    val autoUpdate by com.music.bitchord.data.tidal.TidalInstances.autoUpdate
-        .collectAsStateWithLifecycle()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = ROW_INSET, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(Modifier.width(24.dp))
-        Icon(
-            imageVector = SfIcons.Cached,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(ICON_SIZE),
-        )
-        Spacer(Modifier.width(ICON_GAP))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.tidal_auto_update),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = stringResource(R.string.tidal_auto_update_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IosSwitch(
-            checked = autoUpdate,
-            onCheckedChange = {
-                com.music.bitchord.data.tidal.TidalInstances.setAutoUpdate(it)
-            },
-        )
-    }
-}
-
 @Composable
 private fun AddSourceRow(onClick: () -> Unit) {
     Row(
@@ -907,7 +928,7 @@ private fun SourceRow(
                 .alpha(if (dimmed) 0.4f else 1f),
         ) {
             Text(
-                text = config.displayName,
+                text = if (config.isAutomaticLossless) stringResource(R.string.automatic_lossless_title) else config.displayName,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -971,6 +992,7 @@ private fun SourceRow(
                         stringResource(if (onMetered) R.string.mobile_data else R.string.wifi),
                         ceiling.localizedLabel(),
                     )
+                    config.isAutomaticLossless -> stringResource(R.string.source_automatic)
                     else -> config.statusLine(health)
                 },
                 style = MaterialTheme.typography.bodyMedium,
@@ -1052,6 +1074,15 @@ private fun SourceRow(
             }
         }
         Spacer(Modifier.width(8.dp))
+        if (config.isAutomaticLossless) {
+            Icon(
+                imageVector = SfIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+        }
         if (onToggle == null) {
             Text(
                 text = stringResource(R.string.always_on),

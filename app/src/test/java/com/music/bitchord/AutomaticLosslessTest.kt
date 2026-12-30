@@ -3,6 +3,7 @@ package com.music.bitchord
 import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.ui.screens.fixedSourceRows
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +30,22 @@ class AutomaticLosslessTest {
         assertEquals(defaults, upgraded.activeGroup())
         assertTrue(upgraded.single { it.kind == SourceKind.YOUTUBE }.enabled)
         assertFalse(upgraded.single { it.kind == SourceKind.JIOSAAVN }.enabled)
+    }
+
+    @Test
+    fun oneNumberedRowTracksAllProvidersAndKeepsOtherCataloguesSeparate() {
+        val custom = SourceConfig(kind = SourceKind.ADDON, baseUrl = "https://addon.example")
+        val all = init(listOf(custom))
+        val paused = SourceRegistry.withLosslessSelection(all, false)
+        val netease = all.single { it.kind == SourceKind.NETEASE }
+        val onlyNetEase = SourceRegistry.withLosslessSelection(paused, true, netease.id)
+        for (configs in listOf(all, paused, onlyNetEase)) {
+            val rows = fixedSourceRows(configs)
+            assertEquals(3, rows.size)
+            assertTrue(rows.first().isAutomaticLossless)
+            assertEquals(configs.activeGroup().isNotEmpty(), rows.first().enabled)
+            assertEquals(listOf(SourceKind.JIOSAAVN, SourceKind.YOUTUBE), rows.drop(1).map { it.kind })
+        }
     }
 
     @Test
