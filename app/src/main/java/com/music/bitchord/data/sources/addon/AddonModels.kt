@@ -1,5 +1,6 @@
 package com.music.bitchord.data.sources.addon
 
+import com.music.bitchord.data.sources.DolbyAudio
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -235,8 +236,8 @@ data class AddonTrack(
      * rather than the best. See [AddonSource.search][com.music.bitchord.data.sources.AddonSource].
      */
     val isDolbyAtmos: Boolean
-        get() = atmos == true || ATMOS_HINT.containsMatchIn(
-            "$audioQuality ${audioMode.orEmpty()} ${audioModes.joinToString(" ")} $format",
+        get() = atmos == true || DolbyAudio.isImmersive(
+            DolbyAudio.codecIn("$audioQuality ${audioMode.orEmpty()} ${audioModes.joinToString(" ")} $format"),
         )
 
     /** Whether the row names the hi-res tier — Tidal's `HI_RES_LOSSLESS`, `hires-96`, `24-bit`. */
@@ -245,15 +246,6 @@ data class AddonTrack(
 
 /** How a row spells the hi-res lossless tier in its quality label. */
 private val HI_RES_HINT = Regex("""hi[-_ ]?res|24[-_ ]?bit""", RegexOption.IGNORE_CASE)
-
-/**
- * The spellings an addon uses for an immersive mix, in any free-text field.
- *
- * Shared by rows and streams because they are answering the same question with
- * the same vocabulary, and a row recognised as Atmos whose stream is not (or
- * the reverse) is the inconsistency that costs a track its immersive mix.
- */
-private val ATMOS_HINT = Regex("""atmos|dolby|eac3[_-]?joc|ec-?3""", RegexOption.IGNORE_CASE)
 
 // ── Stream ───────────────────────────────────────────────────────────────
 
@@ -443,10 +435,12 @@ data class AddonStream(
             ?: KBPS_LABEL.find(qualityText)?.groupValues?.get(1)?.toIntOrNull()
 
     /** Whether the addon says this is the immersive mix rather than a stereo one. */
-    val isDolbyAtmos: Boolean
-        get() = ATMOS_HINT.containsMatchIn(
-            "$qualityText ${audioMode.orEmpty()} ${audioModes.joinToString(" ")} ${statedCodec.orEmpty()}",
+    val dolbyCodec: String?
+        get() = DolbyAudio.codecIn(
+            "$qualityText ${audioMode.orEmpty()} ${audioModes.joinToString(" ")} ${statedCodec.orEmpty()} ${mimeType.orEmpty()}",
         )
+
+    val isDolbyAtmos: Boolean get() = DolbyAudio.isImmersive(dolbyCodec)
 
     companion object {
         const val HLS = "hls"

@@ -1,5 +1,6 @@
 package com.music.bitchord.data.sources.module
 
+import com.music.bitchord.data.sources.DolbyAudio
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
@@ -51,9 +52,7 @@ data class SpineModule(
     val hasHiRes: Boolean get() = tags.any { it.uppercase(Locale.ROOT).contains("HI-RES") }
 
     val isDolbyAtmos: Boolean
-        get() = tags.any {
-            it.uppercase(Locale.ROOT).contains("ATMOS") || it.uppercase(Locale.ROOT).contains("DOLBY")
-        }
+        get() = tags.any { DolbyAudio.isImmersive(DolbyAudio.codecIn(it)) }
 }
 
 @Serializable

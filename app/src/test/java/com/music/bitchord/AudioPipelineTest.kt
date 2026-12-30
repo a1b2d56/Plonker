@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import android.media.AudioFormat
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.sources.DolbyAudio
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.playback.AudioOutputStatus
 import org.junit.Assert.assertEquals
@@ -152,12 +153,30 @@ class AudioPipelineTest {
     }
 
     @Test
-    fun `AC-4 carries the Dolby Atmos tag like E-AC-3`() {
-        assertTrue(NerdStats.isDolbyAtmosMime("audio/eac3-joc"))
-        assertTrue(NerdStats.isDolbyAtmosMime("audio/eac3"))
-        assertTrue(NerdStats.isDolbyAtmosMime("audio/ac4"))
+    fun `decoder and source agree about immersive formats`() {
+        for (codec in listOf("eac3-joc", "EC3-JOC", "EAC3_JOC", "ac4", "ac-4")) {
+            assertTrue(codec, NerdStats.isDolbyAtmosMime("audio/$codec"))
+            assertTrue(codec, StreamFormat(codec).isDolbyAtmos)
+        }
+        for (codec in listOf("eac3", "EC-3", "E-AC-3", "ec3")) {
+            assertFalse(codec, NerdStats.isDolbyAtmosMime("audio/$codec"))
+            assertFalse(codec, StreamFormat(codec).isDolbyAtmos)
+            assertEquals("E-AC-3", NerdStats.codecLabel("audio/$codec"))
+        }
         assertFalse(NerdStats.isDolbyAtmosMime("audio/flac"))
         assertFalse(NerdStats.isDolbyAtmosMime(null))
+    }
+
+    @Test
+    fun `Dolby brand and Digital Plus alone do not imply object audio`() {
+        for (label in listOf("Dolby Digital Plus", "DD+", "EC-3 768 kbps", "E-AC-3")) {
+            assertEquals(label, "eac3", DolbyAudio.codecIn(label))
+        }
+        for (label in listOf("DOLBY_ATMOS", "DolbyAtmos", "EC-3 JOC", "EAC3_JOC", "Dolby Digital Plus / Atmos")) {
+            assertEquals(label, "eac3-joc", DolbyAudio.codecIn(label))
+        }
+        assertNull(DolbyAudio.codecIn("Dolby Digital"))
+        assertNull(DolbyAudio.codecIn("Atmospheric stereo"))
     }
 
     // ── Authoritative Source Tracking ──────────────────────────────────────

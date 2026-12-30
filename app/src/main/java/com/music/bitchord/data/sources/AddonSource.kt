@@ -456,16 +456,11 @@ class AddonSource(
             ?: answer.statedContainer?.takeIf { it in SELF_DESCRIBING_CONTAINERS }
             ?: answer.mimeType?.substringAfterLast('/')?.substringBefore(';')?.trim()
                 ?.lowercase(Locale.ROOT)?.takeIf { it in AUDIO_CODECS }
-            ?: if (answer.hybrid?.isUsable == true) {
-                "flac"
-            } else if (answer.isDolbyAtmos) {
-                "eac3-joc"
-            } else if (ModuleSource.qualityTier(answer.qualityText) == ModuleSource.LOSSLESS) {
-                "flac"
-            } else {
-                url.substringBefore('?').substringAfterLast('.')
-                    .lowercase(Locale.ROOT).takeIf { it in AUDIO_CODECS }
-            }
+            ?: "flac".takeIf { answer.hybrid?.isUsable == true }
+            ?: answer.dolbyCodec
+            ?: "flac".takeIf { ModuleSource.qualityTier(answer.qualityText) == ModuleSource.LOSSLESS }
+            ?: url.substringBefore('?').substringAfterLast('.')
+                .lowercase(Locale.ROOT).takeIf { it in AUDIO_CODECS }
 
         // The tier's own published meaning is the last resort and only for
         // the lossy rungs, where "HIGH" is a statement of 320 and the

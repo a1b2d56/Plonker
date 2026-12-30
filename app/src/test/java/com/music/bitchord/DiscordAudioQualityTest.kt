@@ -41,6 +41,12 @@ class DiscordAudioQualityTest {
     }
 
     @Test
+    fun `plain E-AC-3 has no Atmos presence line`() {
+        val stats = NerdStats.Snapshot("audio/eac3", 768, 48000, 6, null)
+        assertNull(discordAudioQualityLine(stats))
+    }
+
+    @Test
     fun `dolby line includes immersive codec and channels`() {
         val stats = NerdStats.Snapshot(
             mimeType = "audio/eac3-joc",

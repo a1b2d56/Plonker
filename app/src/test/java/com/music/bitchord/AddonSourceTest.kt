@@ -787,6 +787,21 @@ class AddonSourceTest {
         assertEquals("DOLBY", AddonSource(config()).search("s", limit = 5)[0].sourceQuality)
     }
 
+    @Test
+    fun `plain Dolby Digital Plus is not promoted or blocked by the Atmos switch`() = runBlocking {
+        AppSettings.dolbyAtmos.value = false
+        route("/manifest.json", manifest())
+        route("/search", json("""{"tracks":[
+            {"id":"t1","title":"S","artist":"A","duration":200,"audioQuality":"HIGH","format":"Dolby Digital Plus"}
+        ]}"""))
+        route("/stream/t1", json("""{"url":"https://cdn.example/a.mp4","codec":"ec-3","quality":"Dolby Digital Plus"}"""))
+        val source = AddonSource(config())
+        assertEquals("HIGH", source.search("s").single().sourceQuality)
+        val stream = source.stream("t1", StreamRequest.Best)!!
+        assertEquals("eac3", stream.format.codec)
+        assertFalse(stream.format.isDolbyAtmos)
+    }
+
     /** A plain stereo row is untouched by any of this. */
     @Test
     fun `a stereo row keeps the tier its label states`() = runBlocking {

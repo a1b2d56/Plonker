@@ -1,6 +1,7 @@
 package com.music.bitchord.data
 
 import com.music.bitchord.data.sources.SourceTrackKeys
+import com.music.bitchord.data.sources.DolbyAudio
 import com.music.bitchord.data.sources.StreamFormat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -194,12 +195,7 @@ object NerdStats {
         if (hz < 1_000_000) null
         else java.math.BigDecimal(hz).movePointLeft(6).stripTrailingZeros().toPlainString() + " MHz"
 
-    fun isDolbyAtmosMime(mimeType: String?): Boolean =
-        mimeType != null &&
-            (
-                mimeType.endsWith("eac3-joc") || mimeType.endsWith("eac3") ||
-                    mimeType.endsWith("ac4")
-            )
+    fun isDolbyAtmosMime(mimeType: String?): Boolean = DolbyAudio.isImmersive(mimeType)
 
     fun isRawPcm(mimeType: String?): Boolean =
         mimeType != null && (mimeType == "audio/raw" || mimeType.endsWith("wav", ignoreCase = true) || mimeType == "audio/x-wav")
@@ -220,6 +216,11 @@ object NerdStats {
 
     fun codecLabel(mimeType: String?): String? {
         if (mimeType == null) return null
+        when (DolbyAudio.codec(mimeType)) {
+            "eac3-joc" -> return "E-AC-3 JOC"
+            "eac3" -> return "E-AC-3"
+            "ac4" -> return "AC-4"
+        }
         return when {
             mimeType.endsWith("flac", ignoreCase = true) -> "FLAC"
             mimeType.endsWith("opus", ignoreCase = true) -> "Opus"
@@ -229,9 +230,6 @@ object NerdStats {
             mimeType.endsWith("raw", ignoreCase = true) -> "PCM"
             mimeType.startsWith("audio/dsd", ignoreCase = true) -> mimeType.substringAfter('/').uppercase()
             mimeType.endsWith("vorbis", ignoreCase = true) -> "Vorbis"
-            mimeType.endsWith("eac3-joc", ignoreCase = true) -> "E-AC-3 JOC"
-            mimeType.endsWith("eac3", ignoreCase = true) -> "E-AC-3"
-            mimeType.endsWith("ac4", ignoreCase = true) -> "AC-4"
             mimeType.contains("/") -> mimeType.substringAfterLast("/").uppercase()
             else -> mimeType.uppercase()
         }
