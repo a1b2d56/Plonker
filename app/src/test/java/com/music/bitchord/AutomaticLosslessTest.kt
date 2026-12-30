@@ -1,0 +1,71 @@
+package com.music.bitchord
+
+import com.music.bitchord.data.sources.SourceConfig
+import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.sources.SourceRegistry
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AutomaticLosslessTest {
+    private fun init(stored: List<SourceConfig> = emptyList()) =
+        SourceRegistry.sourcesForInit(stored, forceJioSaavnOff = false)
+
+    private fun List<SourceConfig>.activeGroup() = SourceRegistry.enabledConfigs(this)
+        .filter { it.isAutomaticLossless }.map { it.kind }.toSet()
+
+    private val defaults = setOf(SourceKind.TIDAL, SourceKind.HIRES, SourceKind.QOBUZ, SourceKind.NETEASE)
+
+    @Test
+    fun freshInstallAndUnmodifiedUpgradeHaveTheSameAutomaticGroup() {
+        val fresh = init()
+        assertEquals(defaults, fresh.activeGroup())
+        assertEquals(fresh, init(fresh))
+        val old = fresh.filterNot { it.kind == SourceKind.QOBUZ || it.kind == SourceKind.NETEASE }
+        val upgraded = init(old)
+        assertTrue(upgraded.containsAll(old))
+        assertEquals(defaults, upgraded.activeGroup())
+        assertTrue(upgraded.single { it.kind == SourceKind.YOUTUBE }.enabled)
+        assertFalse(upgraded.single { it.kind == SourceKind.JIOSAAVN }.enabled)
+    }
+
+    @Test
+    fun existingOptOutsStayInForceOnUpgrade() {
+        val direct = SourceConfig(kind = SourceKind.HIRES, enabled = false)
+        val tidal = SourceConfig(kind = SourceKind.TIDAL, baseUrl = "https://example.com")
+        assertEquals(setOf(SourceKind.TIDAL), init(listOf(direct, tidal)).activeGroup())
+        assertTrue(init(listOf(direct, tidal.copy(enabled = false))).activeGroup().isEmpty())
+    }
+
+    @Test
+    fun oneToggleRestoresAPartialSelectionThroughPersistence() {
+        val custom = listOf(
+            SourceConfig(kind = SourceKind.ADDON, baseUrl = "https://addon.example", pickedQuality = "original"),
+            SourceConfig(kind = SourceKind.CUSTOM_MODULE, baseUrl = "https://custom.example"),
+            SourceConfig(kind = SourceKind.TIDAL, baseUrl = "https://tidal.example", label = "My Tidal"),
+            SourceConfig(kind = SourceKind.JIOSAAVN, enabled = true),
+        )
+        val initial = init(custom)
+        val id = initial.single { it.kind == SourceKind.QOBUZ }.id
+        val narrowed = SourceRegistry.withLosslessSelection(initial, false, id)
+        assertEquals(defaults - SourceKind.QOBUZ, narrowed.activeGroup())
+        val paused = SourceRegistry.withLosslessSelection(narrowed, false)
+        assertTrue(paused.activeGroup().isEmpty())
+        assertTrue(SourceRegistry.enabledConfigs(paused).containsAll(custom))
+        val restored = init(Json.decodeFromString<List<SourceConfig>>(Json.encodeToString(paused)))
+        assertEquals(narrowed, SourceRegistry.withLosslessSelection(restored, true))
+    }
+
+    @Test
+    fun anExplicitSelectionWhilePausedReplacesTheSavedSet() {
+        val paused = SourceRegistry.withLosslessSelection(init(), false)
+        val id = paused.single { it.kind == SourceKind.NETEASE }.id
+        val enabled = SourceRegistry.withLosslessSelection(paused, true, id)
+        assertEquals(setOf(SourceKind.NETEASE), enabled.activeGroup())
+        assertTrue(enabled.none { it.pausedByGroup })
+        val allOff = SourceRegistry.withLosslessSelection(enabled, false, id)
+        assertEquals(defaults, SourceRegistry.withLosslessSelection(allOff, true).activeGroup())
+    }
+}

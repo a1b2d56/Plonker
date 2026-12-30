@@ -72,7 +72,13 @@ data class SourceConfig(
      * the manifest is next read.
      */
     val bitchordAuth: Boolean? = null,
+    /** Restore only previously enabled providers when the automatic group is switched back on. */
+    val pausedByGroup: Boolean = false,
 ) {
+    // Pasted Tidal instances have their own label and address. Leave those under individual control.
+    val isAutomaticLossless: Boolean
+        get() = kind.isBuiltInLossless && (kind != SourceKind.TIDAL || label.isBlank())
+
     /** The entry of [qualityOptions] in force: the pick while the addon still lists it, else its first. */
     val activeQuality: AddonQualityOption?
         get() = qualityOptions.firstOrNull { it.value == pickedQuality } ?: qualityOptions.firstOrNull()
@@ -101,7 +107,7 @@ data class SourceConfig(
     /** What the sources screen and the player show. Never blank. */
     val displayName: String
         get() {
-            if (kind == SourceKind.TIDAL) return SourceRegistry.TIDAL_DISPLAY_NAME
+            if (kind == SourceKind.TIDAL) return label.ifBlank { SourceRegistry.TIDAL_DISPLAY_NAME }
             if (kind == SourceKind.HIRES) return SourceRegistry.HIRES_DISPLAY_NAME
             return label.ifBlank {
                 baseUrl.takeIf { it.isNotBlank() }
@@ -179,15 +185,14 @@ object SourceRegistry {
         stored: List<SourceConfig>,
         forceJioSaavnOff: Boolean,
     ): List<SourceConfig> {
-        // Seeded rather than persisted-on-first-write, so a build adding a new
-        // built-in kind picks it up for existing installs too. SourceConfig's
-        // default is the policy: JioSaavn off, everything else on. Tidal arrives
-        // with the first bundled instance as its primary so it works with zero setup.
+        // A user who narrowed or disabled the automatic group keeps that selection on upgrade.
+        val includeNewProviders = stored.none { it.isAutomaticLossless && !it.enabled }
         val seeded = stored + BUILT_IN_KINDS
-            .filter { kind -> stored.none { it.kind == kind } }
+            .filter { kind -> stored.none { it.kind == kind && (!kind.isBuiltInLossless || it.isAutomaticLossless) } }
             .map { kind ->
                 SourceConfig(
                     kind = kind,
+                    enabled = if (kind.isBuiltInLossless) includeNewProviders else kind != SourceKind.JIOSAAVN,
                     baseUrl = when (kind) {
                         SourceKind.TIDAL -> TidalInstances.BUNDLED.first().url
                         else -> ""
@@ -440,8 +445,40 @@ object SourceRegistry {
      * see [SourcesScreen][com.music.bitchord.ui.screens.SourcesScreen].
      */
     fun setEnabled(configId: String, enabled: Boolean) {
-        if (!enabled && config(configId)?.kind == SourceKind.YOUTUBE) return
-        publish(configs.value.map { if (it.id == configId) it.copy(enabled = enabled) else it })
+        val target = config(configId) ?: return
+        if (!enabled && target.kind == SourceKind.YOUTUBE) return
+        if (target.isAutomaticLossless) {
+            publish(withLosslessSelection(configs.value, enabled, configId))
+        } else {
+            publish(configs.value.map { if (it.id == configId) it.copy(enabled = enabled) else it })
+        }
+    }
+
+    fun setAutomaticLossless(enabled: Boolean) {
+        publish(withLosslessSelection(configs.value, enabled))
+    }
+
+    /** A single registry write keeps playback and downloads from seeing a half-applied group. */
+    internal fun withLosslessSelection(
+        all: List<SourceConfig>,
+        enabled: Boolean,
+        providerId: String? = null,
+    ): List<SourceConfig> {
+        val group = all.filter { it.isAutomaticLossless }
+        if (providerId == null && group.any { it.enabled } == enabled) return all
+        if (providerId != null && group.none { it.id == providerId }) return all
+        val restore = group.any { it.pausedByGroup }
+        return all.map { source ->
+            when {
+                !source.isAutomaticLossless -> source
+                providerId != null -> source.copy(
+                    enabled = if (source.id == providerId) enabled else source.enabled,
+                    pausedByGroup = false,
+                )
+                !enabled -> source.copy(enabled = false, pausedByGroup = source.enabled)
+                else -> source.copy(enabled = !restore || source.pausedByGroup, pausedByGroup = false)
+            }
+        }
     }
 
     /**
@@ -664,7 +701,9 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.TIDAL, SourceKind.HIRES, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = SourceKind.entries.filter {
+        it.isBuiltInLossless || it == SourceKind.JIOSAAVN || it == SourceKind.YOUTUBE
+    }
 
     /** The branded name of the Tidal Hi-Fi failover source. */
     const val TIDAL_DISPLAY_NAME = "Tidal Hi-Fi"
