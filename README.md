@@ -46,6 +46,7 @@ Plonker is forked from [BitChord](https://github.com/kushagrasinghx/BitChord) an
 
 - [BitChord](https://github.com/kushagrasinghx/BitChord) (GPL-3.0) — upstream base, Android/TV apps, and core playback
 - [Auris](https://github.com/OreoMuncher45/Auris) (GPL-3.0) — JamesDSP integration, Flow, and Hi-Res source matching
+- [UMtify](https://github.com/UjjalMallik/UMtify) (GPL-3.0) — reference for the Qobuz and NetEase catalogue integrations
 - [Mochy-Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0) — Monochrome Conductor v2 and turnstile session support
 - [LastWave](https://github.com/Clash-Projects/LastWave-Native) (GPL-3.0) — NetEase lyrics, ColorOS lock-screen lyrics, seek wave, and gestures
 - [ArchiveTune](https://github.com/rukamori/ArchiveTune) (GPL-3.0) — playlist tags, player UI refinements, and screen saver mode

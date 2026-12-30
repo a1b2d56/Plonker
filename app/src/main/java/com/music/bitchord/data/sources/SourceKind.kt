@@ -5,7 +5,7 @@ package com.music.bitchord.data.sources
  *
  * Fixed and small on purpose. **[rank] is the order sources are tried** — see
  * `SourceRegistry.active()`, which sorts on it — so the sources a user added
- * come first, then the legacy built-in module kind, then JioSaavn, then
+ * come first, then automatic lossless providers, then JioSaavn, then
  * YouTube Music. Adding a source means adding a [MusicSource]
  * implementation and an entry here, which is the point — every protocol the
  * app speaks is one someone can read in this repo, and a source can't teach
@@ -155,14 +155,7 @@ enum class SourceKind(
         rank = 1,
     ),
 
-    /**
-     * Community Hi-Res FLAC through a downloader backend: Lossless catalogue
-     * search with Deezer ISRC precision matching, conversions up to
-     * 24-bit/192kHz. No account, no key, no URL — the backend holds whatever
-     * it holds. Conversion is a queued job rather than an instant URL, so it
-     * resolves slowly and loses races it cannot win in time; that is a miss,
-     * not a fault. On by default; the toggle is the off switch.
-     */
+    /** Monochrome direct FLAC and the user's configured mirrors. */
     HIRES(
         label = "Hi-Res Lossless",
         detail = "Direct FLAC files, verified and measured — no converter, no account, no waiting. Only tracks the catalogue holds; disable anytime.",
