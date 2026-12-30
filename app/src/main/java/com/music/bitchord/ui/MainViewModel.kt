@@ -88,7 +88,6 @@ import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.download.Downloads
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -331,6 +330,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val searchCache = LruCache<SearchKey, YtMusicRepository.SearchPage>(SEARCH_CACHE_ENTRIES)
     private var searchSession: SearchSession? = null
+    private var searchPageJob: Job? = null
 
     private val playerLyrics = PlayerLyrics(
         scope = viewModelScope,
@@ -2177,6 +2177,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Retire both the in-flight work and any paging token before changing the visible search. */
     private fun resetSearch() {
         searchRequests.clear()
+        searchPageJob?.cancel()
+        searchPageJob = null
         searchSession = null
         _searchPaging.value = null
         _results.value = null
@@ -2233,12 +2235,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun searchHistoryAllowed() = _signedIn.value && !AppSettings.pauseSearchHistory.value
+
     fun submitSearch() {
         if (_query.value.isBlank()) return
         when (_searchSource.value) {
             SearchSource.LIBRARY -> Unit
             SearchSource.ADDONS -> runAddonSearch(_query.value.trim())
-            SearchSource.YOUTUBE -> runSearch(recordHistory = _signedIn.value && !AppSettings.pauseSearchHistory.value)
+            SearchSource.YOUTUBE -> runSearch(recordHistory = searchHistoryAllowed())
         }
     }
 
@@ -2265,7 +2269,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 addons.map { addon ->
                     async {
                         withTimeoutOrNull(ADDON_SEARCH_TIMEOUT_MS) {
-                            runCatching { addon.search(q, limit = ADDON_SEARCH_LIMIT) }.getOrDefault(emptyList())
+                            try {
+                                addon.search(q, limit = ADDON_SEARCH_LIMIT)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                         } ?: emptyList()
                     }
                 }.map { it.await() }
@@ -2319,7 +2329,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onFilterChange(value: SearchFilter) {
         if (_searchSource.value != SearchSource.YOUTUBE || _filter.value == value) return
         _filter.value = value
-        runSearch()
+        runSearch(recordHistory = searchRequests.continueRecording(_query.value, searchHistoryAllowed()))
     }
 
     private fun prefixMatch(key: SearchKey): List<SearchResult>? =
@@ -2337,7 +2347,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startSearchPipeline() = viewModelScope.launch {
         searchRequests.submissions.collectLatest { request ->
-            if (!searchRequests.isCurrent(request)) return@collectLatest
+            if (request == null || !searchRequests.isCurrent(request)) return@collectLatest
             val key = request.key
             if (key.filter.requiresAuth && !_signedIn.value) {
                 _results.value = UiState.Error(text(R.string.library_sign_in_description))
@@ -2351,11 +2361,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val cached = exact?.rows ?: prefixMatch(key)
             _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
-            val result = YtMusicRepository.searchPage(key.query, key.filter, key.anonymous)
+            val result = searchWithDeadline { YtMusicRepository.searchPage(key.query, key.filter, key.anonymous) }
             if (!searchRequests.isCurrent(request)) return@collectLatest
             result.fold(
                 onSuccess = { page -> publishSearchPage(request, page) },
-                onFailure = { failure -> _results.value = UiState.Error(failure.friendly()) },
+                onFailure = { failure -> _results.value = UiState.Error(failure.searchMessage(key)) },
             )
         }
     }
@@ -2366,31 +2376,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.page.nextToken ?: return
         if (!_searchPaging.value.canLoadPage(retry)) return
         _searchPaging.value = UiState.Loading
-        viewModelScope.launch {
+        searchPageJob = viewModelScope.launch {
             val key = session.request.key
-            val next = YtMusicRepository.searchContinuation(token, key.filter, key.anonymous)
+            val next = searchWithDeadline { YtMusicRepository.searchContinuation(token, key.filter, key.anonymous) }
             if (!searchRequests.isCurrent(session.request)) return@launch
             next.fold(
                 onSuccess = { page -> publishSearchPage(session.request, session.page.append(page)) },
-                onFailure = { failure -> _searchPaging.value = UiState.Error(failure.friendly()) },
+                onFailure = { failure -> _searchPaging.value = UiState.Error(failure.searchMessage(key)) },
             )
         }
     }
 
-    @OptIn(FlowPreview::class)
     private fun startSuggestPipeline() = viewModelScope.launch {
-        searchRequests.edits.debounce(SUGGEST_DEBOUNCE_MS).collectLatest { edit ->
+        searchRequests.edits.collectLatest { edit ->
+            if (edit == null) return@collectLatest
+            delay(SUGGEST_DEBOUNCE_MS)
             if (!searchRequests.isCurrent(edit)) return@collectLatest
-            val fetched = YtMusicRepository.searchSuggestions(edit.text, anonymous = AppSettings.pauseSearchHistory.value)
+            val fetched = YtMusicRepository.searchSuggestions(edit.text, anonymous = !searchHistoryAllowed())
                 .getOrNull() ?: return@collectLatest
             if (!searchRequests.isCurrent(edit)) return@collectLatest
             _suggestions.value = (listOf(edit.text) + fetched.filter { it.isNotBlank() }).distinctBy { it.lowercase() }
         }
     }
 
-    @OptIn(FlowPreview::class)
     private fun startTypeaheadMediaPipeline() = viewModelScope.launch {
-        searchRequests.edits.debounce(TYPEAHEAD_MEDIA_DEBOUNCE_MS).collectLatest { edit ->
+        searchRequests.edits.collectLatest { edit ->
+            if (edit == null) return@collectLatest
+            delay(TYPEAHEAD_MEDIA_DEBOUNCE_MS)
             if (!searchRequests.isCurrent(edit)) return@collectLatest
             val result = YtMusicRepository.searchTypeahead(edit.text).getOrNull()
             if (!searchRequests.isCurrent(edit)) return@collectLatest
@@ -3939,6 +3951,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.Main) {
             android.widget.Toast.makeText(getApplication(), resId, android.widget.Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun Throwable.searchMessage(key: SearchKey): String = when {
+        this is java.net.SocketTimeoutException -> text(R.string.search_timed_out)
+        this is InnertubeParser.SearchRefused || message?.contains("403") == true ||
+            (key.anonymous && message?.contains("401") == true) -> text(R.string.search_unavailable)
+        else -> friendly()
     }
 
     private fun Throwable.friendly(): String = when {

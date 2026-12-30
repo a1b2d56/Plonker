@@ -396,7 +396,7 @@ object YtMusicRepository {
      * the listener reaches the end of the list.
      */
     suspend fun searchPage(query: String, filter: SearchFilter, anonymous: Boolean = true): Result<SearchPage> =
-        call("search:${filter.name}") {
+        call("search:${filter.name}", allowSessionRefresh = !anonymous) {
             InnertubeParser.parseSearchPage(
                 Innertube.search(query, filter.params, anonymous),
                 includeVideos = filter == SearchFilter.VIDEOS,
@@ -408,7 +408,7 @@ object YtMusicRepository {
         token: String,
         filter: SearchFilter,
         anonymous: Boolean,
-    ): Result<SearchPage> = call("search:continuation") {
+    ): Result<SearchPage> = call("search:continuation", allowSessionRefresh = !anonymous) {
         InnertubeParser.parseSearchPage(
             Innertube.searchContinuation(token, anonymous),
             includeVideos = filter == SearchFilter.VIDEOS,
@@ -434,7 +434,7 @@ object YtMusicRepository {
      * which tab it is then run against is the user's to pick afterwards.
      */
     suspend fun searchSuggestions(input: String, anonymous: Boolean): Result<List<String>> =
-        call("suggest") {
+        call("suggest", allowSessionRefresh = !anonymous) {
             InnertubeParser.parseSearchSuggestions(Innertube.searchSuggestions(input, anonymous))
         }
 
@@ -1346,9 +1346,14 @@ object YtMusicRepository {
 
     private const val HISTORY_MEMO_MS = 120_000L
 
-    private suspend fun <T> call(label: String, block: suspend () -> T): Result<T> =
+    private suspend fun <T> call(
+        label: String,
+        allowSessionRefresh: Boolean = true,
+        block: suspend () -> T,
+    ): Result<T> =
         withContext(Dispatchers.IO) {
             runCatching { block() }.recoverCatching { failure ->
+                if (failure is CancellationException || !allowSessionRefresh) throw failure
                 // Context cookies can rotate while a process is alive. Refresh
                 // once and retry; never loop or silently sign the listener out.
                 val rejected = failure.message?.contains("401") == true ||

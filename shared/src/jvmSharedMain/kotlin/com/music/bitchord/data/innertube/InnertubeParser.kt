@@ -45,6 +45,24 @@ object InnertubeParser {
 
     // ---- Search -------------------------------------------------------------
 
+    class SearchRefused : Exception("YouTube Music declined this search")
+
+    private val verificationPrompt = Regex(
+        """^\s*sign in to confirm (?:you(?:['’]re| are) not a bot|your age)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A service message can arrive with HTTP 200. Never scan a query or a song title for it. */
+    private fun hasSearchRefusal(response: JsonObject): Boolean {
+        val error = response["error"] as? JsonObject
+        if (error?.s("code") in setOf("401", "403") ||
+            error?.s("status") in setOf("PERMISSION_DENIED", "UNAUTHENTICATED")) return true
+        return collectRenderers(response, "messageRenderer").any { renderer ->
+            val text = renderer.o("text")
+            verificationPrompt.containsMatchIn(text.s("simpleText") ?: text.runs())
+        }
+    }
+
     fun parseSearchSongs(response: JsonObject): List<Song> =
         parseSearch(response).filterIsInstance<SearchResult.Track>().map { it.song }
 
@@ -117,7 +135,9 @@ object InnertubeParser {
                 }
             }
         }
-        return SearchPage(parsed, continuationToken(response))
+        val token = continuationToken(response)
+        if (parsed.isEmpty() && token.isNullOrBlank() && hasSearchRefusal(response)) throw SearchRefused()
+        return SearchPage(parsed, token)
     }
 
     /**

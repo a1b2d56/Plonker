@@ -8,12 +8,31 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 class SearchPageTest {
     private val one = SearchResult.Track(Song("one", "First", "Artist", null))
     private val two = SearchResult.Track(Song("two", "Second", "Artist", null))
+
+    @Test
+    fun searchServiceRefusalsAreDifferentFromAnEmptyCatalogue() {
+        fun parse(json: String) = InnertubeParser.parseSearchPage(Json.parseToJsonElement(json).jsonObject)
+        for (payload in listOf(
+            """{"error":{"code":403}}""",
+            """{"error":{"status":"UNAUTHENTICATED"}}""",
+            """{"contents":{"messageRenderer":{"text":{"runs":[{"text":"Sign in to confirm "},{"text":"you’re not a bot"}]}}}}""",
+            """{"messageRenderer":{"text":{"simpleText":"Sign in to confirm you're not a bot."}}}""",
+        )) {
+            assertFailsWith<InnertubeParser.SearchRefused> { parse(payload) }
+        }
+        assertEquals(emptyList(), parse("""{"messageRenderer":{"text":{"simpleText":"No results for not a bot"}}}""").rows)
+        assertEquals(emptyList(), parse("""{"query":"Sign in to confirm you're not a bot"}""").rows)
+        assertEquals(emptyList(), parse("{}").rows)
+    }
 
     @Test
     fun repeatedTokenKeepsFinalRowsAndStops() {
