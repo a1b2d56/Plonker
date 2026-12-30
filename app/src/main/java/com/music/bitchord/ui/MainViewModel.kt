@@ -75,7 +75,6 @@ import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.MoodGenre
-import com.music.bitchord.data.model.MoodGenreSection
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -232,8 +231,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val topPicksLoading: StateFlow<Boolean> = _topPicksLoading.asStateFlow()
     private var topPicksJob: Job? = null
 
-    private val _explore = MutableStateFlow<UiState<List<MoodGenreSection>>>(UiState.Loading)
-    val explore: StateFlow<UiState<List<MoodGenreSection>>> = _explore.asStateFlow()
+    private val exploreFeed = ExploreFeed(
+        scope = viewModelScope,
+        categories = YtMusicRepository::moodAndGenres,
+        artwork = { YtMusicRepository.moodGenreArtwork(it.browseId, it.params).getOrNull() },
+        errorMessage = { it?.friendly() ?: text(R.string.nothing_to_explore) },
+    )
+    val explore = exploreFeed.state
 
     /** The signed-in "Mixed for you" cards: My Mixes, Supermix, the mood mixes. */
     private val _mixes = MutableStateFlow<UiState<List<KeyedMix>>>(UiState.Loading)
@@ -1533,9 +1537,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.collect { com.music.bitchord.widget.LibraryWidget.onlineTitles.value = it }
         }
         loadHome()
-        // Explore waits for its tab (see [onExploreShown]): its category list
-        // and the dozen-odd artwork browses after it went out at launch with
-        // Home's own requests, to the same host, for a page not yet opened.
         if (_signedIn.value) {
             loadLibrary()
             loadAccount()
@@ -1703,7 +1704,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // underneath, as it was, until the chip is left.
                 Feed.HOME -> _selectedHomeChip.value?.let { fetchHomeChip(it, identity, keepShown = true) }
                     ?: refreshHome(identity)
-                Feed.EXPLORE -> fetchExplore()
+                Feed.EXPLORE -> exploreFeed.refresh()
                 Feed.LIBRARY -> fetchLibrary(identity)
                 Feed.MIXES -> fetchMixes(identity, refreshing = true)
             }
@@ -1711,16 +1712,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadExplore() {
-        exploreRequested = true
-        _explore.value = UiState.Loading
-        viewModelScope.launch { fetchExplore() }
-    }
-
-    private var exploreRequested = false
-
-    /** Call when the Explore tab becomes visible; loads it the first time. */
-    fun onExploreShown() {
-        if (!exploreRequested) loadExplore()
+        refreshes.cancel(Feed.EXPLORE)
+        exploreFeed.load()
     }
 
     /** Whose mixes are on screen, so an account switch loads the new listener's. */
@@ -1764,51 +1757,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private suspend fun fetchExplore() {
-        val state = YtMusicRepository.moodAndGenres().fold(
-            onSuccess = { sections ->
-                if (sections.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
-                } else {
-                    UiState.Success(sections)
-                }
-            },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
-        _explore.value = state
-        (state as? UiState.Success)?.data?.let(::loadMoodGenreArtwork)
-    }
-
-    /**
-     * Category buttons do not carry thumbnails themselves. Resolve a small
-     * number at a time from the shelves they open, so the grid gains real art
-     * without saturating the browse client or delaying the category list.
-     */
-    private fun loadMoodGenreArtwork(sections: List<MoodGenreSection>) {
-        viewModelScope.launch {
-            val limiter = Semaphore(4)
-            coroutineScope {
-                sections.flatMap(MoodGenreSection::items).forEach { item ->
-                    launch {
-                        val artwork = limiter.withPermit {
-                            YtMusicRepository.moodGenreArtwork(item.browseId, item.params).getOrNull()
-                        } ?: return@launch
-                        val current = (_explore.value as? UiState.Success)?.data ?: return@launch
-                        _explore.value = UiState.Success(current.map { section ->
-                            section.copy(items = section.items.map { currentItem ->
-                                if (currentItem.browseId == item.browseId && currentItem.params == item.params) {
-                                    currentItem.copy(thumbnailUrl = artwork)
-                                } else {
-                                    currentItem
-                                }
-                            })
-                        })
-                    }
-                }
-            }
-        }
-    }
-
     private var moodGenreJob: Job? = null
 
     fun openMoodGenre(item: MoodGenre) {
@@ -1831,8 +1779,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeMoodGenre(): Boolean {
         if (_selectedMoodGenre.value == null) return false
+        moodGenreJob?.cancel()
+        moodGenreJob = null
         _selectedMoodGenre.value = null
         return true
+    }
+
+    private fun resetExplore() {
+        refreshes.cancel(Feed.EXPLORE)
+        closeMoodGenre()
+        _moodGenreShelves.value = UiState.Loading
+        exploreFeed.reset()
     }
 
     /** Tapping a tab should leave any pushed page behind. */
@@ -3728,7 +3685,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Every resolver verdict and personalised page belongs to the
             // identity that was active before validation succeeded.
             StreamResolver.onSessionChanged()
-            if (wasSignedIn) clearListenerState()
+            if (wasSignedIn) clearListenerState() else resetExplore()
             reloadForAccount()
             loadChannels(force = true)
             onComplete(true)
@@ -3855,6 +3812,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _account.value = null
         accountReloadJob?.cancel()
         refreshes.cancelAll()
+        resetExplore()
         resetHome()
         topPicksJob?.cancel()
         _topPicks.value = null
