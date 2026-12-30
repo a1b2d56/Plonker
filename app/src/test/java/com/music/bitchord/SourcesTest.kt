@@ -21,6 +21,7 @@ import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1183,6 +1184,41 @@ class SourcesTest {
     }
 
     private fun raceTarget() = TrackMatcher.Target(RACE_TITLE, RACE_ARTIST, durationSec = 120)
+
+    @Test
+    fun automaticDownloadsCompareVerifiedCopiesAndKeepTheBestRecording() = runTest {
+        val cd = FakeSource("first", 10, StreamFormat("flac", bitDepth = 16), SourceKind.TIDAL)
+        val hires = FakeSource("second", 30, StreamFormat("flac", bitDepth = 24), SourceKind.QOBUZ)
+        val sources = listOf(cd, hires)
+        val best = SourceResolver.downloadFrom(sources, raceTarget(), StreamRequest.Lossless)
+        assertEquals(hires.configId, best?.sourceConfigId)
+        val verified = SourceResolver.downloadFrom(
+            sources, raceTarget(), StreamRequest.Lossless,
+            keep = { stream -> stream.takeUnless { it.sourceConfigId == hires.configId } },
+        )
+        assertEquals(cd.configId, verified?.sourceConfigId)
+    }
+
+    @Test
+    fun automaticDownloadsKeepAnAnswerWhenAnotherProviderRunsOutOfTime() = runTest {
+        val slow = FakeSource("slow", 60_000, StreamFormat("flac", bitDepth = 24), SourceKind.HIRES)
+        val ready = FakeSource("ready", 50, StreamFormat("flac", bitDepth = 16), SourceKind.NETEASE)
+        val stream = SourceResolver.downloadFrom(
+            listOf(slow, ready), raceTarget(), StreamRequest.Lossless, budgetMs = 2_000,
+        )
+        assertEquals(ready.configId, stream?.sourceConfigId)
+        assertTrue(slow.cancelled)
+    }
+
+    @Test
+    fun automaticGroupDoesNotOutrankExplicitAddonOrder() = runTest {
+        val first = FakeSource("first", 80, StreamFormat("flac", bitDepth = 16), SourceKind.ADDON)
+        val second = FakeSource("second", 10, StreamFormat("flac", bitDepth = 24), SourceKind.ADDON)
+        val pooled = FakeSource("pooled", 5, StreamFormat("flac", bitDepth = 24), SourceKind.QOBUZ)
+        val result = SourceResolver.downloadFrom(listOf(first, second, pooled), raceTarget(), StreamRequest.Lossless)
+        assertEquals(first.configId, result?.sourceConfigId)
+        assertTrue(pooled.asked)
+    }
 
     /** A source holding several rows, each streaming its own format. */
     private class RowSource(

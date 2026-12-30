@@ -43,6 +43,9 @@ object SourceResolver {
 
     private const val TAG = "BitChord"
 
+    private val MusicSource.automaticLossless: Boolean
+        get() = (this as? SourceRegistry.ConfigBacked)?.config?.isAutomaticLossless ?: kind.isBuiltInLossless
+
     /**
      * What to ask a source for, right now, from the connection's ceiling alone
      * — see [AppSettings.effectiveAudioQuality].
@@ -217,8 +220,9 @@ object SourceResolver {
         // A row picked by hand is not up for substitution — see [MIX_PARAM].
         val picked = pickedMix != null && pinned is AddonSource
         if (!picked && request is StreamRequest.Lossless && pinned?.kind?.canServeLossless != true) {
-            for (source in rankedAbove(configId, active)) {
-                if (!source.kind.canServeLossless) continue
+            val (automatic, individual) = rankedAbove(configId, active)
+                .filter { it.kind.canServeLossless }.partition { it.automaticLossless }
+            for (source in individual) {
                 val upgraded = matchAndStream(source, target, request) ?: continue
                 // Only a genuinely lossless answer is an upgrade. A source that
                 // *can* serve lossless but settled for a transcode of this
@@ -231,6 +235,9 @@ object SourceResolver {
                 TrackLog.d(TAG, "lossless upgrade: '${target.title}' served by ${source.displayName}")
                 return upgraded
             }
+            // The automatic group has one rank. A slow member must not hold up the others.
+            bestAcross(automatic, target, request) { _, stream -> stream.format.isLossless == true }
+                ?.let { return it.second }
         }
 
         if (pinned != null) {
@@ -686,10 +693,8 @@ object SourceResolver {
      *
      * ### The order it asks in
      *
-     *  1. **Bit-exact, in rank order** — on the Lossless rung only, since that
-     *     is the only rung asking for it. The first source that hands back a
-     *     genuinely lossless file wins outright and nothing else is asked: it is
-     *     the whole point of the setting and no bitrate competes with it.
+     *  1. **Bit-exact, in rank order** — first the user's own sources in their
+     *     chosen order, then the best rendition in the automatic group.
      *  2. **The best lossy copy otherwise.** A lossless source that settled for
      *     a transcode is not thereby wasted — its offer is kept and weighed
      *     against what the lossy sources hold, and the better rendition wins on
@@ -764,6 +769,14 @@ object SourceResolver {
         request: StreamRequest = requestForDownload(),
         keep: suspend (SourceStream) -> SourceStream? = { it },
         budgetMs: Long? = null,
+    ): SourceStream? = downloadFrom(SourceRegistry.activeForDownload(), target, request, keep, budgetMs)
+
+    internal suspend fun downloadFrom(
+        active: List<MusicSource>,
+        target: TrackMatcher.Target,
+        request: StreamRequest,
+        keep: suspend (SourceStream) -> SourceStream? = { it },
+        budgetMs: Long? = null,
     ): SourceStream? = coroutineScope {
         val until = budgetMs?.let { System.nanoTime() + it * 1_000_000 }
         if (target.title.isBlank()) return@coroutineScope null
@@ -784,7 +797,6 @@ object SourceResolver {
         // has no business deciding that a file saved over Wi-Fi later is a
         // YouTube one. Minus any addon whose manifest says `allowDownloads: 0`:
         // that one plays, but the file comes from whoever is next in line.
-        val active = SourceRegistry.activeForDownload()
         // YouTube can be switched off, and a download still goes to it when
         // nothing here answers — the download path never consults this list. So
         // an absent YouTube means everything enabled outranks it, which is
@@ -845,7 +857,19 @@ object SourceResolver {
         // one at a time, a slow first addon spent the whole budget and the
         // second was never asked; raced like [bestAcross], a quicker FLAC from
         // a lower-ranked addon would beat the one the user put first.
-        val bitExactRuns = bitExact.map { source ->
+        val (automatic, individual) = bitExact.partition { it.automaticLossless }
+        // Collect the group beside the ordered addons, sharing the original download deadline.
+        // Comparing after keep() also lets a bad or truncated file fall through to a valid one.
+        val automaticBest = async {
+            bestAcross(
+                automatic, target, request,
+                waitForAll = true,
+                strictLength = strictLength,
+                refine = { _, stream -> keep(stream) },
+                timeoutMs = until?.let(::remainingMs),
+            )
+        }
+        val bitExactRuns = individual.map { source ->
             source to async {
                 matchAndStream(
                     source,
@@ -894,7 +918,15 @@ object SourceResolver {
                 )
                 if (isBetter(stream.format, best?.second?.format)) best = source to stream
             }
+            automaticBest.await()?.let { (source, stream) ->
+                if (stream.format.isLossless == true || stream.format.isDolbyAtmos) {
+                    elsewhereBest.cancel()
+                    return@coroutineScope stream
+                }
+                if (isBetter(stream.format, best?.second?.format)) best = source to stream
+            }
         } finally {
+            automaticBest.cancel()
             // [coroutineScope] does not return while a child runs, so one that
             // ran out of time would otherwise hold the download past its budget.
             bitExactRuns.forEach { (_, run) -> run.cancel() }
