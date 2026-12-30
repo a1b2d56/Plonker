@@ -18,13 +18,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.data.AiChannelFilter
+import com.music.bitchord.data.DayMix
 import com.music.bitchord.data.flow.FlowMood
 import com.music.bitchord.data.flow.FlowRules
 import com.music.bitchord.data.flow.FlowStore
@@ -41,6 +47,7 @@ import com.music.bitchord.data.settings.savedQuery
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPick
+import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutExplicit
@@ -76,7 +83,11 @@ import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryLinks
+import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * The four tab pages. Each collects the view-model and settings flows only it
@@ -114,6 +125,43 @@ class TabActions(
     /** Replay, opened at the page a Library card stands for. */
     val openReplayAt: (ReplayStoryPage) -> Unit,
 )
+
+/** An ephemeral pick, so switching listeners or hiding a song also removes it from the mix. */
+@Composable
+private fun dayMixPick(shelves: List<HomeShelf>): TopPick? {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val window by produceState(remember { DayMix.at(LocalDateTime.now()) }, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = DayMix.at(LocalDateTime.now())
+                delay(60_000)
+            }
+        }
+    }
+    val candidates = remember(shelves) { shelves.take(DayMix.MAX_SHELVES) }
+    val generation = remember(candidates, window) { Any() }
+    val songs by key(generation) {
+        produceState(emptyList<Song>()) {
+            value = withContext(Dispatchers.Default) { window.queue(candidates) }
+        }
+    }
+    if (songs.isEmpty()) return null
+    val title = stringResource(when (window.period) {
+        DayMix.Period.MORNING -> R.string.mix_morning
+        DayMix.Period.AFTERNOON -> R.string.mix_afternoon
+        DayMix.Period.EVENING -> R.string.mix_evening
+        DayMix.Period.NIGHT -> R.string.mix_late_night
+    })
+    return remember(songs, title) {
+        TopPick(
+            kind = TopPickKind.DAY_MIX,
+            title = title,
+            subtitle = songs.map { it.artist }.distinct().take(3).joinToString(", "),
+            images = songs.mapNotNull { it.thumbnailUrl }.distinct().take(3),
+            mixSongs = songs,
+        )
+    }
+}
 
 @Composable
 fun HomeTab(
@@ -181,6 +229,15 @@ fun HomeTab(
     val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
     val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val chip = selectedHomeChip.takeUnless { offline }
+    val dayMix = if (!offline && !hideTopPicks && chip == null && visibleHomeState is UiState.Success) {
+        dayMixPick(visibleHomeState.data)
+    } else null
+    val picks = remember(topPicks, dayMix) {
+        if (dayMix == null) topPicks else topPicks.orEmpty().toMutableList().apply {
+            val lead = firstOrNull()?.kind == TopPickKind.LATEST_RELEASE
+            add(if (lead) 1 else 0, dayMix)
+        }
+    }
     val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit, aiChannels, recommendationVersion) {
         filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit, aiChannels = aiChannels)
     }
@@ -240,12 +297,12 @@ fun HomeTab(
             selectedChip = chip,
             onChipSelect = selectChip.takeUnless { offline },
             recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
-            topPicks = topPicks,
+            topPicks = picks,
             topPicksLoading = topPicksLoading,
             listenerName = account?.name,
             // Neither shelf is drawn without its callback.
-            onTopPickClick = openTopPick.takeUnless { hideTopPicks },
-            onMoodClick = playMood.takeUnless { hideHomeMoods },
+            onTopPickClick = openTopPick.takeUnless { hideTopPicks || offline },
+            onMoodClick = playMood.takeUnless { hideHomeMoods || offline },
             onMoodsShowAll = { navigator.push(AppRoute.Moods) },
             // Nothing on Home is seen while the greeting covers it.
             artworkMotion = artworkMotion,

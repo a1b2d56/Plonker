@@ -28,6 +28,10 @@
     <string name="play">Play</string>
     <string name="explore">Explore</string>
     <string name="listen_now">Listen Now</string>
+    <string name="mix_morning">Morning Mix</string>
+    <string name="mix_afternoon">Afternoon Mix</string>
+    <string name="mix_evening">Evening Chill</string>
+    <string name="mix_late_night">Late Night Mix</string>
     <string name="downloads">Downloads</string>
     <string name="downloaded_songs">Downloaded songs</string>
     <string name="local_music">Local Music</string>

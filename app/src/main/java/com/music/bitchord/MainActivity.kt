@@ -134,7 +134,7 @@ import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.listentogether.JamInviteLink
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.NerdStats
-import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.homeSong
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LikeStatus
@@ -1932,17 +1932,7 @@ private fun BitChordApp(
      * credit belongs in the field the player, mini player and everything
      * downstream read.
      */
-    val shelfSong: (ShelfItem) -> Song? = { item ->
-        item.videoId?.let { videoId ->
-            Song(
-                videoId = videoId,
-                title = item.title,
-                artist = InnertubeParser.artistFromSubtitle(item.subtitle),
-                thumbnailUrl = item.thumbnailUrl,
-                isVideo = item.isVideo,
-            )
-        }
-    }
+    val shelfSong: (ShelfItem) -> Song? = ShelfItem::homeSong
 
     /**
      * Holding a card on a feed whose shelves mix tracks with collections —

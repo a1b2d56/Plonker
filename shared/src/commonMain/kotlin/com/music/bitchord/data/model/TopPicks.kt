@@ -1,6 +1,7 @@
 package com.music.bitchord.data.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * A YouTube Music watch queue to start: what the `next` endpoint is asked for
@@ -41,6 +42,9 @@ enum class TopPickKind {
 
     /** Music the listener hasn't played yet — YouTube's Discover Mix. */
     DISCOVERY_STATION,
+
+    /** Built from the current filtered Home feed, never stored in the hourly picks cache. */
+    DAY_MIX,
 }
 
 /**
@@ -152,4 +156,5 @@ data class TopPick(
     val exclude: List<String> = emptyList(),
     /** Words that steer a mood station toward the listener's own scene, e.g. "bollywood". */
     val hints: List<String> = emptyList(),
+    @Transient val mixSongs: List<Song> = emptyList(),
 )

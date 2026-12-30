@@ -236,6 +236,11 @@ private class CardText(val eyebrow: String, val title: String, val subtitle: Str
 private fun cardText(pick: TopPick, listenerName: String?): CardText {
     val artist = pick.artistName.orEmpty()
     return when (pick.kind) {
+        TopPickKind.DAY_MIX -> CardText(
+            eyebrow = stringResource(Res.string.top_pick_made_for_you),
+            title = pick.title,
+            subtitle = pick.subtitle,
+        )
         TopPickKind.LATEST_RELEASE -> CardText(
             eyebrow = stringResource(Res.string.top_pick_new_from, artist),
             title = pick.title,
@@ -326,8 +331,8 @@ private fun TopPickCard(
                 eyebrowColor = style.eyebrow
                 branded = true
             }
-            TopPickKind.ARTIST_AND_SIMILAR -> {
-                val palette = collagePalette(pick.artistName.orEmpty())
+            TopPickKind.DAY_MIX, TopPickKind.ARTIST_AND_SIMILAR -> {
+                val palette = collagePalette(pick.artistName ?: pick.title)
                 ArtistCollageArt(pick.images, palette, Modifier.fillMaxSize())
                 eyebrowColor = palette.eyebrow
                 branded = true
