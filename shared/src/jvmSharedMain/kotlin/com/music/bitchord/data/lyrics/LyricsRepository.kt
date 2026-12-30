@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Where the player gets its lyrics.
@@ -137,7 +138,7 @@ object LyricsRepository {
          * a cancelled race loser is deliberately not reported as one.
          */
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
-        /** Lets callers turn a cancelled race loser back into "not fetched". */
+        /** Incomplete attempts, including cancelled race losers and transport failures, can be retried. */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
     ): Result? = lyricsWith(
         videoId = videoId,
@@ -173,6 +174,7 @@ object LyricsRepository {
         onSourceStarted: ((LyricsSource) -> Unit)? = null,
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
+        catalogueTimeoutMs: Long = CATALOGUE_TIMEOUT_MS,
         identifyTrack: suspend (String, String, Long, String?) -> BiniLyrics.Hit?,
         fetchSource: suspend (
             LyricsSource,
@@ -192,7 +194,8 @@ object LyricsRepository {
 
         // Every source asked came back empty for this song within the week.
         val asked = sequence.toSet()
-        val remembering = rememberMisses && asked.isNotEmpty() && videoId.isNotEmpty()
+        val remembering = rememberMisses && durationMs > 0 && asked.isNotEmpty() && videoId.isNotBlank()
+        val completed = AtomicInteger()
         if (remembering && withContext(Dispatchers.IO) { misses.stands(videoId, asked) }) {
             return@coroutineScope null
         }
@@ -249,18 +252,25 @@ object LyricsRepository {
                         identity.hit,
                         documents::get,
                     )
-                    // Bound the whole search, including any track details lookup.
+                    // A completed null is an empty match. Keep null outside the timeout
+                    // block reserved for an incomplete catalogue request.
                     val lines = if (source in extraCatalogues) {
-                        withTimeoutOrNull(CATALOGUE_TIMEOUT_MS) { lookup() }
-                    } else lookup()
-                    val found = lines?.let { result(source, it) }
+                        withTimeoutOrNull(catalogueTimeoutMs) { lookup().orEmpty() }
+                    } else lookup().orEmpty()
+                    ensureActive()
+                    if (lines == null) {
+                        onSourceCancelled?.invoke(source)
+                        return@async null
+                    }
+                    val found = lines.takeIf { rows -> rows.any { it.text.isNotBlank() } }?.let { result(source, it) }
+                    completed.incrementAndGet()
                     onSourceResult?.invoke(source, found)
                     found
                 } catch (cancelled: CancellationException) {
                     onSourceCancelled?.invoke(source)
                     throw cancelled
                 } catch (_: Exception) {
-                    onSourceResult?.invoke(source, null)
+                    onSourceCancelled?.invoke(source)
                     null
                 }
             }
@@ -289,7 +299,8 @@ object LyricsRepository {
         // picked by hand included, end a miss kept for the song.
         when {
             found != null -> if (videoId.isNotEmpty()) withContext(Dispatchers.IO) { misses.forget(videoId) }
-            remembering && wasOnline && online() -> withContext(Dispatchers.IO) { misses.remember(videoId, asked) }
+            remembering && wasOnline && completed.get() == asked.size && online() ->
+                withContext(Dispatchers.IO) { misses.remember(videoId, asked) }
         }
         found
     }

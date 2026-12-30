@@ -11,6 +11,7 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Shared plumbing for the lyric providers.
@@ -58,6 +59,14 @@ internal fun lyricsGet(url: String): String? = runCatching {
     }
 }.getOrNull()
 
+/** Only a missing record is a negative match. Transport and server failures are retryable. */
+internal fun Response.catalogueBody(): String? {
+    if (code == 404 || code == 410) return null
+    if (!isSuccessful) throw IOException("Lyrics catalogue returned HTTP $code")
+    if (body.source().request(2L * 1024 * 1024 + 1)) throw IOException("Lyrics catalogue response too large")
+    return body.string()
+}
+
 /** The catalogue race cancels losing calls, including an in-flight second lookup. */
 internal suspend fun catalogueGet(url: HttpUrl): String? = suspendCancellableCoroutine { continuation ->
     val request = Request.Builder()
@@ -69,16 +78,10 @@ internal suspend fun catalogueGet(url: HttpUrl): String? = suspendCancellableCor
     val call = client.newCall(request)
     continuation.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
+        override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
 
         override fun onResponse(call: Call, response: Response) {
-            val text = runCatching {
-                response.use {
-                    if (!it.isSuccessful || it.body.source().request(2L * 1024 * 1024 + 1)) null
-                    else it.body.string()
-                }
-            }.getOrNull()
-            continuation.resume(text)
+            continuation.resumeWith(runCatching { response.use { it.catalogueBody() } })
         }
     })
 }
