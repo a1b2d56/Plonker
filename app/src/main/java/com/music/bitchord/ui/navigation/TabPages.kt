@@ -31,6 +31,7 @@ import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.data.AiChannelFilter
 import com.music.bitchord.data.DayMix
+import com.music.bitchord.data.dayMixSkips
 import com.music.bitchord.data.flow.FlowMood
 import com.music.bitchord.data.flow.FlowRules
 import com.music.bitchord.data.flow.FlowStore
@@ -128,7 +129,9 @@ class TabActions(
 
 /** An ephemeral pick, so switching listeners or hiding a song also removes it from the mix. */
 @Composable
-private fun dayMixPick(shelves: List<HomeShelf>): TopPick? {
+private fun dayMixPick(shelves: List<HomeShelf>, viewModel: MainViewModel): TopPick? {
+    val ratings by viewModel.likeStatuses.collectAsStateWithLifecycle()
+    val skips by dayMixSkips.skips.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val window by produceState(remember { DayMix.at(LocalDateTime.now()) }, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -141,8 +144,8 @@ private fun dayMixPick(shelves: List<HomeShelf>): TopPick? {
     val candidates = remember(shelves) { shelves.take(DayMix.MAX_SHELVES) }
     val generation = remember(candidates, window) { Any() }
     val songs by key(generation) {
-        produceState(emptyList<Song>()) {
-            value = withContext(Dispatchers.Default) { window.queue(candidates) }
+        produceState(emptyList<Song>(), ratings, skips) {
+            value = withContext(Dispatchers.Default) { window.queue(candidates, ratings, skips.forMix(window)) }
         }
     }
     if (songs.isEmpty()) return null
@@ -230,7 +233,7 @@ fun HomeTab(
     val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val chip = selectedHomeChip.takeUnless { offline }
     val dayMix = if (!offline && !hideTopPicks && chip == null && visibleHomeState is UiState.Success) {
-        dayMixPick(visibleHomeState.data)
+        dayMixPick(visibleHomeState.data, viewModel)
     } else null
     val picks = remember(topPicks, dayMix) {
         if (dayMix == null) topPicks else topPicks.orEmpty().toMutableList().apply {

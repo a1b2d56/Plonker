@@ -10,7 +10,9 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import com.music.bitchord.data.dayMixSkips
 import com.music.bitchord.data.listentogether.ListenTogether
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.DacVolume
 import com.music.bitchord.playback.cast.CastSink
@@ -790,17 +792,22 @@ internal class SessionPlayer(
         wrappedPlayer.seekToPrevious()
     }
 
-    override fun seekToNextMediaItem() {
-        if (refused()) return refuse()
-        onUserMove()
-        crossfade.onSkipRequested()
-        wrappedPlayer.seekToNextMediaItem()
-    }
+    override fun seekToNextMediaItem() = advance { wrappedPlayer.seekToNextMediaItem() }
 
-    override fun seekToNext() {
+    override fun seekToNext() = advance { wrappedPlayer.seekToNext() }
+
+    // Only an explicit Next that actually changed tracks counts. Automatic advance,
+    // recovery, scrubs and queue edits never pass through these two commands.
+    private inline fun advance(move: () -> Unit) {
         if (refused()) return refuse()
+        val previous = currentMediaItem?.mediaId
+        val played = currentPosition
         onUserMove()
         crossfade.onSkipRequested()
-        wrappedPlayer.seekToNext()
+        move()
+        val next = currentMediaItem?.mediaId
+        if (previous != null && next != null && previous != next) {
+            dayMixSkips.onNext(previous, played, AppSettings.pauseListeningHistory.value)
+        }
     }
 }

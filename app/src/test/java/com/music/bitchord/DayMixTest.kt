@@ -2,11 +2,13 @@ package com.music.bitchord
 
 import com.music.bitchord.data.DayMix
 import com.music.bitchord.data.DayMix.Period
+import com.music.bitchord.data.DayMixSkips
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.homeSong
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.TopPick
@@ -61,6 +63,50 @@ class DayMixTest {
             assertEquals(item(lead).videoId, mix.first().videoId)
             assertEquals(item(15).videoId, mix[1].videoId)
         }
+    }
+
+    @Test
+    fun favoritesMoveUpButDislikesAndEarlySkipsStayOut() {
+        val morning = at(7)
+        val initial = morning.queue(feed)
+        val liked = initial.last().videoId
+        val skipped = initial.first().videoId
+        val disliked = initial[2].videoId
+        val ratings = mapOf(liked to LikeStatus.LIKE, skipped to LikeStatus.LIKE, disliked to LikeStatus.DISLIKE)
+        val mix = morning.queue(feed, ratings, setOf(skipped))
+        assertEquals(liked, mix.first().videoId)
+        assertEquals(initial.filterNot { it.videoId in ratings }, mix.drop(1))
+        assertEquals(initial, morning.queue(feed, mapOf(liked to LikeStatus.INDIFFERENT)))
+    }
+
+    @Test
+    fun skipMemoryRespectsPrivacyAndTheTwentySecondCutoff() {
+        val history = DayMixSkips()
+        val now = LocalDateTime.of(2026, 6, 10, 20, 0)
+        val id = songs.first().videoId!!
+        history.onNext(id, 500L, historyPaused = true, now)
+        history.onNext(id, -1L, historyPaused = false, now)
+        history.onNext(id, 20_000L, historyPaused = false, now)
+        history.onNext("content://local", 100L, historyPaused = false, now)
+        assertTrue(history.skips.value.ids.isEmpty())
+        history.onNext(id, 19_999L, historyPaused = false, now)
+        assertEquals(setOf(id), history.skips.value.forMix(at(21)))
+        assertEquals(setOf(id), history.skips.value.forMix(at(4, day = 11)))
+        assertTrue(history.skips.value.forMix(at(5, day = 11)).isEmpty())
+        history.clear()
+        assertTrue(history.skips.value.forMix(at(21)).isEmpty())
+    }
+
+    @Test
+    fun skipMemoryIsBoundedAndStartsFreshWithTheMorningMix() {
+        val history = DayMixSkips()
+        val now = LocalDateTime.of(2026, 6, 10, 4, 59)
+        for (number in 1..101) history.onNext(item(number).videoId!!, 1_000L, false, now)
+        assertEquals(100, history.skips.value.ids.size)
+        assertFalse(item(1).videoId in history.skips.value.ids)
+        val newId = item(102).videoId!!
+        history.onNext(newId, 1_000L, false, now.plusMinutes(1))
+        assertEquals(setOf(newId), history.skips.value.forMix(at(5)))
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.music.bitchord.auth.adjacentProfile
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.dayMixSkips
 import com.music.bitchord.data.HomeFeedCache
 import com.music.bitchord.data.liked.LikedCache
 import com.music.bitchord.data.liked.reconcileLikedRows
@@ -3460,7 +3461,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Every resolver verdict and personalised page belongs to the
             // identity that was active before validation succeeded.
             StreamResolver.onSessionChanged()
-            if (wasSignedIn) clearListenerState() else resetExplore()
+            if (wasSignedIn) clearListenerState() else {
+                dayMixSkips.clear()
+                resetExplore()
+            }
             reloadForAccount()
             loadChannels(force = true)
             onComplete(true)
@@ -3584,6 +3588,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearListenerState(restoreCached: Boolean = false) {
+        dayMixSkips.clear()
         _account.value = null
         accountReloadJob?.cancel()
         refreshes.cancelAll()

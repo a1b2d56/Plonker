@@ -2,12 +2,45 @@ package com.music.bitchord.data
 
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.Song
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.random.Random
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+private val catalogueId = Regex("[A-Za-z0-9_-]{11}")
+
+/** The current listener's early Next taps. Memory only, expiring with the 5am rotation. */
+internal class DayMixSkips {
+    data class Snapshot(val date: LocalDate? = null, val ids: Set<String> = emptySet()) {
+        fun forMix(mix: DayMix): Set<String> = if (mix.date == date) ids else emptySet()
+    }
+
+    private val state = MutableStateFlow(Snapshot())
+    val skips = state.asStateFlow()
+
+    fun onNext(videoId: String, positionMs: Long, historyPaused: Boolean, now: LocalDateTime = LocalDateTime.now()) {
+        if (historyPaused || positionMs !in 0L until 20_000L || !catalogueId.matches(videoId)) return
+        val mix = DayMix.at(now)
+        state.update { previous ->
+            val ids = previous.forMix(mix)
+            if (videoId in ids) return@update previous
+            val kept = if (ids.size < 100) ids else ids - ids.first()
+            Snapshot(mix.date, kept + videoId)
+        }
+    }
+
+    fun clear() {
+        state.value = Snapshot()
+    }
+}
+
+internal val dayMixSkips = DayMixSkips()
 
 /** Preserve the same credits and explicit badge when playing a card or including it in a mix. */
 internal fun ShelfItem.homeSong(): Song? = videoId?.let { id ->
@@ -42,7 +75,11 @@ internal data class DayMix(val date: LocalDate, val period: Period) {
         val shuffleOrder: Int,
     )
 
-    fun queue(shelves: List<HomeShelf>): List<Song> {
+    fun queue(
+        shelves: List<HomeShelf>,
+        ratings: Map<String, LikeStatus> = emptyMap(),
+        skipped: Set<String> = emptySet(),
+    ): List<Song> {
         // Keep the cost fixed as Home pages in. The same listening window gives the same queue.
         val seed = date.toEpochDay() * Period.entries.size + period.ordinal
         val cards = shelves.asSequence().take(MAX_SHELVES).filterNot { it.layout == ShelfLayout.VIDEO }
@@ -50,8 +87,9 @@ internal data class DayMix(val date: LocalDate, val period: Period) {
                 val recent = shelf.title == YtMusicRepository.RECENT_TITLE
                 val themed = period.mood.containsMatchIn(shelf.title)
                 shelf.items.asSequence().take(24).mapNotNull { item ->
+                    val id = item.videoId ?: return@mapNotNull null
                     if (item.browseId != null || item.isVideo || item.title.isBlank() ||
-                        !catalogueId.matches(item.videoId.orEmpty())
+                        !catalogueId.matches(id) || id in skipped || ratings[id] == LikeStatus.DISLIKE
                     ) return@mapNotNull null
                     val song = item.homeSong() ?: return@mapNotNull null
                     val artist = song.artist.trim().lowercase().ifBlank { return@mapNotNull null }
@@ -63,6 +101,7 @@ internal data class DayMix(val date: LocalDate, val period: Period) {
         val recentArtists = cards.filter { it.recent }.mapTo(hashSetOf()) { it.artist }
         val ranked = cards
             .sortedWith(compareByDescending<Candidate> { it.themed }
+                .thenByDescending { ratings[it.song.videoId] == LikeStatus.LIKE }
                 .thenByDescending { it.artist in recentArtists }
                 .thenByDescending { it.recent }
                 .thenBy { it.shuffleOrder })
@@ -87,7 +126,6 @@ internal data class DayMix(val date: LocalDate, val period: Period) {
 
     companion object {
         const val MAX_SHELVES = 16
-        private val catalogueId = Regex("[A-Za-z0-9_-]{11}")
 
         fun at(now: LocalDateTime): DayMix {
             val period = when (now.hour) {
