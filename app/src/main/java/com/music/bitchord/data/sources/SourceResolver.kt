@@ -236,7 +236,7 @@ object SourceResolver {
         if (pinned != null) {
             attempt(pinned) {
                 if (picked) {
-                    (pinned as AddonSource).stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
+                    pinned.stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
                 } else {
                     pinned.stream(trackId, request)
                 }
@@ -404,7 +404,7 @@ object SourceResolver {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
         return rankedAbove(youtube.configId, active).filter {
-            it.kind == SourceKind.ADDON || it.kind == SourceKind.TIDAL || it.kind == SourceKind.HIRES
+            it.kind == SourceKind.ADDON || it.kind.isBuiltInLossless
         }
     }
 

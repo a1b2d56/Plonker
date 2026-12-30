@@ -619,6 +619,7 @@ object SourceRegistry {
         SourceKind.JIOSAAVN -> JioSaavnSource(config)
         SourceKind.TIDAL -> TidalSource(config)
         SourceKind.HIRES -> HiresDirectSource(config)
+        SourceKind.QOBUZ, SourceKind.NETEASE -> LosslessCatalogueSource(config)
         SourceKind.YOUTUBE -> YouTubeSource(config)
     }
 

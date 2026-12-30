@@ -173,6 +173,24 @@ enum class SourceKind(
         rank = 1,
     ),
 
+    QOBUZ(
+        label = "Qobuz",
+        detail = "Lossless and Hi-Res FLAC",
+        labels = listOf("FLAC", "Lossless", "Hi-Res"),
+        needsServer = false,
+        canServeLossless = true,
+        rank = 1,
+    ),
+
+    NETEASE(
+        label = "NetEase",
+        detail = "Lossless FLAC",
+        labels = listOf("FLAC", "Lossless"),
+        needsServer = false,
+        canServeLossless = true,
+        rank = 1,
+    ),
+
     /**
      * The source the app was built on, listed here so it always has a fixed
      * place: second, behind the module source. It cannot be removed — see
@@ -192,6 +210,8 @@ enum class SourceKind(
 
     /** Whether this is a source the user configured, rather than one that ships. */
     val isUserAdded: Boolean get() = rank == USER_ADDED
+
+    val isBuiltInLossless: Boolean get() = this == TIDAL || this == HIRES || this == QOBUZ || this == NETEASE
 
     companion object {
         /**

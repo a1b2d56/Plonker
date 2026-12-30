@@ -891,8 +891,7 @@ private fun SourceRow(
                 SourceKind.CUSTOM_MODULE -> SfIcons.Extension
                 SourceKind.MODULE -> SfIcons.Extension
                 SourceKind.JIOSAAVN -> SfIcons.GraphicEq
-                SourceKind.TIDAL -> SfIcons.MusicNote
-                SourceKind.HIRES -> SfIcons.MusicNote
+                SourceKind.TIDAL, SourceKind.HIRES, SourceKind.QOBUZ, SourceKind.NETEASE -> SfIcons.MusicNote
                 SourceKind.YOUTUBE -> SfIcons.PlayCircle
             },
             contentDescription = null,
