@@ -22,8 +22,6 @@ object PlaylistMatcher {
         "English", "Punjabi", "Marathi", "Bengali", "Bhojpuri", "Gujarati",
     )
 
-    suspend fun match(target: Target): Song? = lookup(target, null, ::search)
-
     private suspend fun search(query: String): List<Song> =
         YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
             ?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
@@ -55,28 +53,40 @@ object PlaylistMatcher {
         language: String?,
         onProgress: (Int, Int) -> Unit,
         search: suspend (String) -> List<Song>,
-    ): List<Song?> = coroutineScope {
-        val counts = targets.groupingBy { it }.eachCount()
-        val distinct = counts.keys.toList()
-        val next = AtomicInteger()
-        val results = mutableMapOf<Target, Song?>()
-        val lock = Mutex()
+    ): List<Song?> {
+        val results = MutableList<Song?>(targets.size) { null }
         var completed = 0
+        forEachMatch(targets, language, search) { positions, song ->
+            positions.forEach { results[it] = song }
+            completed += positions.size
+            onProgress(completed, targets.size)
+        }
+        return results
+    }
+
+    /** Update every occurrence of a recording together as soon as its search finishes. */
+    suspend fun matchRows(targets: List<Target>, onMatch: (List<Int>, Song?) -> Unit) =
+        forEachMatch(targets, null, ::search, onMatch)
+
+    internal suspend fun forEachMatch(
+        targets: List<Target>,
+        language: String?,
+        search: suspend (String) -> List<Song>,
+        onMatch: (List<Int>, Song?) -> Unit,
+    ): Unit = coroutineScope {
+        val distinct = targets.indices.groupBy { targets[it] }.entries.toList()
+        val next = AtomicInteger()
+        val lock = Mutex()
         // Keep at most four searches in flight even for a library with thousands of rows.
         List(minOf(4, distinct.size)) {
             async {
                 while (true) {
                     ensureActive()
-                    val target = distinct.getOrNull(next.getAndIncrement()) ?: break
+                    val (target, positions) = distinct.getOrNull(next.getAndIncrement()) ?: break
                     val song = withContext(Dispatchers.IO) { lookup(target, language, search) }
-                    lock.withLock {
-                        results[target] = song
-                        completed += counts.getValue(target)
-                        onProgress(completed, targets.size)
-                    }
+                    lock.withLock { onMatch(positions, song) }
                 }
             }
         }.awaitAll()
-        targets.map(results::get)
     }
 }

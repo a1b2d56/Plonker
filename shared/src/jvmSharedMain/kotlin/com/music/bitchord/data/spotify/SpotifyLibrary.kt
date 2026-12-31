@@ -2,6 +2,8 @@ package com.music.bitchord.data.spotify
 
 import com.music.bitchord.data.Http
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -77,6 +79,7 @@ object SpotifyLibrary {
         val collected = mutableListOf<SpotifyPlaylist>()
         var offset = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             val (items, total, raw) = playlistPage(headers, offset)
             collected += items
             offset += raw
@@ -100,6 +103,7 @@ object SpotifyLibrary {
         val collected = mutableListOf<SpotifyTrack>()
         var offset = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             val (items, total, raw) = if (playlistId == LIKED_ID) {
                 likedPage(headers, offset)
             } else {

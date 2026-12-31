@@ -1,10 +1,9 @@
 package com.music.bitchord.data.tidal
 
 import com.music.bitchord.data.Http
-import com.music.bitchord.data.PlaylistMatcher
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -266,7 +265,7 @@ object TidalLibrary {
                 onPage(collected.toList())
             }
         }
-        onPage(collected.toList())
+        if (collected.size % 25 != 0 || collected.isEmpty()) onPage(collected.toList())
         collected
     }
 
@@ -291,15 +290,6 @@ object TidalLibrary {
             }
         }.getOrNull()
     }
-
-    suspend fun matchTrack(track: TidalTrack): Song? = PlaylistMatcher.match(
-        TrackMatcher.Target(
-            title = track.title,
-            artist = track.artist,
-            durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
-            album = track.album,
-        ),
-    )
 
     private fun JsonObject.toPlaylist(): TidalPlaylist? {
         val id = this["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
@@ -333,6 +323,7 @@ object TidalLibrary {
         var pages = 0
         val delimiter = if (baseUrl.contains("?")) "&" else "?"
         while (pages++ < 400) {
+            currentCoroutineContext().ensureActive()
             val url = "$baseUrl${delimiter}limit=$pageSize&offset=$offset"
             val req = Request.Builder()
                 .url(url)

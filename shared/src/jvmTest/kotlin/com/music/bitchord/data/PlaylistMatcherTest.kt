@@ -53,6 +53,18 @@ class PlaylistMatcherTest {
     }
 
     @Test
+    fun streamingUpdatesGroupOnlyEquivalentRecordings() = runBlocking {
+        val updates = mutableMapOf<List<Int>, Song?>()
+        val longVersion = target.copy(durationSec = 500)
+        PlaylistMatcher.forEachMatch(
+            listOf(target, longVersion, target), null, { listOf(song.copy(durationText = "3:00")) },
+        ) { indices, match -> updates[indices] = match }
+        assertEquals(setOf(listOf(0, 2), listOf(1)), updates.keys)
+        assertEquals("winter", updates[listOf(0, 2)]?.videoId)
+        assertEquals(null, updates[listOf(1)])
+    }
+
+    @Test
     fun cancelledLookupAbortsImport() {
         assertFailsWith<CancellationException> {
             runBlocking {

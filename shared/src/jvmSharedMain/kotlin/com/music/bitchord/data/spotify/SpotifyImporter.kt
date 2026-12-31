@@ -150,15 +150,6 @@ object SpotifyImporter {
             Pair(playlistTitle, tracks)
         }
 
-    suspend fun matchTrack(track: SpotifyTrack): Song? = PlaylistMatcher.match(
-        TrackMatcher.Target(
-            title = track.title,
-            artist = track.artist,
-            durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
-            album = track.album,
-        ),
-    )
-
     /** Tracks the embed page lists before it cuts off. */
     private const val EMBED_TRACK_LIMIT = 100
     private const val PAGE_SIZE = 100

@@ -43,14 +43,13 @@ import kotlin.coroutines.cancellation.CancellationException
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
-import com.music.bitchord.data.spotify.SpotifyImporter
+import com.music.bitchord.data.PlaylistMatcher
+import com.music.bitchord.data.spotify.playlistDuration
 import com.music.bitchord.data.spotify.SpotifyLibrary
-import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.data.tidal.TIDAL_PAGE_PREFIX
 import com.music.bitchord.data.model.TIDAL_PENDING_PREFIX
 import com.music.bitchord.data.model.TIDAL_MISSING_PREFIX
 import com.music.bitchord.data.tidal.TidalLibrary
-import com.music.bitchord.data.tidal.TidalTrack
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -110,8 +109,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.job
 import com.music.bitchord.data.sources.AddonSource
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -1577,6 +1576,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a tab should leave any pushed page behind. */
     fun clearDetail() {
         if (_detailStack.value.isNotEmpty()) _detailStack.value = emptyList()
+        streamingPageJobs.values.toList().forEach { it.cancel() }
         navigator.onDetailStackShrunk(0)
     }
 
@@ -2509,9 +2509,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
-        /** How many Spotify tracks are looked up on YouTube Music at once. */
-        private const val SPOTIFY_MATCH_PARALLELISM = 6
-
         /**
          * How long a keystroke waits before the typeahead is asked about it.
          *
@@ -2911,165 +2908,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Result.failure(e)
     }
 
-    /**
-     * A Spotify playlist opened as an ordinary playlist page.
-     *
-     * Spotify's rows go up as soon as they are read, each marked as still
-     * waiting on its YouTube Music version (see [isMatchPending]); the matches
-     * then arrive in order and swap the rows in place, so the page is usable
-     * before the last song has been found.
-     */
+    private val streamingPageJobs = mutableMapOf<String, Job>()
+
     private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
-        if (reopenStreamingPage(browseId)) return
-        pushDetail(DetailPage(
-            browseId = browseId,
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            songs = UiState.Loading,
-            type = BrowseType.PLAYLIST,
-        ))
-        viewModelScope.launch {
-            val playlistId = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
-            fun open() = _detailStack.value.any { it.browseId == browseId }
-            fun setSongs(songs: UiState<List<Song>>) {
-                _detailStack.update { stack -> stack.map {
-                    if (it.browseId == browseId) it.copy(songs = songs) else it
-                } }
-            }
-            // The list only had a thumbnail; the full-size cover replaces it
-            // once this page has asked for it.
-            launch {
-                val cover = catchingFailure { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
-                _detailStack.update { stack -> stack.map {
-                    if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
-                } }
-            }
-            val tracks = catchingFailure {
-                SpotifyLibrary.tracks(playlistId) { soFar ->
-                    setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
+        val id = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
+        openStreamingPage(
+            browseId, title, subtitle, thumbnailUrl, R.string.spotify_empty_tracks,
+            pendingPrefix = SPOTIFY_PENDING_PREFIX,
+            missingPrefix = SPOTIFY_MISSING_PREFIX,
+            cover = { SpotifyLibrary.cover(id) },
+            load = { publish ->
+                SpotifyLibrary.tracks(id) { rows ->
+                    publish(rows.map { pendingSong(SPOTIFY_PENDING_PREFIX + it.id, it.title, it.artist, it.imageUrl, it.durationMs, it.album) })
                 }
-            }.getOrElse {
-                setSongs(UiState.Error(it.message ?: text(R.string.failed)))
-                return@launch
-            }
-            if (tracks.isEmpty()) {
-                setSongs(UiState.Error(text(R.string.spotify_empty_tracks)))
-                return@launch
-            }
-            val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
-            coroutineScope {
-                tracks.forEachIndexed { index, track ->
-                    launch {
-                        gate.withPermit {
-                            if (!open()) return@withPermit
-                            val match = catchingFailure { SpotifyImporter.matchTrack(track) }.getOrNull()
-                            val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
-                                ?: track.asPendingSong().let {
-                                    it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
-                                }
-                            _detailStack.update { stack -> stack.map { page ->
-                                val list = (page.songs as? UiState.Success<List<Song>>)?.data
-                                if (page.browseId == browseId && list != null && index < list.size) {
-                                    page.copy(songs = UiState.Success(list.toMutableList().also { it[index] = found }))
-                                } else page
-                            } }
-                        }
-                    }
-                }
-            }
-        }
+            },
+        )
     }
 
-    private fun SpotifyTrack.asPendingSong() = Song(
-        videoId = SPOTIFY_PENDING_PREFIX + id,
-        title = title,
-        artist = artist,
-        thumbnailUrl = imageUrl,
-        durationText = durationMs.takeIf { it > 0 }?.let { ms ->
-            "%d:%02d".format(ms / 60000, ms / 1000 % 60)
-        },
-        albumName = album,
-    )
+    private fun openTidalPage(browseId: String, title: String, subtitle: String?, thumbnailUrl: String?) {
+        val id = browseId.removePrefix(TIDAL_PAGE_PREFIX)
+        val token = AppSettings.tidalToken.value
+        val userId = AppSettings.tidalUserId.value
+        val country = AppSettings.tidalCountryCode.value
+        openStreamingPage(
+            browseId, title, subtitle ?: text(R.string.tidal), thumbnailUrl, R.string.tidal_empty_tracks,
+            pendingPrefix = TIDAL_PENDING_PREFIX,
+            missingPrefix = TIDAL_MISSING_PREFIX,
+            cover = { TidalLibrary.cover(id, token, country) },
+            load = { publish ->
+                TidalLibrary.tracks(token, id, userId, country) { rows ->
+                    publish(rows.map { pendingSong(TIDAL_PENDING_PREFIX + it.id, it.title, it.artist, it.imageUrl, it.durationMs, it.album) })
+                }
+            },
+        )
+    }
 
-    private fun openTidalPage(
+    private fun pendingSong(id: String, title: String, artist: String, image: String?, durationMs: Int, album: String?) =
+        Song(
+            videoId = id,
+            title = title,
+            artist = artist,
+            thumbnailUrl = image,
+            durationText = (durationMs / 1000).takeIf { it > 0 }?.let(::playlistDuration),
+            albumName = album,
+        )
+
+    /** Both libraries publish cumulative pages. Resolve each distinct recording once the listing is complete. */
+    private fun openStreamingPage(
         browseId: String,
         title: String,
-        subtitle: String?,
+        subtitle: String,
         thumbnailUrl: String?,
+        emptyMessage: Int,
+        pendingPrefix: String,
+        missingPrefix: String,
+        cover: suspend () -> String?,
+        load: suspend ((List<Song>) -> Unit) -> Unit,
     ) {
         if (reopenStreamingPage(browseId)) return
-        pushDetail(DetailPage(
-            browseId = browseId,
-            title = title,
-            subtitle = subtitle ?: text(R.string.tidal),
-            thumbnailUrl = thumbnailUrl,
-            songs = UiState.Loading,
-            type = BrowseType.PLAYLIST,
-        ))
+        pushDetail(DetailPage(browseId, title, subtitle, thumbnailUrl, UiState.Loading, BrowseType.PLAYLIST))
         viewModelScope.launch {
-            val playlistId = browseId.removePrefix(TIDAL_PAGE_PREFIX)
-            val token = AppSettings.tidalToken.value
-            val userId = AppSettings.tidalUserId.value
-            val countryCode = AppSettings.tidalCountryCode.value
-            fun open() = _detailStack.value.any { it.browseId == browseId }
-            fun setSongs(songs: UiState<List<Song>>) {
-                _detailStack.update { stack -> stack.map {
-                    if (it.browseId == browseId) it.copy(songs = songs) else it
-                } }
-            }
-            launch {
-                val cover = catchingFailure { TidalLibrary.cover(playlistId, token, countryCode) }.getOrNull() ?: return@launch
-                _detailStack.update { stack -> stack.map {
-                    if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
-                } }
-            }
-            val tracks = catchingFailure {
-                TidalLibrary.tracks(token, playlistId, userId, countryCode) { soFar ->
-                    setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
+            val owner = coroutineContext.job
+            streamingPageJobs.put(browseId, owner)?.cancel()
+            fun updatePage(transform: (DetailPage) -> DetailPage) {
+                _detailStack.update { stack ->
+                    if (!owner.isActive) stack else stack.map { if (it.browseId == browseId) transform(it) else it }
                 }
-            }.getOrElse {
-                setSongs(UiState.Error(it.message ?: text(R.string.failed)))
-                return@launch
             }
-            if (tracks.isEmpty()) {
-                setSongs(UiState.Error(text(R.string.tidal_empty_tracks)))
-                return@launch
-            }
-            val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
-            coroutineScope {
-                tracks.forEachIndexed { index, track ->
+            try {
+                coroutineScope {
                     launch {
-                        gate.withPermit {
-                            if (!open()) return@withPermit
-                            val match = catchingFailure { TidalLibrary.matchTrack(track) }.getOrNull()
-                            val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
-                                ?: track.asPendingSong().let {
-                                    it.copy(videoId = TIDAL_MISSING_PREFIX + track.id)
-                                }
-                            _detailStack.update { stack -> stack.map { page ->
-                                val list = (page.songs as? UiState.Success<List<Song>>)?.data
-                                if (page.browseId == browseId && list != null && index < list.size) {
-                                    page.copy(songs = UiState.Success(list.toMutableList().also { it[index] = found }))
-                                } else page
-                            } }
+                        catchingFailure { cover() }.getOrNull()?.let { image ->
+                            updatePage { it.copy(thumbnailUrl = image) }
+                        }
+                    }
+                    var pending = emptyList<Song>()
+                    val error = catchingFailure {
+                        load { rows ->
+                            pending = rows
+                            updatePage { it.copy(songs = UiState.Success(rows)) }
+                        }
+                    }.exceptionOrNull()
+                    if (error != null || pending.isEmpty()) {
+                        val message = if (error == null) text(emptyMessage) else error.message ?: text(R.string.failed)
+                        updatePage { it.copy(songs = UiState.Error(message)) }
+                        return@coroutineScope
+                    }
+                    PlaylistMatcher.matchRows(pending.map(TrackMatcher::targetOf)) { positions, match ->
+                        updatePage { page ->
+                            val songs = (page.songs as? UiState.Success<List<Song>>)?.data ?: return@updatePage page
+                            val updated = songs.toMutableList()
+                            for (index in positions) {
+                                val row = pending[index]
+                                if (songs.getOrNull(index)?.videoId != row.videoId) continue
+                                updated[index] = match?.copy(thumbnailUrl = match.thumbnailUrl ?: row.thumbnailUrl)
+                                    ?: row.copy(videoId = missingPrefix + row.videoId.removePrefix(pendingPrefix))
+                            }
+                            page.copy(songs = UiState.Success(updated))
                         }
                     }
                 }
+            } finally {
+                streamingPageJobs.remove(browseId, owner)
             }
         }
     }
-
-    private fun TidalTrack.asPendingSong() = Song(
-        videoId = TIDAL_PENDING_PREFIX + id,
-        title = title,
-        artist = artist,
-        thumbnailUrl = imageUrl,
-        durationText = durationMs.takeIf { it > 0 }?.let { ms ->
-            "%d:%02d".format(ms / 60000, ms / 1000 % 60)
-        },
-        albumName = album,
-    )
 
     /**
      * Pushes one album, playlist or artist out of a device folder as a page of
@@ -3343,9 +3286,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Pops one page; returns false when there was nothing to pop. */
     fun closeDetail(): Boolean {
-        val stack = _detailStack.value
+        val stack = _detailStack.getAndUpdate { it.dropLast(1) }
         if (stack.isEmpty()) return false
-        _detailStack.value = stack.dropLast(1)
+        val id = stack.last().browseId
+        if (_detailStack.value.none { it.browseId == id }) streamingPageJobs[id]?.cancel()
         navigator.onDetailStackShrunk(_detailStack.value.size)
         return true
     }
