@@ -1543,7 +1543,10 @@
     <string name="autoeq_applied">%1$s applicato</string>
     <string name="autoeq_apply_failed">Impossibile caricare la curva di queste cuffie</string>
     <string name="webdav_cleartext_warning">Questo è http:// non cifrato verso un server fuori dalla tua rete, quindi password e musica viaggiano in chiaro. Usa https:// se il server lo supporta.</string>
-    <string name="export_m3u">Esporta come M3U</string>
+    <string name="export_playlist">Esporta playlist</string>
+    <string name="playlist_match_youtube">Cerca su YouTube Music</string>
+    <string name="playlist_import_linked">Importa brani con link (%1$d)</string>
+    <string name="playlist_import_count">Importati %1$d brani su %2$d</string>
     <string name="m3u_export_failed">Impossibile salvare il file della playlist</string>
     <string name="m3u_import_done">Importata %1$s · %2$d brani</string>
     <string name="m3u_import_failed">Nessun brano trovato in quel file</string>

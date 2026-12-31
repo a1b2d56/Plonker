@@ -1600,7 +1600,10 @@
     <string name="autoeq_applied">%1$s angewendet</string>
     <string name="autoeq_apply_failed">Die Kurve dieses Kopfhörers konnte nicht geladen werden</string>
     <string name="webdav_cleartext_warning">Das ist unverschlüsseltes http:// zu einem Server außerhalb deines Netzwerks, dein Passwort und deine Musik gehen also im Klartext durchs Netz. Nutze https://, wenn der Server es unterstützt.</string>
-    <string name="export_m3u">Als M3U exportieren</string>
+    <string name="export_playlist">Playlist exportieren</string>
+    <string name="playlist_match_youtube">Mit YouTube Music abgleichen</string>
+    <string name="playlist_import_linked">Verlinkte Titel importieren (%1$d)</string>
+    <string name="playlist_import_count">%1$d von %2$d Titeln importiert</string>
     <string name="m3u_export_failed">Die Playlist-Datei konnte nicht geschrieben werden</string>
     <string name="m3u_import_done">%1$s importiert · %2$d Songs</string>
     <string name="m3u_import_failed">In dieser Datei wurden keine Songs gefunden</string>

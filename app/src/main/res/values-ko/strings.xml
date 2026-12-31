@@ -1440,7 +1440,10 @@
     <string name="autoeq_applied">%1$s 적용됨</string>
     <string name="autoeq_apply_failed">이 헤드폰의 곡선을 불러올 수 없습니다</string>
     <string name="webdav_cleartext_warning">네트워크 밖의 서버로 가는 암호화되지 않은 http:// 연결입니다. 비밀번호와 음악이 암호화되지 않은 채 전송됩니다. 서버가 지원하면 https://를 사용하세요.</string>
-    <string name="export_m3u">M3U로 내보내기</string>
+    <string name="export_playlist">재생목록 내보내기</string>
+    <string name="playlist_match_youtube">YouTube Music에서 찾기</string>
+    <string name="playlist_import_linked">링크가 있는 곡 가져오기(%1$d)</string>
+    <string name="playlist_import_count">%2$d곡 중 %1$d곡 가져옴</string>
     <string name="m3u_export_failed">플레이리스트 파일을 저장하지 못했습니다</string>
     <string name="m3u_import_done">%1$s 가져옴 · %2$d곡</string>
     <string name="m3u_import_failed">그 파일에서 곡을 찾지 못했습니다</string>

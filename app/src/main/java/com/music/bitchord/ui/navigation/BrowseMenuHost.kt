@@ -21,6 +21,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 class BrowseMenuState {
     /** What the menu is open on, or null when it is shut. */
     var target by mutableStateOf<BrowseTarget?>(null)
+    internal var exporting by mutableStateOf<LocalPlaylist?>(null)
 
     /** The card held to open it, which the menu lifts; null for a ⋯ tap. */
     var origin by mutableStateOf<HeldItem?>(null)
@@ -94,6 +96,7 @@ fun BrowseMenuHost(
     pageBackdrop: SnapshotBackdrop,
     scope: CoroutineScope,
 ) {
+    PlaylistExportHost(state.exporting, onDismiss = { state.exporting = null })
     val body: @Composable (BrowseTarget) -> Unit = { target ->
         BrowseMenuBody(
             target = target,
@@ -323,15 +326,10 @@ private fun BrowseMenuBody(
                     state.target = null
                 }
             },
-        // A playlist kept on this device, as an .m3u another player can open.
-        onExportM3u = imported?.let { local ->
+        onExportPlaylist = imported?.let { local ->
             {
                 state.target = null
-                scope.launch {
-                    if (!shareM3u(context, local)) {
-                        Toast.makeText(context, context.getString(R.string.m3u_export_failed), Toast.LENGTH_SHORT).show()
-                    }
-                }
+                state.exporting = local
             }
         },
         isPinned = pinnableId != null && pinnableId in pinnedPlaylists,

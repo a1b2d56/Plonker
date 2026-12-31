@@ -1605,7 +1605,10 @@
     <string name="autoeq_applied">%1$s aplicado</string>
     <string name="autoeq_apply_failed">Não foi possível carregar a curva desse fone</string>
     <string name="webdav_cleartext_warning">Isto é http:// sem criptografia para um servidor fora da sua rede, então sua senha e suas músicas trafegam sem proteção. Use https:// se o servidor tiver.</string>
-    <string name="export_m3u">Exportar como M3U</string>
+    <string name="export_playlist">Exportar playlist</string>
+    <string name="playlist_match_youtube">Buscar no YouTube Music</string>
+    <string name="playlist_import_linked">Importar faixas com link (%1$d)</string>
+    <string name="playlist_import_count">%1$d de %2$d músicas importadas</string>
     <string name="m3u_export_failed">Não foi possível salvar o arquivo da playlist</string>
     <string name="m3u_import_done">%1$s importada · %2$d músicas</string>
     <string name="m3u_import_failed">Nenhuma música encontrada nesse arquivo</string>

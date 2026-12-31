@@ -176,8 +176,6 @@ object LocalPlaylistStore {
             .onFailure { DebugLog.w("Plonker", "Could not save imported playlists") }
     }
 
-    fun exportM3u(id: String): String? = getPlaylist(id)?.let(::encodeM3u)
-
     internal fun encodeM3u(playlist: LocalPlaylist): String = buildString {
         appendLine("#EXTM3U")
         appendLine("#PLAYLIST:${playlist.title.singleLine()}")

@@ -291,8 +291,8 @@
     <string name="recognition_identify_title">Shazam으로 음악 인식</string>
     <string name="recognition_identify_subtitle">탭하여 주변에서 재생 중인 노래를 인식하세요</string>
     <string name="recognition_history">인식 기록</string>
-    <string name="import_m3u">M3U 가져오기</string>
-    <string name="import_m3u_subtitle">플레이리스트 파일에서</string>
+    <string name="import_playlist_file">재생목록 가져오기</string>
+    <string name="import_playlist_file_subtitle">M3U, CSV</string>
     <string name="playback_position">재생 위치</string>
     <string name="volume">음량</string>
     <string name="queue_select">선택</string>

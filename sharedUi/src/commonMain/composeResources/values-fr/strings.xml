@@ -209,8 +209,8 @@
     <string name="recognition_identify_title">Identifier de la musique avec Shazam</string>
     <string name="recognition_identify_subtitle">Touchez pour écouter et identifier les morceaux autour de vous</string>
     <string name="recognition_history">Historique de reconnaissance</string>
-    <string name="import_m3u">Importer un M3U</string>
-    <string name="import_m3u_subtitle">Depuis un fichier de playlist</string>
+    <string name="import_playlist_file">Importer une playlist</string>
+    <string name="import_playlist_file_subtitle">M3U, CSV</string>
     <string name="playback_position">Position de lecture</string>
     <string name="volume">Volume</string>
     <string name="queue_select">Sélectionner</string>

@@ -1952,24 +1952,9 @@ private fun BitChordApp(
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Refusing costs the progress notification, not the download. */ }
-    // An .m3u from another player, saved as a playlist on this device and opened.
-    // Here with the other launchers, so the answer survives the round trip.
-    val m3uPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val imported = com.music.bitchord.ui.navigation.importM3u(context, uri)
-            if (imported == null) {
-                showQueueNotice(context.getString(R.string.m3u_import_failed))
-            } else {
-                showQueueNotice(context.getString(R.string.m3u_import_done, imported.title, imported.songs.size))
-                viewModel.openDetail(
-                    imported.browseId,
-                    imported.title,
-                    context.getString(R.string.local_playlist_subtitle, imported.songs.size),
-                    imported.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
-                )
-            }
-        }
+    var pendingPlaylistFile by remember { mutableStateOf<Uri?>(null) }
+    val playlistFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        pendingPlaylistFile = it
     }
     val storagePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -2694,7 +2679,13 @@ private fun BitChordApp(
         },
         createPlaylist = { creatingPlaylist = true },
         importSpotifyPlaylist = { showSpotifyImportDialog = true },
-        importM3uPlaylist = { m3uPicker.launch(com.music.bitchord.ui.navigation.M3U_MIME_TYPES) },
+        importPlaylistFile = {
+            try {
+                playlistFilePicker.launch(com.music.bitchord.ui.navigation.PLAYLIST_MIME_TYPES)
+            } catch (_: android.content.ActivityNotFoundException) {
+                showQueueNotice(context.getString(R.string.m3u_import_failed))
+            }
+        },
         openReplayAt = { page ->
             replayLandingPage = page
             navigator.push(AppRoute.Replay)
@@ -3744,6 +3735,21 @@ private fun BitChordApp(
                 onDismiss = { showSpotifyImportDialog = false },
             )
         }
+
+        com.music.bitchord.ui.navigation.PlaylistImportHost(
+            uri = pendingPlaylistFile,
+            offline = offlineActive,
+            onDismiss = { pendingPlaylistFile = null },
+            onNotice = showQueueNotice,
+            onImported = { imported ->
+                viewModel.openDetail(
+                    imported.browseId,
+                    imported.title,
+                    context.getString(R.string.local_playlist_subtitle, imported.songs.size),
+                    imported.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                )
+            },
+        )
 
         // ---- Album / playlist actions ----
         // Opened by holding a card on any tab, or from the release page's own

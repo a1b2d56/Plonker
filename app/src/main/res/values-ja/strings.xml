@@ -1576,7 +1576,10 @@
     <string name="autoeq_applied">%1$s を適用しました</string>
     <string name="autoeq_apply_failed">このヘッドホンのカーブを読み込めませんでした</string>
     <string name="webdav_cleartext_warning">ネットワーク外のサーバーへの暗号化されない http:// 接続です。パスワードと音楽が暗号化されずに送られます。サーバーが対応していれば https:// を使用してください。</string>
-    <string name="export_m3u">M3U として書き出す</string>
+    <string name="export_playlist">プレイリストを書き出す</string>
+    <string name="playlist_match_youtube">YouTube Music で照合</string>
+    <string name="playlist_import_linked">リンク付きの曲を読み込む（%1$d）</string>
+    <string name="playlist_import_count">%2$d 曲中 %1$d 曲を読み込みました</string>
     <string name="m3u_export_failed">プレイリストファイルを保存できませんでした</string>
     <string name="m3u_import_done">%1$s を読み込みました · %2$d 曲</string>
     <string name="m3u_import_failed">そのファイルに曲が見つかりませんでした</string>

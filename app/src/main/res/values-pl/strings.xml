@@ -1644,7 +1644,10 @@
     <string name="autoeq_applied">Zastosowano: %1$s</string>
     <string name="autoeq_apply_failed">Nie udało się wczytać krzywej tych słuchawek</string>
     <string name="webdav_cleartext_warning">To nieszyfrowane http:// do serwera poza Twoją siecią, więc hasło i muzyka są przesyłane jawnym tekstem. Użyj https://, jeśli serwer je obsługuje.</string>
-    <string name="export_m3u">Eksportuj jako M3U</string>
+    <string name="export_playlist">Eksportuj playlistę</string>
+    <string name="playlist_match_youtube">Dopasuj w YouTube Music</string>
+    <string name="playlist_import_linked">Importuj utwory z linkami (%1$d)</string>
+    <string name="playlist_import_count">Zaimportowano %1$d z %2$d utworów</string>
     <string name="m3u_export_failed">Nie udało się zapisać pliku playlisty</string>
     <string name="m3u_import_done">Zaimportowano %1$s · %2$d utworów</string>
     <string name="m3u_import_failed">W tym pliku nie znaleziono utworów</string>

@@ -1515,7 +1515,10 @@
     <string name="autoeq_applied">%1$s applied</string>
     <string name="autoeq_apply_failed">Couldn\'t load that headphone\'s curve</string>
     <string name="webdav_cleartext_warning">This is plain http:// to a server outside your network, so your password and music travel unencrypted. Use https:// if the server has it.</string>
-    <string name="export_m3u">Export as M3U</string>
+    <string name="export_playlist">Export playlist</string>
+    <string name="playlist_match_youtube">Match with YouTube Music</string>
+    <string name="playlist_import_linked">Import linked tracks (%1$d)</string>
+    <string name="playlist_import_count">Imported %1$d of %2$d songs</string>
     <string name="m3u_export_failed">Couldn\'t write the playlist file</string>
     <string name="m3u_import_done">Imported %1$s · %2$d songs</string>
     <string name="m3u_import_failed">Couldn\'t find any songs in that file</string>

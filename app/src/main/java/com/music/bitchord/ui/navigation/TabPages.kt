@@ -123,8 +123,7 @@ class TabActions(
     val pickPlaylistFor: (Song) -> Unit,
     val createPlaylist: () -> Unit,
     val importSpotifyPlaylist: () -> Unit,
-    /** The document picker, for an .m3u to save as a playlist on this device. */
-    val importM3uPlaylist: () -> Unit,
+    val importPlaylistFile: () -> Unit,
     /** Replay, opened at the page a Library card stands for. */
     val openReplayAt: (ReplayStoryPage) -> Unit,
 )
@@ -799,7 +798,7 @@ fun LibraryTab(
             onShelfItemLongPress = onBrowseLongPress,
             onNewPlaylist = createPlaylist,
             onImportSpotifyPlaylist = importSpotifyPlaylist,
-            onImportM3uPlaylist = importM3uPlaylist,
+            onImportPlaylistFile = importPlaylistFile,
             onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
             replay = {
                 LibraryReplayEntry(

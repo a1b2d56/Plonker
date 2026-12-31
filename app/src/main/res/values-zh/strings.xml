@@ -1575,7 +1575,10 @@
     <string name="autoeq_applied">已应用 %1$s</string>
     <string name="autoeq_apply_failed">无法加载该耳机的曲线</string>
     <string name="webdav_cleartext_warning">这是连接到你网络之外服务器的未加密 http://，你的密码和音乐将以明文传输。如果服务器支持，请使用 https://。</string>
-    <string name="export_m3u">导出为 M3U</string>
+    <string name="export_playlist">导出播放列表</string>
+    <string name="playlist_match_youtube">在 YouTube Music 中匹配</string>
+    <string name="playlist_import_linked">导入带链接的歌曲（%1$d）</string>
+    <string name="playlist_import_count">已导入 %1$d 首，共 %2$d 首</string>
     <string name="m3u_export_failed">无法写入播放列表文件</string>
     <string name="m3u_import_done">已导入 %1$s · %2$d 首歌曲</string>
     <string name="m3u_import_failed">该文件中没有找到歌曲</string>

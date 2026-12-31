@@ -209,8 +209,8 @@
     <string name="recognition_identify_title">使用 Shazam 識別音樂</string>
     <string name="recognition_identify_subtitle">輕按即可聆聽並識別周圍正在播放的歌曲</string>
     <string name="recognition_history">識別記錄</string>
-    <string name="import_m3u">匯入 M3U</string>
-    <string name="import_m3u_subtitle">從播放列表檔案</string>
+    <string name="import_playlist_file">匯入播放清單</string>
+    <string name="import_playlist_file_subtitle">M3U, CSV</string>
     <string name="playback_position">播放進度</string>
     <string name="volume">音量</string>
     <string name="queue_select">選擇</string>

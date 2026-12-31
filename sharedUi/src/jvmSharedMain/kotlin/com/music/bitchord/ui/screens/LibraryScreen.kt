@@ -119,7 +119,7 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
-    onImportM3uPlaylist: (() -> Unit)? = null,
+    onImportPlaylistFile: (() -> Unit)? = null,
     /**
      * A shelf's "Show all" — every shelf's row here stops at five cards (see
      * [LibraryGridShelf]), so this is the only way to reach whatever didn't
@@ -314,7 +314,7 @@ fun LibraryScreen(
                                     onItemLongPress = onShelfItemLongPress,
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onImportM3uPlaylist = onImportM3uPlaylist,
+                                    onImportPlaylistFile = onImportPlaylistFile,
                                     onShowAll = { onShowAll(pinnedFirst) },
                                     pinnedPlaylists = pinnedPlaylists,
                                 )
@@ -583,7 +583,7 @@ private fun PlaylistShelf(
     onItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
-    onImportM3uPlaylist: (() -> Unit)? = null,
+    onImportPlaylistFile: (() -> Unit)? = null,
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
 ) {
@@ -610,13 +610,12 @@ private fun PlaylistShelf(
                         logo = Res.drawable.spotify_logo,
                     )
                 }
-                // An .m3u from another player, kept on this device.
-                if (onImportM3uPlaylist != null) {
+                if (onImportPlaylistFile != null) {
                     NewShelfCard(
                         icon = BitChordIcons.ListView,
-                        label = stringResource(Res.string.import_m3u),
-                        subtitle = stringResource(Res.string.import_m3u_subtitle),
-                        onClick = onImportM3uPlaylist,
+                        label = stringResource(Res.string.import_playlist_file),
+                        subtitle = stringResource(Res.string.import_playlist_file_subtitle),
+                        onClick = onImportPlaylistFile,
                     )
                 }
             }

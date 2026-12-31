@@ -1601,7 +1601,10 @@
     <string name="autoeq_applied">%1$s appliqué</string>
     <string name="autoeq_apply_failed">Impossible de charger la courbe de ce casque</string>
     <string name="webdav_cleartext_warning">C’est du http:// non chiffré vers un serveur hors de votre réseau : votre mot de passe et votre musique circulent en clair. Utilisez https:// si le serveur le permet.</string>
-    <string name="export_m3u">Exporter en M3U</string>
+    <string name="export_playlist">Exporter la playlist</string>
+    <string name="playlist_match_youtube">Rechercher sur YouTube Music</string>
+    <string name="playlist_import_linked">Importer les titres liés (%1$d)</string>
+    <string name="playlist_import_count">%1$d titres importés sur %2$d</string>
     <string name="m3u_export_failed">Impossible d’écrire le fichier de la playlist</string>
     <string name="m3u_import_done">%1$s importée · %2$d titres</string>
     <string name="m3u_import_failed">Aucun titre trouvé dans ce fichier</string>
