@@ -157,7 +157,7 @@ enum class SourceKind(
 
     /** Monochrome direct FLAC and the user's configured mirrors. */
     HIRES(
-        label = "Hi-Res Lossless",
+        label = "Monochrome",
         detail = "Direct FLAC files, verified and measured — no converter, no account, no waiting. Only tracks the catalogue holds; disable anytime.",
         labels = listOf("FLAC", "Lossless", "Hi-Res"),
         needsServer = false,

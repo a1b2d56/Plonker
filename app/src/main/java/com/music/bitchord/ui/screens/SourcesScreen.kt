@@ -707,8 +707,7 @@ internal fun AutomaticLosslessAlert(
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             configs.filter { it.isAutomaticLossless }.forEach { config ->
                 key(config.id) {
-                    val label = if (config.kind == SourceKind.HIRES) "Monochrome" else config.displayName
-                    LosslessOption(label, config.enabled) { SourceRegistry.setEnabled(config.id, it) }
+                    LosslessOption(config.displayName, config.enabled) { SourceRegistry.setEnabled(config.id, it) }
                 }
             }
             LosslessOption(stringResource(R.string.tidal_update_servers), autoUpdate, TidalInstances::setAutoUpdate)

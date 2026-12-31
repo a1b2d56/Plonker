@@ -9,7 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * BitChord Hi-Res Lossless: direct FLAC files from an open catalogue, and
+ * Monochrome: direct FLAC files from an open catalogue, and
  * nothing else.
  *
  * One backend, no accounts, no tokens, no converters, no unlock sheets. A
@@ -26,9 +26,7 @@ class HiresDirectSource(
     override val configId: String get() = config.id
     override val kind: SourceKind get() = SourceKind.HIRES
 
-    override val displayName: String get() = config.label.ifBlank {
-        SourceRegistry.HIRES_DISPLAY_NAME
-    }
+    override val displayName: String get() = config.displayName
 
     override suspend fun health(): SourceHealth = withContext(Dispatchers.IO) {
         // An empty catalogue still proves the host is there; only a failed

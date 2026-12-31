@@ -275,9 +275,12 @@ class HiresDirectSourceTest {
     }
 
     @Test
-    fun `kind carries the branded display name`() {
-        assertEquals("Plonker Hi-Res Lossless", SourceRegistry.HIRES_DISPLAY_NAME)
-        assertEquals(SourceKind.HIRES, source().kind)
+    fun `pipeline and settings use Monochrome even for an older saved label`() {
+        val old = SourceConfig(kind = SourceKind.HIRES, label = "Plonker Hi-Res Lossless")
+        assertEquals("Monochrome", source().displayName)
+        assertEquals("Monochrome", old.displayName)
+        assertEquals(old.displayName, HiresDirectSource(old).displayName)
+        assertEquals("Custom", SourceConfig(kind = SourceKind.ADDON, label = "Custom").displayName)
     }
 
     @Test
