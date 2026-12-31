@@ -81,8 +81,9 @@ internal class PlayerLyrics(
             if (key != null) {
                 val session = Session(key)
                 current = session
-                _checked.value = key.sources.isEmpty()
-                if (key.sources.isNotEmpty()) session.start()
+                val canLookUp = key.localUri != null || key.sources.isNotEmpty()
+                _checked.value = !canLookUp
+                if (canLookUp) session.start()
             }
         }
         if (key == null) _checked.value = true
@@ -107,6 +108,12 @@ internal class PlayerLyrics(
                 ensureActive()
                 if (!local.isNullOrEmpty()) {
                     if (selected !in hits) show(null, local)
+                    return@launch
+                }
+                // No online source is allowed. Do not wait for a duration
+                // that a paused local file may never report.
+                if (key.sources.isEmpty()) {
+                    _checked.value = true
                     return@launch
                 }
                 val automatic = fetch(key, duration.await(), null, events(automatic = true))

@@ -2,6 +2,7 @@ package com.music.bitchord.ui.replay.year
 
 import android.content.Context
 import android.util.Log
+import com.music.bitchord.data.deviceAudioUri
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
@@ -133,10 +134,10 @@ object BestParts {
         if (!AppSettings.syncedLyrics.value) return null
         return withTimeoutOrNull(LYRICS_TIMEOUT_MS) {
             try {
-                song.localUri
+                song.deviceAudioUri
                     ?.let { EmbeddedLyrics.forUri(context, it) }
                     ?.takeIf { isSynced(it) }
-                    ?: if (durationMs > 0) {
+                    ?: if (durationMs > 0 && AppSettings.lyricsSources.value.isNotEmpty()) {
                         LyricsRepository.lyrics(
                             videoId = song.videoId,
                             title = song.title,

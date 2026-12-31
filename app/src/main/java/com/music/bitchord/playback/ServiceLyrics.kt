@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.ExoPlayer
+import com.music.bitchord.data.deviceAudioUri
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -94,19 +95,25 @@ internal class ServiceLyrics(
      */
     suspend fun loopMixLyrics(item: MediaItem, durationMs: Long): List<LyricLine>? {
         if (!AppSettings.syncedLyrics.value) return null
-        val song = item.toSong()
-        return withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
-            song.localUri?.let { EmbeddedLyrics.forUri(context, it) }
-                ?: LyricsRepository.lyrics(
-                    videoId = song.videoId,
-                    title = song.title,
-                    artist = song.artist,
-                    durationMs = durationMs,
-                    album = song.albumName,
-                    sources = AppSettings.lyricsSources.value,
-                    order = AppSettings.lyricsSourceOrder.value,
-                )?.lines
+        return withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) { lyricsFor(item.toSong(), durationMs) }
+    }
+
+    private suspend fun lyricsFor(song: Song, durationMs: Long): List<LyricLine>? {
+        song.deviceAudioUri?.let { uri ->
+            EmbeddedLyrics.forUri(context, uri)?.let { return it }
         }
+        val sources = AppSettings.lyricsSources.value
+        if (sources.isEmpty()) return null
+        return LyricsRepository.lyrics(
+            videoId = song.videoId,
+            title = song.title,
+            artist = song.artist,
+            durationMs = durationMs,
+            album = song.albumName,
+            sources = sources,
+            order = AppSettings.lyricsSourceOrder.value,
+            prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+        )?.lines
     }
 
     fun load() {
@@ -124,24 +131,7 @@ internal class ServiceLyrics(
 
         updateWidget(loading = displayed == null)
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
-            val localUri = currentSong.localUri
-            var lines: List<LyricLine>? = null
-            if (localUri != null) {
-                lines = EmbeddedLyrics.forUri(context, localUri)
-            }
-            if (lines == null) {
-                val found = LyricsRepository.lyrics(
-                    videoId = currentSong.videoId,
-                    title = currentSong.title,
-                    artist = currentSong.artist,
-                    durationMs = trackDurationMs,
-                    album = currentSong.albumName,
-                    sources = AppSettings.lyricsSources.value,
-                    order = AppSettings.lyricsSourceOrder.value,
-                    prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
-                )
-                lines = found?.lines
-            }
+            val lines = lyricsFor(currentSong, trackDurationMs)
             withContext(Dispatchers.Main) {
                 val active = player()?.currentMediaItem?.toSong() ?: return@withContext
                 val key = OriginOsMusicCard.trackKeyOf(currentSong)

@@ -49,6 +49,29 @@ class PlayerLyricsTest {
     }
 
     @Test
+    fun disablingProvidersStillReadsLocalLyricsAndFinishesMissesWhilePaused() = runTest {
+        val local = key.copy(sources = emptySet(), localUri = "file:///song.flac")
+        var reads = 0
+        val player = PlayerLyrics(backgroundScope, {
+            reads++
+            if (reads == 1) hit.lines else null
+        }, { _, _ -> }) { _, _, _, _ -> error("no provider enabled") }
+        player.load(local, 0)
+        assertFalse(player.checked.value)
+        runCurrent()
+        assertEquals(hit.lines, player.lines.value)
+        assertTrue(player.checked.value)
+        player.load(local.copy(localUri = "file:///other.flac"), 0)
+        runCurrent()
+        assertNull(player.lines.value)
+        assertTrue(player.checked.value)
+        player.load(local.copy(localUri = null), 0)
+        runCurrent()
+        assertTrue(player.checked.value)
+        assertEquals(2, reads)
+    }
+
+    @Test
     fun embeddedLyricsNeedNeitherDurationNorNetwork() = runTest {
         val player = PlayerLyrics(backgroundScope, { hit.lines }, { _, _ -> }) { _, _, _, _ ->
             error("unexpected network lookup")
