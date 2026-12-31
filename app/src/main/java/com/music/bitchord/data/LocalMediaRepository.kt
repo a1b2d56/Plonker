@@ -457,10 +457,13 @@ object LocalMediaRepository {
     private data class SelectedFolder(val absolutePath: String, val label: String)
 
     private fun selectedFolder(treeUri: String): SelectedFolder? = runCatching {
-        val documentId = DocumentsContract.getTreeDocumentId(Uri.parse(treeUri))
+        folderForDocumentId(DocumentsContract.getTreeDocumentId(Uri.parse(treeUri)))
+    }.getOrNull()
+
+    private fun folderForDocumentId(documentId: String): SelectedFolder {
         if (documentId.startsWith("raw:")) {
-            val path = documentId.removePrefix("raw:").normalizedPath()
-            return@runCatching SelectedFolder(path, path.substringAfterLast('/'))
+            val path = documentId.removePrefix("raw:").trimEnd('/')
+            return SelectedFolder(path.normalizedPath(), path.substringAfterLast('/'))
         }
         val volume = documentId.substringBefore(':')
         val relative = documentId.substringAfter(':', "").trim('/')
@@ -469,11 +472,22 @@ object LocalMediaRepository {
         } else {
             "/storage/$volume"
         }
-        SelectedFolder(
+        return SelectedFolder(
             absolutePath = listOf(volumeRoot, relative).filter { it.isNotBlank() }.joinToString("/").normalizedPath(),
             label = relative.ifBlank { volume },
         )
-    }.getOrNull()
+    }
+
+    /** Resolve a sibling under the selected Android storage tree without walking its folders. */
+    internal fun childDocumentId(treeId: String, path: String): String? {
+        if (':' !in treeId || treeId.startsWith("raw:") || '\\' in path) return null
+        val root = folderForDocumentId(treeId).absolutePath
+        if (!path.startsWith("$root/", ignoreCase = true)) return null
+        val relative = path.substring(root.length + 1)
+        if (relative.split('/').any { it.isEmpty() || it == "." || it == ".." }) return null
+        val tree = treeId.trimEnd('/')
+        return if (tree.endsWith(':')) tree + relative else "$tree/$relative"
+    }
 
     private fun String.normalizedPath(): String =
         replace('\\', '/').trimEnd('/').lowercase(Locale.ROOT)
@@ -498,14 +512,13 @@ object LocalMediaRepository {
         return nonMusicPathSegments.none(normalizedPath::contains)
     }
 
-    private fun String.removeAudioExtension(): String {
-        val extension = substringAfterLast('.', "").lowercase(Locale.ROOT)
-        return if (extension in localMusicExtensions || extension == "wav") {
-            substringBeforeLast('.').ifBlank { this }
-        } else {
-            this
-        }
+    internal fun audioStem(name: String): String? {
+        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension !in localMusicExtensions && extension != "wav" && extension != "3gp") return null
+        return name.substringBeforeLast('.').takeIf { it.isNotBlank() }
     }
+
+    private fun String.removeAudioExtension(): String = audioStem(this) ?: this
 
     private fun isAudioFileName(name: String): Boolean {
         val lower = name.lowercase(Locale.ROOT)

@@ -1,11 +1,35 @@
 package com.music.bitchord
 
 import com.music.bitchord.data.LocalMediaRepository
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalMediaFilterTest {
+    @Test
+    fun sidecarDocumentKeepsTheGrantedFolderAndExactNestedFilename() {
+        assertEquals(
+            "primary:Music/Björk/CD 1/01.Track.LRC",
+            LocalMediaRepository.childDocumentId("primary:Music", "/storage/emulated/0/Music/Björk/CD 1/01.Track.LRC"),
+        )
+        assertEquals(
+            "ABCD-1234:Music/Artist/Track.lrc",
+            LocalMediaRepository.childDocumentId("ABCD-1234:Music", "/storage/ABCD-1234/Music/Artist/Track.lrc"),
+        )
+    }
+
+    @Test
+    fun sidecarDocumentCannotEscapeTheSelectedMusicFolder() {
+        val root = "/storage/emulated/0"
+        for (path in listOf("Other/a.lrc", "Music 2/a.lrc", "Music/../Other/a.lrc", "Music/./a.lrc", "Music//a.lrc")) {
+            assertNull(LocalMediaRepository.childDocumentId("primary:Music", "$root/$path"))
+        }
+        assertNull(LocalMediaRepository.childDocumentId("primary:Music", "/storage/SD/Music/Track.lrc"))
+        assertNull(LocalMediaRepository.childDocumentId("raw:$root/Music", "$root/Music/Track.lrc"))
+    }
+
 
     @Test
     fun rejectsShortAudio() {
