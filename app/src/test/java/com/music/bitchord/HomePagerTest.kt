@@ -5,6 +5,8 @@ import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.ui.HomePager
+import com.music.bitchord.ui.HomeRecovery
+import com.music.bitchord.ui.homeRecovery
 import com.music.bitchord.ui.newHomeShelves
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -23,6 +25,18 @@ class HomePagerTest {
     private val describe: (Throwable) -> String = { "offline" }
     private fun shelf(name: String, id: String) =
         HomeShelf(name, listOf(ShelfItem(id, "", null, videoId = null, browseId = id)))
+
+    @Test
+    fun connectionRestoresOnlyTheFeedThatNeedsIt() {
+        val error = UiState.Error("offline")
+        val ready = UiState.Success(listOf(shelf("Current", "album")))
+        assertEquals(HomeRecovery.LOAD, homeRecovery(UiState.Loading, false, null))
+        assertEquals(HomeRecovery.LOAD, homeRecovery(error, false, null))
+        assertEquals(HomeRecovery.REFRESH, homeRecovery(ready, true, null))
+        assertEquals(HomeRecovery.KEEP, homeRecovery(ready, false, null))
+        assertEquals(HomeRecovery.REFRESH, homeRecovery(ready, false, error))
+        assertEquals(HomeRecovery.KEEP, homeRecovery(error, false, ready))
+    }
 
     @Test
     fun duplicateAndEmptyPagesAdvanceUntilTokenCycles() = runBlocking {

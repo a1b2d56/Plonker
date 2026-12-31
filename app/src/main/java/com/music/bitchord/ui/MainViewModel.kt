@@ -1312,7 +1312,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.collect { com.music.bitchord.widget.LibraryWidget.onlineTitles.value = it }
         }
-        loadHome()
+        // The first online signal also covers a launch without connectivity.
+        // A subsequent loss cancels the wait for the previous page to settle.
+        viewModelScope.launch {
+            AppSettings.effectiveOffline.collectLatest { offline ->
+                if (!offline) resumeHome()
+            }
+        }
         if (_signedIn.value) {
             loadLibrary()
             loadAccount()
@@ -1600,9 +1606,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return generation
     }
 
+    private suspend fun resumeHome() {
+        // A request that started before the outage can still succeed. Do not
+        // replace a newer page, account or manual refresh while waiting for it.
+        val chip = _selectedHomeChip.value
+        val request = if (chip == null) homeLoadJob else homeChipJob
+        request?.join()
+        if (chip != _selectedHomeChip.value || request !== (if (chip == null) homeLoadJob else homeChipJob)) return
+        if (AppSettings.effectiveOffline.value || Feed.HOME in refreshing.value) return
+        when (homeRecovery(_home.value, _homeShowingCached.value, chip?.let { _homeChipFeed.value })) {
+            HomeRecovery.LOAD -> loadHome()
+            HomeRecovery.REFRESH -> refresh(Feed.HOME)
+            HomeRecovery.KEEP -> Unit
+        }
+    }
+
     fun loadHome() {
         val identity = listenerKey()
         val generation = resetHome()
+        // A listener switch while offline still retires the previous listener's feed.
+        if (AppSettings.effectiveOffline.value) return
         _homeRecentlyPlayedLoading.value = _signedIn.value
         // The core feed plus one browse per supplement. Recently played is left
         // out: it has its own skeleton at the head of the page rather than the

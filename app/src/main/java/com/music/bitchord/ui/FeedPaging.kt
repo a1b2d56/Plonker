@@ -16,6 +16,22 @@ internal fun UiState<Int>?.canLoadPage(retry: Boolean): Boolean = when (this) {
     UiState.Loading, null -> false
 }
 
+internal enum class HomeRecovery { KEEP, LOAD, REFRESH }
+
+/** Called once on reconnect after the visible page's first request settles. */
+internal fun homeRecovery(
+    home: UiState<List<HomeShelf>>,
+    cached: Boolean,
+    selectedChip: UiState<List<HomeShelf>>?,
+): HomeRecovery = when {
+    // A refresh targets the selected chip. A full load would clear the selection.
+    selectedChip is UiState.Success -> HomeRecovery.KEEP
+    selectedChip != null -> HomeRecovery.REFRESH
+    home !is UiState.Success -> HomeRecovery.LOAD
+    cached -> HomeRecovery.REFRESH
+    else -> HomeRecovery.KEEP
+}
+
 /** One instance per feed, confined to the view model's main dispatcher. */
 internal class HomePager {
     private class Cursor(val token: String)
