@@ -126,7 +126,6 @@ import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.TidalLoginScreen
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
-import com.music.bitchord.data.AiChannelFilter
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.Changelog
 import com.music.bitchord.data.lyrics.LyricsTranslation
@@ -137,7 +136,6 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.homeSong
 import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.flow.FlowRules
@@ -311,7 +309,7 @@ import com.music.bitchord.ui.navigation.RoutePage
 import com.music.bitchord.ui.navigation.handlesRoute
 import com.music.bitchord.ui.navigation.ExploreTab
 import com.music.bitchord.ui.navigation.HomeTab
-import com.music.bitchord.ui.navigation.filteredHomeFeed
+import com.music.bitchord.ui.navigation.OfflineHome
 import com.music.bitchord.ui.navigation.LibraryTab
 import com.music.bitchord.ui.navigation.RadioTab
 import com.music.bitchord.ui.navigation.SearchTab
@@ -898,44 +896,7 @@ private fun BitChordApp(
         dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
     )
 
-    val homeState by viewModel.home.collectAsStateWithLifecycle()
-    val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
-    val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
-    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
-    // Hide AI-generated music: null while it is off.
-    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
-    val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
     val offlineActive by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
-    val offlinePicksTitle = stringResource(R.string.shelf_quick_picks)
-    // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, aiChannels, recommendationVersion, offlineActive, offlinePicksTitle) {
-        val online = filteredHomeFeed(homeState, hideHomeVideos, hideExplicit, aiChannels, hideRecents)
-        if (!offlineActive) {
-            online
-        } else {
-            val picks = Downloads.snapshotSongs()
-                .sortedByDescending { it.localDateAddedSeconds ?: 0L }
-                .take(20)
-                .mapNotNull { song ->
-                    song.videoId.takeIf { it.isNotBlank() }?.let { videoId ->
-                        ShelfItem(
-                            title = song.title,
-                            subtitle = "Song • ${song.artist}",
-                            thumbnailUrl = song.thumbnailUrl,
-                            videoId = videoId,
-                            browseId = null,
-                        )
-                    }
-                }
-            if (picks.isEmpty()) {
-                online
-            } else {
-                UiState.Success(
-                    listOf(HomeShelf(title = offlinePicksTitle, items = picks)) + (online as? UiState.Success)?.data.orEmpty()
-                )
-            }
-        }
-    }
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
 
     // The top bar's icon is the quiet, always-there nudge; this is the
@@ -1276,7 +1237,10 @@ private fun BitChordApp(
 
     ObservePlayerLyrics(viewModel, player.song, player.durationMs)
 
-    val homeListState = rememberLazyListState()
+    // A short device library must not clamp the position of the online feed.
+    val onlineHomeList = rememberLazyListState()
+    val offlineHomeList = rememberLazyListState()
+    val homeListState = if (offlineActive) offlineHomeList else onlineHomeList
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
@@ -1302,7 +1266,7 @@ private fun BitChordApp(
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
         route != null || detail != null -> null
-        selectedTab == TAB_HOME -> MainViewModel.Feed.HOME
+        selectedTab == TAB_HOME && !offlineActive -> MainViewModel.Feed.HOME
         selectedTab == TAB_EXPLORE -> MainViewModel.Feed.EXPLORE
         selectedTab == TAB_LIBRARY -> MainViewModel.Feed.LIBRARY
         selectedTab == TAB_RADIO -> MainViewModel.Feed.MIXES
@@ -3001,9 +2965,13 @@ private fun BitChordApp(
                                 offlinePlaylistGroups = offlinePlaylistGroups,
                             )
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
-                            TAB_HOME -> HomeTab(
+                            TAB_HOME -> if (offlineActive) OfflineHome(
+                                actions = tabActions, listState = homeListState, pullState = homePull,
+                                player = player, listPadding = listPadding, downloadedReleases = downloadedReleases,
+                                playlists = offlinePlaylists, replayYear = replayYearBadge,
+                            ) else HomeTab(
                                 viewModel = viewModel, navigator = navigator, alerts = alerts, overlays = overlays, actions = tabActions,
-                                visibleHomeState = visibleHomeState, homeListState = homeListState, homePull = homePull,
+                                homeListState = homeListState, homePull = homePull,
                                 player = player, signedIn = signedIn,
                                 artworkMotion = barsMotion, listPadding = listPadding,
                                 replayYear = replayYearBadge,
@@ -3193,9 +3161,8 @@ private fun BitChordApp(
                     )
                 }
 
-                val offlineBannerActive by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
                 com.music.bitchord.ui.components.OfflineBanner(
-                    visible = offlineBannerActive,
+                    visible = offlineActive,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = com.music.bitchord.ui.components.topBarHeight()),

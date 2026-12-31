@@ -186,6 +186,8 @@ fun HomeScreen(
     selectedChip: HomeChip? = null,
     /** A chip, or null for "All": the whole feed. */
     onChipSelect: ((HomeChip?) -> Unit)? = null,
+    /** Device folders remain reachable even when the offline feed has no shelves. */
+    deviceFolders: (@Composable () -> Unit)? = null,
 ) {
     val chipFeed = selectedChip != null
     val revealedSections = rememberRevealedSections()
@@ -231,6 +233,9 @@ fun HomeScreen(
                         replayYear = replayYear,
                     )
                 }
+            }
+            if (deviceFolders != null) {
+                item(key = "device-folders") { deviceFolders() }
             }
             if (!signedIn && onSignIn != null && !signInBannerDismissed) {
                 item {

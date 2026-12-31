@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -46,37 +47,9 @@ fun libraryLinks(): List<LibraryLink> {
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
     val jellyfinUrl by AppSettings.jellyfinUrl.collectAsStateWithLifecycle()
     val subsonicUrl by AppSettings.subsonicUrl.collectAsStateWithLifecycle()
-    val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val tidalConnected by AppSettings.tidalToken.collectAsStateWithLifecycle()
-    fun link(title: String, subtitle: String, browseId: String, icon: ImageVector = deviceFolderIcon(browseId) ?: Icons.Rounded.Cloud) = LibraryLink(
-        item = ShelfItem(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = null,
-            videoId = null,
-            browseId = browseId,
-        ),
-        icon = icon,
-    )
-    return listOfNotNull(
-        link(
-            stringResource(R.string.downloads),
-            stringResource(R.string.downloaded_songs),
-            "local:downloads",
-        ),
-        link(
-            stringResource(R.string.local_music),
-            stringResource(R.string.audio_files_on_device),
-            "local:all",
-        ),
-        // Opt-in from Settings → Storage: what the song cache is holding from
-        // YouTube and JioSaavn. See [com.music.bitchord.playback.AudioCache.cachedSongs].
-        link(
-            stringResource(R.string.cached_songs),
-            stringResource(R.string.cached_songs_subtitle),
-            CACHE_FOLDER_BROWSE_ID,
-        ).takeIf { showCacheFolder },
+    return deviceFolderLinks() + listOfNotNull(
         // Only once set up in Sources; unconfigured, they'd just be dead ends.
         link(
             stringResource(R.string.webdav),
@@ -115,6 +88,38 @@ fun libraryLinks(): List<LibraryLink> {
     )
 }
 
+private fun link(
+    title: String,
+    subtitle: String,
+    browseId: String,
+    icon: ImageVector = deviceFolderIcon(browseId) ?: Icons.Rounded.Cloud,
+) = LibraryLink(ShelfItem(title, subtitle, thumbnailUrl = null, videoId = null, browseId = browseId), icon)
+
+/** Offline Home and Library honour the same cache visibility preference. */
+@Composable
+internal fun deviceFolderLinks(): List<LibraryLink> {
+    val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
+    return listOfNotNull(
+        link(
+            stringResource(R.string.downloads),
+            stringResource(R.string.downloaded_songs),
+            "local:downloads",
+        ),
+        link(
+            stringResource(R.string.local_music),
+            stringResource(R.string.audio_files_on_device),
+            "local:all",
+        ),
+        // Opt-in from Settings → Storage: what the song cache is holding from
+        // YouTube and JioSaavn. See [com.music.bitchord.playback.AudioCache.cachedSongs].
+        link(
+            stringResource(R.string.cached_songs),
+            stringResource(R.string.cached_songs_subtitle),
+            CACHE_FOLDER_BROWSE_ID,
+        ).takeIf { showCacheFolder },
+    )
+}
+
 const val TIDAL_BROWSE_ID = "app:tidal"
 
 /**
@@ -126,20 +131,17 @@ const val TIDAL_BROWSE_ID = "app:tidal"
 @Composable
 fun libraryDeviceItems(downloadedReleases: List<SavedCollection>): List<ShelfItem> {
     val downloadedPlaylist = stringResource(R.string.downloaded_playlist)
-    return downloadedReleases.map { release ->
-        ShelfItem(
-            title = release.title,
-            // The credit the release was downloaded with, because this is also
-            // what the page it opens bills itself by — see `headerLines`, which
-            // reads the kind and the owner back out of it. Saying "Downloaded
-            // playlist" here instead would make that header read "Downloaded
-            // playlist" over "PLAYLIST • 12 SONGS", and the shelf this card is on
-            // already says where it lives.
-            subtitle = release.subtitle.ifBlank { if (release.playlist) downloadedPlaylist else "" },
-            thumbnailUrl = release.thumbnailUrl,
-            videoId = null,
-            browseId = Downloads.pageIdFor(release.id),
-        )
+    return remember(downloadedReleases, downloadedPlaylist) {
+        downloadedReleases.map { release ->
+            ShelfItem(
+                title = release.title,
+                // The release page also reads the kind and owner from this credit.
+                subtitle = release.subtitle.ifBlank { if (release.playlist) downloadedPlaylist else "" },
+                thumbnailUrl = release.thumbnailUrl,
+                videoId = null,
+                browseId = Downloads.pageIdFor(release.id),
+            )
+        }
     }
 }
 

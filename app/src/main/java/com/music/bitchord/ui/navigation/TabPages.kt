@@ -174,7 +174,6 @@ fun HomeTab(
     alerts: AppAlertState,
     overlays: AppOverlayState,
     actions: TabActions,
-    visibleHomeState: UiState<List<HomeShelf>>,
     homeListState: LazyListState,
     homePull: PullToRefreshState,
     player: PlayerState,
@@ -216,24 +215,25 @@ fun HomeTab(
     } else {
         null
     }
-    val homeState = remember(visibleHomeState, flowShelf) { withFlowShelf(visibleHomeState, flowShelf) }
     // YouTube Music's chips over the feed: Energize, Workout, Relax and the
     // rest. A chip's feed is YouTube's own, so it goes through Home's filters
     // too, while Flow, Top Picks and the moods, the page's own shelves, step
-    // aside. Offline there is nothing to narrow, so the chips step aside
-    // instead.
+    // aside.
     val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
-    val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    val chip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
     val homeChipPaging by viewModel.homeChipPaging.collectAsStateWithLifecycle()
     val homePaging by viewModel.homePaging.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
-    val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
-    val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
-    val chip = selectedHomeChip.takeUnless { offline }
-    val dayMix = if (!offline && !hideTopPicks && chip == null && visibleHomeState is UiState.Success) {
+    val recommendationVersion by RecommendationFilter.version.collectAsStateWithLifecycle()
+    val feed by viewModel.home.collectAsStateWithLifecycle()
+    val visibleHomeState = remember(feed, hideHomeVideos, hideRecents, hideExplicit, aiChannels, recommendationVersion) {
+        filteredHomeFeed(feed, hideHomeVideos, hideExplicit, aiChannels, hideRecents)
+    }
+    val homeState = remember(visibleHomeState, flowShelf) { withFlowShelf(visibleHomeState, flowShelf) }
+    val dayMix = if (!hideTopPicks && chip == null && visibleHomeState is UiState.Success) {
         // Keep the card in place during paging, but drop it immediately for a new listener or filter.
         val accountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
         val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
@@ -295,23 +295,19 @@ fun HomeTab(
             onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
             pullState = homePull,
             contentPadding = listPadding,
-            onLoadMore = when {
-                offline -> null
-                chip != null -> viewModel::loadMoreHomeChip
-                else -> viewModel::loadMoreHome
-            },
+            onLoadMore = if (chip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
             paging = if (chip != null) homeChipPaging else homePaging,
-            loadingMore = !offline && (if (chip != null) homeChipPaging is UiState.Loading else homeLoadingMore),
+            loadingMore = if (chip != null) homeChipPaging is UiState.Loading else homeLoadingMore,
             chips = homeChips,
             selectedChip = chip,
-            onChipSelect = selectChip.takeUnless { offline },
+            onChipSelect = selectChip,
             recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
             topPicks = picks,
             topPicksLoading = topPicksLoading,
             listenerName = account?.name,
             // Neither shelf is drawn without its callback.
-            onTopPickClick = openTopPick.takeUnless { hideTopPicks || offline },
-            onMoodClick = playMood.takeUnless { hideHomeMoods || offline },
+            onTopPickClick = openTopPick.takeUnless { hideTopPicks },
+            onMoodClick = playMood.takeUnless { hideHomeMoods },
             onMoodsShowAll = { navigator.push(AppRoute.Moods) },
             // Nothing on Home is seen while the greeting covers it.
             artworkMotion = artworkMotion,

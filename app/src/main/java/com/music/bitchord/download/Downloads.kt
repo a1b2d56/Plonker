@@ -41,6 +41,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -713,14 +715,16 @@ object Downloads {
 
     fun savedFormat(videoId: String): String? = _savedMetadata.value[videoId]?.downloadFormat
 
-    fun snapshotSongs(): List<Song> {
-        val metaMap = _savedMetadata.value
-        val seenUris = mutableSetOf<String>()
-        return metaMap.values.mapNotNull { meta ->
-            if (!seenUris.add(meta.uri)) return@mapNotNull null
-            meta.toSong()
-        }
-    }
+    /** The metadata index is published last on commit, including metadata-only updates. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal fun recentSongs(context: Context, allow: ((Song) -> Boolean)?) =
+        _savedMetadata.mapLatest { metadata ->
+            val coroutine = currentCoroutineContext()
+            recentDownloads(metadata.values, saved.value, allow) { uri ->
+                coroutine.ensureActive()
+                DownloadStore.exists(context, uri.toUri())
+            }
+        }.flowOn(Dispatchers.IO)
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(NonCancellable + Dispatchers.IO) {
