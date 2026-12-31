@@ -692,10 +692,10 @@ internal fun fixedSourceRows(configs: List<SourceConfig>): List<SourceConfig> {
 internal fun AutomaticLosslessAlert(
     hazeState: HazeState?,
     onDismiss: () -> Unit,
+    onTidalServers: () -> Unit,
     onEditMirrors: () -> Unit,
 ) {
     val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
-    val autoUpdate by TidalInstances.autoUpdate.collectAsStateWithLifecycle()
     AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
         val dismiss = LocalAlertDismiss.current ?: onDismiss
         Text(
@@ -710,9 +710,8 @@ internal fun AutomaticLosslessAlert(
                     LosslessOption(config.displayName, config.enabled) { SourceRegistry.setEnabled(config.id, it) }
                 }
             }
-            LosslessOption(stringResource(R.string.tidal_update_servers), autoUpdate, TidalInstances::setAutoUpdate)
-            AlertRule()
-            AlertAction(label = stringResource(R.string.monochrome_mirrors), onClick = onEditMirrors)
+            ServerSettingsRow(stringResource(R.string.tidal_servers), onTidalServers)
+            ServerSettingsRow(stringResource(R.string.monochrome_mirrors), onEditMirrors)
         }
         AlertRule()
         AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = dismiss)
@@ -720,12 +719,12 @@ internal fun AutomaticLosslessAlert(
 }
 
 @Composable
-private fun LosslessOption(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun LosslessControlRow(label: String, interaction: Modifier, trailing: @Composable () -> Unit) {
     AlertRule()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .then(interaction)
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -736,6 +735,93 @@ private fun LosslessOption(label: String, checked: Boolean, onChange: (Boolean) 
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        trailing()
+    }
+}
+
+@Composable
+private fun ServerSettingsRow(label: String, onClick: () -> Unit) {
+    LosslessControlRow(label, Modifier.clickable(role = Role.Button, onClick = onClick)) {
+        Icon(
+            imageVector = SfIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+@Composable
+internal fun TidalServersAlert(hazeState: HazeState?, onDismiss: () -> Unit) {
+    val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    val config = configs.firstOrNull { it.isAutomaticLossless && it.kind == SourceKind.TIDAL }
+    val autoUpdate by TidalInstances.autoUpdate.collectAsStateWithLifecycle()
+    val entries by TidalInstances.directory.collectAsStateWithLifecycle()
+    val health by TidalInstances.health.collectAsStateWithLifecycle()
+    val servers = remember(config, entries) {
+        val primary = config?.let { TidalInstances.primary(it, entries) }.orEmpty()
+        TidalInstances.buildPool(primary, entries)
+    }
+    val scope = rememberCoroutineScope()
+    var testing by remember { mutableStateOf(false) }
+    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
+        val dismiss = LocalAlertDismiss.current ?: onDismiss
+        Text(
+            text = stringResource(R.string.tidal_servers),
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 18.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            LosslessOption(stringResource(R.string.tidal_update_servers), autoUpdate, TidalInstances::setAutoUpdate)
+            AlertRule()
+            servers.forEach { server ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = server.substringAfter("://"),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!testing) health[server]?.let { reachable ->
+                        Icon(
+                            imageVector = if (reachable) SfIcons.Check else SfIcons.Close,
+                            contentDescription = stringResource(if (reachable) R.string.connected else R.string.not_connected),
+                            tint = if (reachable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            }
+        }
+        AlertRule()
+        AlertAction(
+            label = stringResource(if (testing) R.string.testing else R.string.test),
+            enabled = !testing && config != null,
+            onClick = {
+                if (config != null && !testing) {
+                    testing = true
+                    scope.launch {
+                        try {
+                            TidalInstances.testServers(config)
+                        } finally {
+                            testing = false
+                        }
+                    }
+                }
+            },
+        )
+        AlertRule()
+        AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = dismiss)
+    }
+}
+
+@Composable
+private fun LosslessOption(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    LosslessControlRow(label, Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange)) {
         IosSwitch(checked = checked, onCheckedChange = null)
     }
 }

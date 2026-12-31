@@ -304,6 +304,7 @@ import com.music.bitchord.ui.navigation.PlaylistReorderState
 import com.music.bitchord.ui.navigation.ReleasePage
 import com.music.bitchord.ui.navigation.ReleasePageActions
 import com.music.bitchord.ui.navigation.AppOverlayState
+import com.music.bitchord.ui.navigation.LosslessPanel
 import com.music.bitchord.ui.navigation.RouteActions
 import com.music.bitchord.ui.navigation.RoutePage
 import com.music.bitchord.ui.navigation.handlesRoute
@@ -722,8 +723,7 @@ private fun BitChordApp(
     var showDiscordLogin by overlays::showDiscordLogin
     var showSpotifyLogin by overlays::showSpotifyLogin
     var showTidalLogin by overlays::showTidalLogin
-    var showMonochromeEditor by overlays::showMonochromeEditor
-    var showAutomaticLossless by overlays::showAutomaticLossless
+    var losslessPanel by overlays::losslessPanel
     var showBedsideMode by overlays::showBedsideMode
     var editingTranslatorKey by overlays::editingTranslatorKey
     var showProxyEditor by overlays::showProxyEditor
@@ -4395,22 +4395,28 @@ private fun BitChordApp(
         }
 
         IosModalContainer(
-            visible = showAutomaticLossless,
-            onDismiss = { showAutomaticLossless = false },
+            visible = losslessPanel == LosslessPanel.PROVIDERS,
+            onDismiss = { losslessPanel = null },
         ) {
             com.music.bitchord.ui.screens.AutomaticLosslessAlert(
                 hazeState = hazeState,
-                onDismiss = { showAutomaticLossless = false },
-                onEditMirrors = {
-                    showAutomaticLossless = false
-                    showMonochromeEditor = true
-                },
+                onDismiss = { losslessPanel = null },
+                onTidalServers = { losslessPanel = LosslessPanel.TIDAL },
+                onEditMirrors = { losslessPanel = LosslessPanel.MONOCHROME },
             )
         }
 
+        val returnToLossless = { losslessPanel = LosslessPanel.PROVIDERS }
         IosModalContainer(
-            visible = showMonochromeEditor,
-            onDismiss = { showMonochromeEditor = false },
+            visible = losslessPanel == LosslessPanel.TIDAL,
+            onDismiss = returnToLossless,
+        ) {
+            com.music.bitchord.ui.screens.TidalServersAlert(hazeState, returnToLossless)
+        }
+
+        IosModalContainer(
+            visible = losslessPanel == LosslessPanel.MONOCHROME,
+            onDismiss = returnToLossless,
         ) {
             val defaultMirrors = com.music.bitchord.data.sources.HiResMonochromeBackend.BASE
             val currentServers = com.music.bitchord.data.sources.HiResMonochromeBackend
@@ -4442,7 +4448,7 @@ private fun BitChordApp(
                 },
                 onSave = { (serversText) ->
                     val lines = serversText.lines()
-                    showMonochromeEditor = false
+                    returnToLossless()
                     // An entry that can't be used (malformed, or a host known not
                     // to work with the app) is left out of the list. Said so here,
                     // rather than found missing the next time the editor opens.
@@ -4465,7 +4471,7 @@ private fun BitChordApp(
                         com.music.bitchord.data.settings.AppSettings.setMonochromeServers(servers)
                     }
                 },
-                onDismiss = { showMonochromeEditor = false },
+                onDismiss = returnToLossless,
             )
         }
 

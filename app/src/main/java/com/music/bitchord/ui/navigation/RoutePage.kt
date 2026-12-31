@@ -57,6 +57,8 @@ import com.music.bitchord.ui.screens.TidalLibraryScreen
 import com.music.bitchord.data.tidal.TIDAL_PAGE_PREFIX
 import com.music.bitchord.ui.screens.WearOsScreen
 
+internal enum class LosslessPanel { PROVIDERS, TIDAL, MONOCHROME }
+
 /**
  * The sheets and full-screen sign-ins the pushed pages ask for, which are drawn
  * at the app root (over the tab bar and mini player) rather than on the page.
@@ -79,8 +81,7 @@ class AppOverlayState {
     var showDiscordLogin by mutableStateOf(false)
     var showSpotifyLogin by mutableStateOf(false)
     var showTidalLogin by mutableStateOf(false)
-    var showMonochromeEditor by mutableStateOf(false)
-    var showAutomaticLossless by mutableStateOf(false)
+    internal var losslessPanel by mutableStateOf<LosslessPanel?>(null)
     var showBedsideMode by mutableStateOf(false)
 
     /** What the playlist tags sheet is open on, or null when it is shut. */
@@ -310,7 +311,7 @@ fun RoutePage(
                 onEditSmb = { showSmbEditor = true },
                 onEditJellyfin = { showJellyfinEditor = true },
                 onEditSubsonic = { showSubsonicEditor = true },
-                onManageLossless = { showAutomaticLossless = true },
+                onManageLossless = { losslessPanel = LosslessPanel.PROVIDERS },
                 onConfirmJioSaavn = { confirmJioSaavn = true },
             )
         } else if (pageRoute == AppRoute.Downloads) {
