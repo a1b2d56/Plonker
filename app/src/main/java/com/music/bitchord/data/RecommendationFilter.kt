@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.canvas.normalizeForMatch
 import com.music.bitchord.data.canvas.splitArtists
+import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
@@ -13,7 +16,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.Locale
 
 @Serializable
 data class BlockedArtist(
@@ -120,64 +122,65 @@ object RecommendationFilter {
 
     fun isActive(): Boolean = _hiddenSongs.value.isNotEmpty() || _blockedArtists.value.isNotEmpty()
 
-    fun filterSongs(songs: List<Song>): List<Song> {
-        val hidden = _hiddenSongs.value
-        val artists = _blockedArtists.value
-        if (hidden.isEmpty() && artists.isEmpty()) return songs
-        val blockedIds = artists.mapNotNull { it.id?.trim()?.takeIf(String::isNotEmpty) }.toSet()
-        val blockedNames = artists.mapNotNull { normalizeArtistName(it.name).takeIf(String::isNotEmpty) }.toSet()
-        return songs.filterNot { song ->
-            isBlocked(
-                videoId = song.videoId,
-                artistId = song.artistId,
-                artistText = song.artist,
-                hiddenIds = hidden,
-                blockedArtistIds = blockedIds,
-                blockedArtistNames = blockedNames,
-            )
+    /** Take one consistent set of lookup tables for a whole feed, including guest credits. */
+    internal class Rules(private val hidden: Set<String>, artists: List<BlockedArtist>) {
+        private val ids = artists.mapNotNull { it.id?.trim()?.takeIf(String::isNotEmpty) }.toSet()
+        private val names = artists.mapNotNull { normalizeArtistName(it.name).takeIf(String::isNotEmpty) }.toSet()
+
+        private fun blockedCredit(credit: ArtistRef): Boolean =
+            credit.browseId in ids || (names.isNotEmpty() && normalizeArtistName(credit.name) in names)
+
+        fun blocks(song: Song): Boolean =
+            song.artists.any(::blockedCredit) ||
+                isBlocked(song.videoId, song.artistId, song.artist, hidden, ids, names)
+
+        fun blocksCard(
+            videoId: String?,
+            browseId: String?,
+            title: String,
+            subtitle: String,
+            credits: List<ArtistRef>,
+            artistPage: Boolean = browseId?.startsWith("UC") == true,
+        ): Boolean {
+            if (videoId in hidden || credits.any(::blockedCredit)) return true
+            // Artist cards put the name above a subscriber count. Other rows can
+            // begin with a type label ("Song • Artist • Album").
+            val byline = when {
+                names.isEmpty() -> null
+                artistPage -> title
+                else -> InnertubeParser.artistFromSubtitle(subtitle.replace(" · ", " • "))
+            }
+            return isBlocked(null, browseId.takeIf { artistPage }, byline, hidden, ids, names)
         }
     }
 
+    internal fun rules(): Rules? =
+        if (isActive()) Rules(_hiddenSongs.value, _blockedArtists.value) else null
+
+    fun filterSongs(songs: List<Song>): List<Song> {
+        val rules = rules() ?: return songs
+        return songs.filterNot(rules::blocks)
+    }
+
     fun filterShelves(shelves: List<HomeShelf>): List<HomeShelf> {
-        val hidden = _hiddenSongs.value
-        val artists = _blockedArtists.value
-        if (hidden.isEmpty() && artists.isEmpty()) return shelves
-        val blockedIds = artists.mapNotNull { it.id?.trim()?.takeIf(String::isNotEmpty) }.toSet()
-        val blockedNames = artists.mapNotNull { normalizeArtistName(it.name).takeIf(String::isNotEmpty) }.toSet()
+        val rules = rules() ?: return shelves
         return shelves.mapNotNull { shelf ->
-            val kept = shelf.items.filterNot { item ->
-                val primaryArtist = item.subtitle.substringBefore(" • ").substringBefore(" · ")
-                isBlocked(
-                    videoId = item.videoId,
-                    artistId = item.browseId?.takeIf { it.startsWith("UC") },
-                    artistText = primaryArtist.ifBlank { item.title.takeIf { item.browseId?.startsWith("UC") == true } },
-                    hiddenIds = hidden,
-                    blockedArtistIds = blockedIds,
-                    blockedArtistNames = blockedNames,
-                )
+            val kept = shelf.items.filterNot {
+                rules.blocksCard(it.videoId, it.browseId, it.title, it.subtitle, it.channels)
             }
             if (kept.isEmpty()) null else if (kept.size == shelf.items.size) shelf else shelf.copy(items = kept)
         }
     }
 
     fun filterSearchResults(rows: List<SearchResult>): List<SearchResult> {
-        val hidden = _hiddenSongs.value
-        val artists = _blockedArtists.value
-        if (hidden.isEmpty() && artists.isEmpty()) return rows
-        val blockedIds = artists.mapNotNull { it.id?.trim()?.takeIf(String::isNotEmpty) }.toSet()
-        val blockedNames = artists.mapNotNull { normalizeArtistName(it.name).takeIf(String::isNotEmpty) }.toSet()
+        val rules = rules() ?: return rows
         return rows.filterNot { row ->
             when (row) {
-                is SearchResult.TopTrack -> isBlocked(row.song.videoId, row.song.artistId, row.song.artist, hidden, blockedIds, blockedNames)
-                is SearchResult.Track -> isBlocked(row.song.videoId, row.song.artistId, row.song.artist, hidden, blockedIds, blockedNames)
-                is SearchResult.Browse -> isBlocked(
-                    videoId = null,
-                    artistId = row.item.browseId.takeIf { it.startsWith("UC") },
-                    artistText = row.item.subtitle.takeIf { it.isNotBlank() } ?: row.item.title,
-                    hiddenIds = hidden,
-                    blockedArtistIds = blockedIds,
-                    blockedArtistNames = blockedNames,
-                )
+                is SearchResult.TopTrack -> rules.blocks(row.song)
+                is SearchResult.Track -> rules.blocks(row.song)
+                is SearchResult.Browse -> with(row.item) {
+                    rules.blocksCard(null, browseId, title, subtitle, channels, type == BrowseType.ARTIST || browseId.startsWith("UC"))
+                }
             }
         }
     }
