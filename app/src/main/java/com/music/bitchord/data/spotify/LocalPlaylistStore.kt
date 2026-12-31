@@ -7,6 +7,7 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.durationSecondsOrNull
+import com.music.bitchord.data.model.isUnresolvedMatch
 import com.music.bitchord.data.parsePlaylistDocument
 import com.music.bitchord.data.persistPlaylistChanges
 import kotlinx.coroutines.CoroutineScope
@@ -143,12 +144,24 @@ object LocalPlaylistStore {
 
     /** Puts [song] at the end of the playlist at [browseId], unless it is there already. */
     fun addSong(browseId: String, song: Song) {
+        val playlist = getPlaylist(browseId) ?: return
+        addSongs(setOf(playlist.id), listOf(song))
+    }
+
+    /** Return only the new rows per existing destination, keeping repeats already in the playlist. */
+    internal fun addSongs(ids: Set<String>, songs: List<Song>): Map<String, List<Song>> {
+        val incoming = songs.filter { it.videoId.isNotBlank() && !it.isUnresolvedMatch }.distinctBy { it.videoId }
+        val additions = mutableMapOf<String, List<Song>>()
         mutate { current ->
-            val playlist = getPlaylist(browseId) ?: return
-            if (playlist.songs.any { it.videoId == song.videoId }) return
-            val updated = playlist.copy(songs = playlist.songs + song.copy(setVideoId = null))
-            current.map { if (it === playlist) updated else it }
+            current.map { playlist ->
+                if (playlist.id !in ids) return@map playlist
+                val known = playlist.songs.mapTo(HashSet()) { it.videoId }
+                val fresh = incoming.filterNot { it.videoId in known }.map { it.copy(setVideoId = null) }
+                additions[playlist.id] = fresh
+                if (fresh.isEmpty()) playlist else playlist.copy(songs = playlist.songs + fresh)
+            }
         }
+        return additions
     }
 
     fun removeRow(browseId: String, row: Song) {

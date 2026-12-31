@@ -92,7 +92,7 @@ object OfflinePlaylists {
 
     /** Likes or unlikes a device file; returns whether it is liked now. */
     fun toggleLike(song: Song): Boolean {
-        val key = song.localUri ?: return false
+        val key = song.localUri?.takeIf { it.isNotBlank() } ?: return false
         var nowLiked = false
         mutate { list ->
             nowLiked = key !in _liked.value
@@ -110,7 +110,7 @@ object OfflinePlaylists {
         val playlist = OfflinePlaylist(
             id = "p" + UUID.randomUUID(),
             title = title.trim(),
-            songs = songs.filter { it.localUri != null }.distinctBy { it.localUri }.map { it.stored() },
+            songs = storedFiles(songs),
         )
         mutate { it + playlist }
         return playlist
@@ -123,24 +123,28 @@ object OfflinePlaylists {
      * [AddResult.added] counts the playlists that took at least one of them.
      */
     fun add(ids: Collection<String>, songs: List<Song>): AddResult {
-        val incoming = songs.filter { it.localUri != null }.distinctBy { it.localUri }
-        var added = 0
-        var alreadyThere = 0
+        val updates = addSongs(ids.toSet(), songs)
+        return AddResult(updates.values.count { it.isNotEmpty() }, updates.values.count { it.isEmpty() })
+    }
+
+    private fun storedFiles(songs: List<Song>) =
+        songs.filterNot { it.localUri.isNullOrBlank() }.distinctBy { it.localUri }.map { it.stored() }
+
+    internal fun addSongs(ids: Set<String>, songs: List<Song>): Map<String, List<Song>> {
+        val incoming = storedFiles(songs)
+        val additions = mutableMapOf<String, List<Song>>()
         mutate { list ->
             list.map { playlist ->
                 if (playlist.id !in ids) return@map playlist
                 val known = playlist.songs.mapTo(HashSet()) { it.localUri }
-                val fresh = incoming.filter { known.add(it.localUri) }.map { it.stored() }
-                if (fresh.isEmpty()) {
-                    alreadyThere++
-                    return@map playlist
-                }
-                added++
+                val fresh = incoming.filterNot { it.localUri in known }
+                additions[playlist.id] = fresh
+                if (fresh.isEmpty()) return@map playlist
                 // Liked keeps its newest first, as a like from the menu does.
                 playlist.copy(songs = if (playlist.isLiked) fresh + playlist.songs else playlist.songs + fresh)
             }
         }
-        return AddResult(added, alreadyThere)
+        return additions
     }
 
     fun remove(browseId: String, song: Song) {
