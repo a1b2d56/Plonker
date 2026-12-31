@@ -334,8 +334,9 @@ object ListeningStats {
 
         val reading = version
         val merged = MergedBucket(period, today)
-        allMonths().filter { period.covers(it, today) }
-            .forEach { month -> bucketsOf(month).forEach(merged::add) }
+        val history = ReplayMonths()
+        history.months.filter { period.covers(it, today) }
+            .forEach { month -> history.bucketsOf(month).forEach(merged::add) }
         merged.toSummary().also {
             cached = Cached(period, reading, facts, today, it)
         }
@@ -358,8 +359,9 @@ object ListeningStats {
         val today = LocalDate.now()
         val merged = MergedBucket(ReplayPeriod.THIS_YEAR, today)
         val monthTops = ArrayList<ReplayMonthTop>()
-        allMonths().filter { it.year == year }.forEach { month ->
-            val buckets = bucketsOf(month)
+        val history = ReplayMonths()
+        history.months.filter { it.year == year }.forEach { month ->
+            val buckets = history.bucketsOf(month)
             if (buckets.isEmpty()) return@forEach
             buckets.forEach(merged::add)
             // A month on its own, for its top song only. Ranked by the same
@@ -375,32 +377,40 @@ object ListeningStats {
         // the story picks another song.
         val busiestDaySong = summary.busiestDay?.let { date ->
             val month = runCatching { YearMonth.parse(date.take(7)) }.getOrNull() ?: return@let null
-            val targetDay = setOf(date)
-            val best = bucketsOf(month).flatMap { it.tracks }
-                .groupBy { it.id }
-                .filterValues { entries -> entries.none { it.countsAsPodcast() } }
-                .map { (id, entries) ->
-                    val totals = entries.mapNotNull { it.days.totalsOn(targetDay) }
-                    Triple(id, totals.sumOf { it.ms }, totals.sumOf { it.plays })
-                }
-                .filter { it.second > 0 }
-                .rankedByTimeAndPlays(ms = { it.second }, plays = { it.third })
-                .firstOrNull()
-                ?.first ?: return@let null
-            summary.songs.firstOrNull { it.song.videoId == best }?.song
+            busiestDaySong(date, history.bucketsOf(month), summary.songs)
         }
         ReplayYearData(year, summary, merged.days, monthTops, busiestDaySong)
     }
 
-    /**
-     * This device's copy of [month] first, then every other device's copy of
-     * it: see [PeerListening]. Each is a separate sum of separate plays, so
-     * adding them is the whole of the merge. Own first so that where two
-     * entries fold into one row (a local file, say), the id that survives is
-     * one this phone can open.
-     */
-    private fun bucketsOf(month: YearMonth): List<StoredBucket> =
-        listOfNotNull(files.read(month)) + PeerListening.buckets(month.toString())
+    internal fun busiestDaySong(date: String, buckets: List<StoredBucket>, songs: List<RankedSong>): Song? {
+        // Use the annual chart's identity and podcast filtering. A local file
+        // may have a different URI on each phone that contributed to the day.
+        val chart = songs.associate { mergeKey(it.song) to it.song }
+        val targetDay = setOf(date)
+        val totals = mutableMapOf<String, DayStats>()
+        for (bucket in buckets) for (track in bucket.tracks) {
+            val day = track.days.totalsOn(targetDay) ?: continue
+            val key = mergeKey(track)
+            if (key !in chart) continue
+            val total = totals.getOrPut(key) { DayStats() }
+            total.ms += day.ms
+            total.plays += day.plays
+        }
+        val best = totals.entries.toList()
+            .rankedByTimeAndPlays(ms = { it.value.ms }, plays = { it.value.plays })
+            .firstOrNull() ?: return null
+        return chart[best.key]
+    }
+
+    /** List and sort month files once per query, including any recovered parts. */
+    private class ReplayMonths {
+        private val local = if (ready) files.months() else emptyMap()
+        val months = (local.keys + PeerListening.months()).sorted()
+
+        // Local first so that a merged song retains a URI this phone can open.
+        fun bucketsOf(month: YearMonth): List<StoredBucket> =
+            listOfNotNull(local[month]?.let { files.read(month, it) }) + PeerListening.buckets(month.toString())
+    }
 
     /** Every month with a file, oldest first. */
     fun months(): List<YearMonth> {
@@ -413,7 +423,7 @@ object ListeningStats {
      * oldest first: what the Replay reads, where [months] is what this device
      * owns and uploads.
      */
-    fun allMonths(): List<YearMonth> = (months() + PeerListening.months()).distinct().sorted()
+    fun allMonths(): List<YearMonth> = ReplayMonths().months
 
     /**
      * Another device's months have been downloaded or dropped: the summary
@@ -784,11 +794,15 @@ object ListeningStats {
      * it, so the same song played from two phones' storage would otherwise be
      * two rows. Those fold by title and artist instead.
      */
-    internal fun mergeKey(entry: TrackEntry): String =
-        if (entry.id.startsWith("content://") || entry.id.startsWith("file://")) {
-            "local" + ALBUM_KEY_SEPARATOR + albumKey(entry.title, entry.artist)
+    internal fun mergeKey(entry: TrackEntry): String = mergeKey(entry.id, entry.title, entry.artist)
+
+    private fun mergeKey(song: Song): String = mergeKey(song.videoId, song.title, song.artist)
+
+    private fun mergeKey(id: String, title: String, artist: String): String =
+        if (id.startsWith("content://") || id.startsWith("file://")) {
+            "local" + ALBUM_KEY_SEPARATOR + albumKey(title, artist)
         } else {
-            entry.id
+            id
         }
 
     /** @see albumKey */

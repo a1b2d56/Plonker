@@ -10,6 +10,27 @@ class ReplaySummaryTest {
     private val today = LocalDate.of(2026, 1, 2) // Friday
 
     @Test
+    fun busiestDayMergesLocalPlaysAcrossPhonesAndReturnsThePlayableChartSong() {
+        fun track(id: String, title: String, ms: Long) = TrackEntry(
+            id, title, "Artist", ms = ms, plays = 1,
+            days = mutableMapOf(today.toString() to DayStats(ms, 1)),
+        )
+        val local = track("content://media/42", "Song", 60)
+        val peer = track("file:///other/song.flac", "SONG", 60)
+        val other = track("radio", "Other", 100)
+        val episode = track("episode", "Podcast", 900).copy(podcast = true)
+        val buckets = listOf(
+            StoredBucket(month = "2026-01", tracks = listOf(local, other)),
+            StoredBucket(month = "2026-01", tracks = listOf(peer, episode)),
+        )
+        val year = ListeningStats.MergedBucket(ReplayPeriod.THIS_YEAR, today)
+        buckets.forEach(year::add)
+        val songs = year.toSummary().songs
+        assertEquals(local.id, ListeningStats.busiestDaySong(today.toString(), buckets, songs)?.videoId)
+        assertNull(ListeningStats.busiestDaySong("2026-01-01", buckets, songs))
+    }
+
+    @Test
     fun weeklyCalendarIncludesMondayThroughTodayAcrossNewYear() {
         val week = ListeningStats.MergedBucket(ReplayPeriod.THIS_WEEK, today)
         week.add(StoredBucket(month = "2025-12", days = mapOf(28 to 999L, 29 to 10L, 31 to 20L)))

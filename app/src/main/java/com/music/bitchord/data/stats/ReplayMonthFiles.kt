@@ -117,8 +117,8 @@ internal class ReplayMonthFiles(private val directory: File, private val json: J
         null
     }
 
-    fun read(month: YearMonth): StoredBucket? = months()[month].orEmpty()
-        .mapNotNull { decode(it, month.toString()) }.reduceOrNull(BucketMath::plus)
+    fun read(month: YearMonth, parts: List<File> = months()[month].orEmpty()): StoredBucket? =
+        parts.mapNotNull { decode(it, month.toString()) }.reduceOrNull(BucketMath::plus)
 
     /** A partial month is useful on screen but must never replace a complete backup. */
     fun snapshot(): Snapshot {
