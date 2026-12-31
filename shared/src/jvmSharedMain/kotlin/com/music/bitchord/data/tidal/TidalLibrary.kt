@@ -1,9 +1,7 @@
 package com.music.bitchord.data.tidal
 
 import com.music.bitchord.data.Http
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.model.SearchFilter
-import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.PlaylistMatcher
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.Dispatchers
@@ -296,23 +294,14 @@ object TidalLibrary {
         }.getOrNull()
     }
 
-    /** Matches a Tidal track to an InnerTube/YouTube Music song for native playback. */
-    suspend fun matchTrack(track: TidalTrack): Song? {
-        val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-            ?.filterIsInstance<SearchResult.Track>()
-            ?.map { it.song }
-            .orEmpty()
-        return TrackMatcher.best(
-            candidates,
-            TrackMatcher.Target(
-                title = track.title,
-                artist = track.artist,
-                durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
-                album = track.album,
-            ),
-        ) ?: candidates.firstOrNull()
-    }
+    suspend fun matchTrack(track: TidalTrack): Song? = PlaylistMatcher.match(
+        TrackMatcher.Target(
+            title = track.title,
+            artist = track.artist,
+            durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
+            album = track.album,
+        ),
+    )
 
     private fun JsonObject.toPlaylist(): TidalPlaylist? {
         val id = this["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
