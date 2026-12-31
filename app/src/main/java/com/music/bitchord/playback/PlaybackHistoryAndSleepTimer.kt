@@ -91,8 +91,9 @@ internal class PlaybackHistoryAndSleepTimer(
      */
     fun watchSleepTimer() {
         scope.launch {
-            SleepTimer.deadline.collectLatest { deadline ->
-                if (deadline == null) return@collectLatest
+            SleepTimer.state.collectLatest { timer ->
+                if (timer !is SleepTimer.Running) return@collectLatest
+                val deadline = timer.deadlineMs
                 val volume = SleepFadeVolume()
                 try {
                     val plan = SleepFade.plan(deadline - elapsedMs())
@@ -109,7 +110,7 @@ internal class PlaybackHistoryAndSleepTimer(
                         // fight this fade for the volume.
                         SleepFade.running = true
                         val stepDelayMs = (fadeMs / SleepFade.STEPS).coerceAtLeast(1L)
-                        while (SleepTimer.deadline.value == deadline) {
+                        while (SleepTimer.state.value === timer) {
                             val now = elapsedMs()
                             if (now >= deadline) break
                             if (volumeBusy()) {
@@ -121,10 +122,7 @@ internal class PlaybackHistoryAndSleepTimer(
                         }
                     }
 
-                    if (SleepTimer.deadline.value == deadline) {
-                        SleepTimer.cancel()
-                        pauseActiveForSleep()
-                    }
+                    if (SleepTimer.expire(timer)) pauseActiveForSleep()
                 } finally {
                     SleepFade.running = false
                     volume.release(busy = volumeBusy())
@@ -439,6 +437,7 @@ internal class PlaybackHistoryAndSleepTimer(
 }
 
 /** Restore only a level we actually changed. Another volume owner can take over mid-fade. */
+@UnstableApi
 private class SleepFadeVolume {
     private var owner: ExoPlayer? = null
     private var original = 0f

@@ -104,7 +104,6 @@ import com.music.bitchord.playback.SectionRepeat
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.screens.settings.localizedLabel
 import com.music.bitchord.ui.theme.ArtworkPalette
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -245,8 +244,6 @@ fun SongActionsMenu(
     var currentSubmenu by remember(startOnSleepTimer) {
         mutableStateOf(if (startOnSleepTimer && showSleepTimer) SongSubmenu.SleepTimer else SongSubmenu.Main)
     }
-    val chosenSleepTimer by SleepTimer.minutes.collectAsStateWithLifecycle()
-    val customMinutes = chosenSleepTimer?.takeIf { it !in SleepTimer.PRESETS }
     val mainScrollState = rememberScrollState()
     val canBookmark = rememberCanBookmark(menuPlayer, song.videoId)
     val showRepeat = canBookmark && sectionRepeatAvailable()
@@ -609,12 +606,14 @@ fun SongActionsMenu(
                 }
                 SongSubmenu.CustomSleepTimer, SongSubmenu.SongCount -> {
                     val bySong = submenu == SongSubmenu.SongCount
+                    val timer by SleepTimer.state.collectAsStateWithLifecycle()
+                    val customMinutes = (timer as? SleepTimer.Countdown)?.minutes?.takeIf { it !in SleepTimer.PRESETS }
                     MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
                         CustomSleepTimerPage(
                             palette = palette,
                             bySong = bySong,
                             initialValue = if (bySong) {
-                                SleepTimer.songsRemaining.value.takeIf { it > 1 } ?: 3
+                                timer.songsRemaining.takeIf { it > 1 } ?: 3
                             } else customMinutes ?: 90,
                             onBack = { currentSubmenu = SongSubmenu.SleepTimer },
                             onStart = { value ->
@@ -908,23 +907,14 @@ private fun SleepTimerPicker(
     onOpenCustom: () -> Unit,
     onOpenCount: () -> Unit,
 ) {
-    val chosen by SleepTimer.minutes.collectAsStateWithLifecycle()
-    val songs by SleepTimer.songsRemaining.collectAsStateWithLifecycle()
-    val countdown = sleepTimerCountdown()
+    val timer by SleepTimer.state.collectAsStateWithLifecycle()
+    val chosen = (timer as? SleepTimer.Countdown)?.minutes
+    val songs = timer.songsRemaining
     // A running timer no preset matches is a custom one: the row ticks and names it.
     val custom = chosen?.takeIf { it !in SleepTimer.PRESETS }
 
     Column(Modifier.fillMaxWidth()) {
-        SongMenuHeader(
-            title = stringResource(R.string.sleep_timer),
-            subtitle = when {
-                countdown != null -> stringResource(R.string.pause_countdown, countdown)
-                songs == 1 -> stringResource(R.string.pause_after_song)
-                songs > 1 -> pluralStringResource(R.plurals.song_count_plural, songs, songs)
-                else -> null
-            },
-            onBack = onBack,
-        )
+        SleepTimerHeader(timer, onBack)
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
 
         // Finishing the song is the one people reach for at the end of a
@@ -965,7 +955,7 @@ private fun SleepTimerPicker(
             accent = palette.accent,
             onClick = onOpenCustom,
         )
-        if (chosen != null || songs > 0) {
+        if (timer != SleepTimer.Off) {
             ActionRow(SfIcons.Close, stringResource(R.string.turn_off_timer), accent = palette.accent) {
                 SleepTimer.cancel()
                 onBack()
@@ -1133,37 +1123,6 @@ private fun SleepOption(
         onClick = onClick,
         iconTint = accent,
     )
-}
-
-/**
- * What the sleep timer row shows on the right, or null when none is armed. The
- * bedside clock's timer pill shows the same.
- */
-@Composable
-internal fun sleepTimerStatus(): String? {
-    val songs by SleepTimer.songsRemaining.collectAsStateWithLifecycle()
-    return sleepTimerCountdown() ?: when (songs) {
-        0 -> null
-        1 -> stringResource(R.string.after_this_song)
-        else -> pluralStringResource(R.plurals.song_count_plural, songs, songs)
-    }
-}
-
-/** Live "m:ss" until the sleep timer fires, or null when none is running. */
-@Composable
-private fun sleepTimerCountdown(): String? {
-    val deadline by SleepTimer.deadline.collectAsStateWithLifecycle()
-    val remaining by produceState<Long?>(initialValue = SleepTimer.remainingMs(), deadline) {
-        while (deadline != null) {
-            value = SleepTimer.remainingMs()
-            delay(1_000)
-        }
-        value = null
-    }
-    return remaining?.let {
-        val seconds = it / 1000
-        "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
-    }
 }
 
 /**

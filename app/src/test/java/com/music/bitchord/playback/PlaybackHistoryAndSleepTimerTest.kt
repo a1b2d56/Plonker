@@ -52,7 +52,7 @@ class PlaybackHistoryAndSleepTimerTest {
         PlaybackHistoryAndSleepTimer(
             backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime + lateBy },
         ).watchSleepTimer()
-        SleepTimer.deadline.value = 60_000L
+        SleepTimer.start(1, nowMs = 0L)
         runCurrent()
         lateBy = 3_117L
         advanceTimeBy(56_882L)
@@ -72,7 +72,7 @@ class PlaybackHistoryAndSleepTimerTest {
         PlaybackHistoryAndSleepTimer(
             backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime + lateBy },
         ).watchSleepTimer()
-        SleepTimer.deadline.value = 60_000L
+        SleepTimer.start(1, nowMs = 0L)
         runCurrent()
         lateBy = 30_000L
         advanceTimeBy(50_000)
@@ -88,8 +88,8 @@ class PlaybackHistoryAndSleepTimerTest {
         ).watchSleepTimer()
         for (initial in listOf(0.35f, 0f)) {
             level = initial
-            SleepTimer.deadline.value = testScheduler.currentTime + 10_000L
-            advanceTimeBy(7_500)
+            SleepTimer.start(1, nowMs = testScheduler.currentTime)
+            advanceTimeBy(55_000)
             assertTrue(SleepFade.running)
             assertTrue(level <= initial)
             if (initial > 0f) assertTrue(level < initial)
@@ -105,8 +105,8 @@ class PlaybackHistoryAndSleepTimerTest {
         PlaybackHistoryAndSleepTimer(
             backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
         ).watchSleepTimer()
-        SleepTimer.deadline.value = 10_000L
-        advanceTimeBy(7_500)
+        SleepTimer.start(1, nowMs = 0L)
+        advanceTimeBy(55_000)
         assertTrue(SleepFade.running)
         level = 0.2f
         SleepTimer.cancel()
@@ -119,12 +119,12 @@ class PlaybackHistoryAndSleepTimerTest {
         PlaybackHistoryAndSleepTimer(
             backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
         ).watchSleepTimer()
-        SleepTimer.deadline.value = 10_000L
-        advanceTimeBy(6_000)
+        SleepTimer.start(1, nowMs = 0L)
+        advanceTimeBy(54_000)
         assertTrue(SleepFade.running)
         SleepTimer.startAfterSongs(2)
         advanceTimeBy(6_000)
-        assertEquals(2, SleepTimer.songsRemaining.value)
+        assertEquals(2, SleepTimer.state.value.songsRemaining)
         assertFalse("pause" in calls)
         assertFalse(SleepFade.running)
     }
@@ -199,7 +199,7 @@ class PlaybackHistoryAndSleepTimerTest {
         assertTrue(SleepTimer.isRunning)
         history.afterTrackChanged(previousEnded = true, exoPlayer = player)
         history.afterTrackChanged(previousEnded = false, exoPlayer = player)
-        assertEquals(2, SleepTimer.songsRemaining.value)
+        assertEquals(2, SleepTimer.state.value.songsRemaining)
         assertFalse(SleepTimer.onFinalSong)
         history.afterTrackChanged(previousEnded = true, exoPlayer = player)
         assertTrue(SleepTimer.onFinalSong)
@@ -214,13 +214,56 @@ class PlaybackHistoryAndSleepTimerTest {
     fun changingOrCancellingTimersDiscardsThePreviousTarget() {
         SleepTimer.startAfterSongs(5)
         SleepTimer.start(30)
-        assertEquals(0, SleepTimer.songsRemaining.value)
+        assertEquals(0, SleepTimer.state.value.songsRemaining)
         SleepTimer.startAfterSongs(2)
-        assertEquals(null, SleepTimer.deadline.value)
-        assertEquals(null, SleepTimer.minutes.value)
+        assertTrue(SleepTimer.state.value is SleepTimer.Songs)
         SleepTimer.cancel()
         assertFalse(SleepTimer.isRunning)
-        assertEquals(0, SleepTimer.songsRemaining.value)
+        assertEquals(SleepTimer.Off, SleepTimer.state.value)
+    }
+
+    @Test
+    fun pausingDuringAFadeRestoresVolumeAndResumingUsesOnlyTheUnspentTime() = runTest {
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
+        ).watchSleepTimer()
+        level = 0.6f
+        SleepTimer.start(1, nowMs = 0L)
+        advanceTimeBy(56_123L)
+        assertTrue(level < 0.6f)
+        SleepTimer.pause(testScheduler.currentTime)
+        runCurrent()
+        assertEquals(0.6f, level, 0f)
+        assertFalse(SleepFade.running)
+        advanceTimeBy(90_000L)
+        assertFalse("pause" in calls)
+        SleepTimer.resume(testScheduler.currentTime)
+        advanceTimeBy(3_876L)
+        assertFalse("pause" in calls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(1, calls.count { it == "pause" })
+        assertEquals(0.6f, level, 0f)
+        assertEquals(SleepTimer.Off, SleepTimer.state.value)
+    }
+
+    @Test
+    fun extendingDuringTheFadeCancelsTheOldDeadline() = runTest {
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
+        ).watchSleepTimer()
+        SleepTimer.start(15, nowMs = 0L)
+        advanceTimeBy(895_000)
+        assertTrue(SleepFade.running)
+        SleepTimer.adjust(5, testScheduler.currentTime)
+        runCurrent()
+        assertFalse(SleepFade.running)
+        assertEquals(1f, level, 0f)
+        advanceTimeBy(304_999L)
+        assertFalse("pause" in calls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(1, calls.count { it == "pause" })
     }
 
     @Test

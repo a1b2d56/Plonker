@@ -37,6 +37,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.music.bitchord.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +56,9 @@ import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.SleepTimer
+import com.music.bitchord.ui.components.remainingSleepMs
+import com.music.bitchord.ui.components.sleepTimerClock
+import com.music.bitchord.ui.components.sleepTimerStatus
 import com.music.bitchord.playback.beginRadioQueue
 import com.music.bitchord.playback.commitRadioQueue
 import com.music.bitchord.playback.playSongs
@@ -118,8 +124,6 @@ fun TvSongActionMenuDialog(
 ) {
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(SongSheet.Actions) }
-    val sleepDeadline by SleepTimer.deadline.collectAsState()
-    val sleepSongs by SleepTimer.songsRemaining.collectAsState()
     val nerdStats by AppSettings.showNerdStats.collectAsState()
 
     when (sheet) {
@@ -235,12 +239,8 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Sleep Timer",
-                    value = when {
-                        sleepSongs > 1 -> "$sleepSongs songs"
-                        sleepDeadline != null || sleepSongs == 1 -> "On"
-                        else -> "Off"
-                    },
+                    title = stringResource(R.string.sleep_timer),
+                    value = sleepTimerStatus() ?: stringResource(R.string.off),
                     trailingIcon = Icons.Rounded.Timer,
                     onClick = { sheet = SongSheet.Sleep },
                 )
@@ -369,16 +369,35 @@ fun TvAddToPlaylistDialog(
 /** Stop playback after a while, or at the end of this song. */
 @Composable
 fun TvSleepTimerDialog(onDismiss: () -> Unit) {
-    val deadline by SleepTimer.deadline.collectAsState()
-    val songs by SleepTimer.songsRemaining.collectAsState()
-    val active = deadline != null || songs > 0
+    val state by SleepTimer.state.collectAsState()
+    val timer = state as? SleepTimer.Countdown
+    val songs = state.songsRemaining
 
-    TvDialog(title = "Sleep Timer", message = "Stop playing music after", onDismissRequest = onDismiss) {
+    TvDialog(title = stringResource(R.string.sleep_timer), onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (timer != null) {
+                val left = remainingSleepMs(timer)
+                val paused = timer is SleepTimer.Paused
+                TvListRow(
+                    title = stringResource(if (paused) R.string.resume_sleep_timer else R.string.pause_sleep_timer),
+                    value = sleepTimerClock(left),
+                    modifier = Modifier.tvInitialFocus(),
+                    onClick = { if (paused) SleepTimer.resume() else SleepTimer.pause() },
+                )
+                val step = SleepTimer.STEP_MINUTES
+                for (delta in listOf(-step, step)) {
+                    TvListRow(
+                        title = stringResource(if (delta < 0) R.string.sleep_timer_less else R.string.sleep_timer_more, step),
+                        enabled = timer.canAdjust(delta, left),
+                        onClick = { SleepTimer.adjust(delta) },
+                    )
+                }
+            }
             SleepTimer.PRESETS.forEachIndexed { index, minutes ->
                 TvListRow(
-                    title = "$minutes Minutes",
-                    modifier = if (index == 0) Modifier.tvInitialFocus() else Modifier,
+                    title = pluralStringResource(R.plurals.minute_count, minutes, minutes),
+                    trailingIcon = if (timer?.minutes == minutes) Icons.Rounded.Check else null,
+                    modifier = if (timer == null && index == 0) Modifier.tvInitialFocus() else Modifier,
                     onClick = {
                         SleepTimer.start(minutes)
                         onDismiss()
@@ -389,7 +408,8 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
             if (songs > 0) presets.add(songs)
             presets.forEach { count ->
                 TvListRow(
-                    title = if (count == 1) "End of Current Song" else "$count Songs",
+                    title = if (count == 1) stringResource(R.string.after_this_song)
+                        else pluralStringResource(R.plurals.song_count_plural, count, count),
                     trailingIcon = if (songs == count) Icons.Rounded.Check else null,
                     onClick = {
                         SleepTimer.startAfterSongs(count)
@@ -397,9 +417,9 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
                     },
                 )
             }
-            if (active) {
+            if (state != SleepTimer.Off) {
                 TvListRow(
-                    title = "Turn Off Timer",
+                    title = stringResource(R.string.turn_off_timer),
                     destructive = true,
                     onClick = {
                         SleepTimer.cancel()

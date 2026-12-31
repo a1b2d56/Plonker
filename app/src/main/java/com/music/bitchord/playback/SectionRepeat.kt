@@ -32,7 +32,7 @@ internal object SectionRepeat {
 
     /** Leave enough audio after B for the main-thread seek before a natural track change. */
     fun canMark(mediaId: String, position: Long, duration: Long): Boolean {
-        if (SleepTimer.songsRemaining.value > 0) return false
+        if (SleepTimer.state.value is SleepTimer.Songs) return false
         if (mediaId.isBlank() || duration < 2_000L || position !in 0..(duration - 1_000L)) return false
         val selection = current.value ?: return position <= duration - 2_000L
         return selection.mediaId == mediaId && selection.endMs == null && position - selection.startMs >= 1_000L

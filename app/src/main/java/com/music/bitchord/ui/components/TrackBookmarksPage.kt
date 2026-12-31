@@ -57,8 +57,8 @@ internal fun sectionRepeatAvailable(): Boolean {
     val party by ListenTogether.state.collectAsStateWithLifecycle()
     val cast by CastController.state.collectAsStateWithLifecycle()
     val watch by WearBridge.watchOutput.collectAsStateWithLifecycle()
-    val songs by SleepTimer.songsRemaining.collectAsStateWithLifecycle()
-    return !party.inParty && !cast.casting && !watch.active && songs == 0
+    val timer by SleepTimer.state.collectAsStateWithLifecycle()
+    return !party.inParty && !cast.casting && !watch.active && timer !is SleepTimer.Songs
 }
 
 @Composable
