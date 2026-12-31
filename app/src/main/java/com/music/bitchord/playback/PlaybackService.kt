@@ -678,16 +678,20 @@ class PlaybackService : MediaLibraryService() {
             recovery.recoverFrom(error, exoPlayer)
         }
 
-        // Nothing follows the last track, so there is no transition to
-        // pause on — the queue simply runs out and the timer is spent.
+        // At the end of the queue there may be no track transition to count.
         override fun onPlaybackStateChanged(state: Int) {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
             if (state == Player.STATE_ENDED) {
                 SectionRepeat.clear()
-                SleepTimer.cancel()
+                val stopAfterSong = SleepTimer.onQueueEnded()
                 history.onQueueEnded(exoPlayer)
+                if (stopAfterSong) {
+                    // Clear playWhenReady before an in-flight AutoPlay refill can append more music.
+                    exoPlayer.pause()
+                    return
+                }
                 // A missed/empty AutoPlay response can let the last queued
                 // track finish before anything is appended. There will be no
                 // item transition to run the ordinary refill path, so give the

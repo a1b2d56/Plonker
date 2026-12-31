@@ -121,6 +121,11 @@ object SleepTimer {
         }
     }.songsRemaining == 1
 
+    /** A paused countdown is on hold until resumed. A final-song stop also blocks AutoPlay. */
+    internal fun onQueueEnded(): Boolean = current.getAndUpdate { timer ->
+        if (timer is Paused) timer else Off
+    }.songsRemaining == 1
+
     fun cancel() {
         current.value = Off
     }

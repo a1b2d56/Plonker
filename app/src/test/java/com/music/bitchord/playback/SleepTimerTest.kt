@@ -70,6 +70,21 @@ class SleepTimerTest {
     }
 
     @Test
+    fun queueExhaustionKeepsAPausedCountdownAndHonorsTheLastSong() {
+        SleepTimer.start(15, nowMs = 0)
+        SleepTimer.pause(nowMs = 12_345)
+        val paused = SleepTimer.state.value
+        assertFalse(SleepTimer.onQueueEnded())
+        assertSame(paused, SleepTimer.state.value)
+        SleepTimer.resume(nowMs = 200_000)
+        assertEquals(1_087_655L, (SleepTimer.state.value as SleepTimer.Running).deadlineMs)
+        SleepTimer.startAfterTrack()
+        assertTrue(SleepTimer.onQueueEnded())
+        assertFalse(SleepTimer.onQueueEnded())
+        assertSame(SleepTimer.Off, SleepTimer.state.value)
+    }
+
+    @Test
     fun clockRoundsUpAndShowsHoursForLongTimers() {
         assertEquals("0:00", sleepTimerClock(0))
         assertEquals("0:01", sleepTimerClock(1))
