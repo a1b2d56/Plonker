@@ -3,6 +3,7 @@ package com.music.bitchord.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.durationSecondsOrNull
@@ -69,6 +70,8 @@ object LocalPlaylistStore {
 
     private fun songFrom(obj: JSONObject): Song? {
         val id = (obj.opt("videoId") as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val video = obj.optBoolean("isVideo", false)
+        val credits = obj.optJSONArray("artists")
         return Song(
             videoId = id,
             title = obj.optString("title", ""),
@@ -76,9 +79,18 @@ object LocalPlaylistStore {
             thumbnailUrl = obj.text("thumbnailUrl"),
             durationText = obj.text("durationText"),
             artistId = obj.text("artistId"),
+            artists = if (credits == null) emptyList() else buildList {
+                for (i in 0 until credits.length()) {
+                    val artist = credits.optJSONObject(i) ?: continue
+                    add(ArtistRef(artist.text("name") ?: continue, artist.text("browseId")))
+                }
+            },
             albumId = obj.text("albumId"),
             albumName = obj.text("albumName"),
-            isVideo = obj.optBoolean("isVideo", false),
+            isVideo = video,
+            isVideoOrigin = obj.optBoolean("isVideoOrigin", video),
+            isPodcast = obj.optBoolean("isPodcast", false),
+            isExplicit = obj.opt("isExplicit") as? Boolean,
         )
     }
 
@@ -256,9 +268,19 @@ object LocalPlaylistStore {
                 sObj.put("thumbnailUrl", song.thumbnailUrl)
                 sObj.put("durationText", song.durationText)
                 sObj.put("artistId", song.artistId)
+                if (song.artists.isNotEmpty()) {
+                    val credits = JSONArray()
+                    song.artists.forEach { artist ->
+                        credits.put(JSONObject().put("name", artist.name).put("browseId", artist.browseId))
+                    }
+                    sObj.put("artists", credits)
+                }
                 sObj.put("albumId", song.albumId)
                 sObj.put("albumName", song.albumName)
                 sObj.put("isVideo", song.isVideo)
+                if (song.isVideoOrigin != song.isVideo) sObj.put("isVideoOrigin", song.isVideoOrigin)
+                if (song.isPodcast) sObj.put("isPodcast", true)
+                song.isExplicit?.let { sObj.put("isExplicit", it) }
                 songsArray.put(sObj)
             }
             pObj.put("songs", songsArray)

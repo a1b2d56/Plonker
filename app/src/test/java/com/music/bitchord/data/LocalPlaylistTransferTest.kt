@@ -1,5 +1,6 @@
 package com.music.bitchord.data
 
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.spotify.LocalPlaylist
@@ -95,6 +96,21 @@ class LocalPlaylistTransferTest {
         } finally {
             LocalPlaylistStore.replaceAll(before)
         }
+    }
+
+    @Test
+    fun importedCreditsAndPlaybackFlagsSurviveReload() {
+        val saved = listOf(LocalPlaylist("mix", "Mix", listOf(
+            song("collab").copy(
+                artists = listOf(ArtistRef("Lead", "channel"), ArtistRef("Guest")),
+                isExplicit = true,
+                isVideoOrigin = true,
+            ),
+            song("clean").copy(isExplicit = false),
+            song("episode").copy(isPodcast = true),
+            song("video").copy(isVideo = true, isVideoOrigin = true),
+        )))
+        assertEquals(saved, LocalPlaylistStore.parse(LocalPlaylistStore.encode(saved)))
     }
 
     @Test
