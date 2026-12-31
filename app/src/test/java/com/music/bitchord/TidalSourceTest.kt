@@ -95,6 +95,32 @@ class TidalSourceTest {
         SourceRegistry.parseTrackKey(videoId)?.second ?: error("not a track key: $videoId")
 
     @Test
+    fun `automatic servers follow a new primary without overriding user addresses`() {
+        val seed = TidalInstances.BUNDLED.first().url
+        val builtin = SourceConfig(kind = SourceKind.TIDAL, baseUrl = seed)
+        val hosts = listOf(TidalInstances.Entry("https://new.example"))
+        assertEquals("https://new.example", TidalInstances.primary(builtin, hosts))
+        assertEquals(seed, TidalInstances.primary(builtin.copy(label = "Personal"), hosts))
+        val custom = builtin.copy(baseUrl = "https://my.example")
+        val primary = TidalInstances.primary(custom, hosts)
+        assertEquals(listOf("https://my.example", "https://new.example"), TidalInstances.buildPool(primary, hosts))
+    }
+
+    @Test
+    fun `a manual server test bypasses playback health cached before an outage`() = runBlocking {
+        val url = baseUrl(primary)
+        val config = SourceConfig(kind = SourceKind.TIDAL, baseUrl = url)
+        TidalInstances.endpointsOverride = listOf(TidalInstances.Entry(url))
+        primaryRoutes["/"] = MockResponse().setBody("""{"version":"2.1"}""")
+        assertEquals(url, TidalInstances.firstLiveEndpoint(url))
+        primaryRoutes.clear()
+        assertEquals(url, TidalInstances.firstLiveEndpoint(url))
+        TidalInstances.testServers(config)
+        assertEquals(false, TidalInstances.health.value[url])
+        assertNull(TidalInstances.firstLiveEndpoint(url))
+    }
+
+    @Test
     fun `tracks protocol searches and verifies direct FLAC bytes`() = runBlocking {
         val url = baseUrl(primary)
         TidalInstances.endpointsOverride = listOf(TidalInstances.Entry(url, "Primary"))

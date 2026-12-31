@@ -37,7 +37,7 @@ class TidalSource(
     }
 
     override suspend fun health(): SourceHealth {
-        val base = TidalApi.normalize(config.baseUrl)
+        val base = TidalApi.normalize(TidalInstances.primary(config))
             ?: return SourceHealth.Rejected("That is not a usable instance address")
         return try {
             val live = TidalInstances.firstLiveEndpoint(base)
@@ -60,7 +60,7 @@ class TidalSource(
         waitForAll: Boolean,
         request: StreamRequest?,
     ): List<Song> {
-        for (endpoint in TidalInstances.endpoints(config.baseUrl)) {
+        for (endpoint in TidalInstances.endpoints(TidalInstances.primary(config))) {
             val memo = TidalApi.knownProtocol(endpoint)
             if (memo != TidalApi.Protocol.HIFI) {
                 val tracks = try {
@@ -119,7 +119,7 @@ class TidalSource(
         if (protocol == TidalApi.Protocol.TRACKS) {
             val origin = TidalApi.originOf(trackId)
             val base = origin?.base
-                ?: TidalInstances.endpoints(config.baseUrl).firstOrNull()
+                ?: TidalInstances.endpoints(TidalInstances.primary(config)).firstOrNull()
                 ?: return null
             val url = TidalApi.tracksStreamUrl(base, id)
             val durationSec = origin?.durationSec
@@ -164,7 +164,7 @@ class TidalSource(
             }
             is StreamRequest.Best -> listOf(TidalApi.HIGH)
         }
-        for (endpoint in TidalInstances.endpoints(config.baseUrl)) {
+        for (endpoint in TidalInstances.endpoints(TidalInstances.primary(config))) {
             val answer = try {
                 TidalApi.streamUrl(endpoint, id, tiers)
             } catch (e: Exception) {

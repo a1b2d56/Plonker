@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceRegistry
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +58,8 @@ object TidalInstances {
     private lateinit var prefs: SharedPreferences
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var known = BUNDLED
+    private val known = MutableStateFlow(BUNDLED)
+    internal val directory = known.asStateFlow()
 
     private val _autoUpdate = MutableStateFlow(true)
     val autoUpdate: StateFlow<Boolean> = _autoUpdate.asStateFlow()
@@ -67,6 +69,7 @@ object TidalInstances {
     val health: StateFlow<Map<String, Boolean>> = _health.asStateFlow()
 
     private var healthAt = 0L
+    private var probeGeneration = 0L
     private val lock = Any()
 
     /** Test hook: overrides the candidate pool when non-null. */
@@ -78,7 +81,7 @@ object TidalInstances {
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         _autoUpdate.value = prefs.getBoolean(KEY_AUTO_UPDATE, true)
         val cached = prefs.getString(KEY_PUBLIC_JSON, null)?.let(TidalServerList::decode)
-        known = cached ?: BUNDLED
+        known.value = cached ?: BUNDLED
         // Never hold up startup or the playback resolver for a network request.
         scope.launch {
             var lastSuccess = if (cached == null) 0L else prefs.getLong(KEY_LAST_FETCH, 0L)
@@ -100,13 +103,14 @@ object TidalInstances {
     internal fun resetForTests() {
         endpointsOverride = null
         synchronized(lock) {
+            probeGeneration++
             _health.value = emptyMap()
             healthAt = 0L
         }
     }
 
     /** Keep serving the last usable list while offline, disabled or refreshing. */
-    fun public(): List<Entry> = endpointsOverride ?: known
+    fun public(): List<Entry> = endpointsOverride ?: known.value
 
     private suspend fun refresh(): Long? {
         val fetched = try {
@@ -116,7 +120,7 @@ object TidalInstances {
         }
         currentCoroutineContext().ensureActive()
         if (fetched == null) {
-            TrackLog.d(TAG, "Tidal server list unavailable, keeping ${known.size} known")
+            TrackLog.d(TAG, "Tidal server list unavailable, keeping ${known.value.size} known")
             return null
         }
         val raw = TidalServerList.encode(fetched)
@@ -126,9 +130,10 @@ object TidalInstances {
             }
             val now = System.currentTimeMillis()
             prefs.edit().putString(KEY_PUBLIC_JSON, raw).putLong(KEY_LAST_FETCH, now).apply()
-            if (known != fetched) {
-                known = fetched
+            if (known.value != fetched) {
+                known.value = fetched
                 synchronized(lock) {
+                    probeGeneration++
                     _health.value = emptyMap()
                     healthAt = 0L
                 }
@@ -137,9 +142,16 @@ object TidalInstances {
         }
     }
 
-    private fun buildPool(primaryRaw: String): List<String> {
+    /** A registry seeded with the original first host must follow later replacements.
+     * Explicit user addresses retain their priority. */
+    internal fun primary(config: SourceConfig, entries: List<Entry> = public()): String =
+        if (config.isAutomaticLossless && config.baseUrl == BUNDLED.first().url) {
+            entries.firstOrNull()?.url ?: config.baseUrl
+        } else config.baseUrl
+
+    internal fun buildPool(primaryRaw: String, entries: List<Entry> = public()): List<String> {
         val primary = TidalApi.normalize(primaryRaw)
-        return (listOfNotNull(primary) + public().mapNotNull { TidalApi.normalize(it.url) }).distinct()
+        return (listOfNotNull(primary) + entries.mapNotNull { TidalApi.normalize(it.url) }).distinct()
     }
 
     /**
@@ -164,23 +176,37 @@ object TidalInstances {
         return probeAll(pool).firstOrNull { it.second }?.first
     }
 
-    private suspend fun probeAll(urls: List<String>): List<Pair<String, Boolean>> =
+    /** A manual test checks the current servers even if playback used them recently. */
+    internal suspend fun testServers(config: SourceConfig) {
+        probeAll(buildPool(primary(config)), force = true)
+    }
+
+    private suspend fun probeAll(urls: List<String>, force: Boolean = false): List<Pair<String, Boolean>> =
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
-            synchronized(lock) {
-                if (now - healthAt < HEALTH_TTL_MS && _health.value.keys.containsAll(urls)) {
+            val generation = synchronized(lock) {
+                if (!force && now - healthAt in 0L until HEALTH_TTL_MS && _health.value.keys.containsAll(urls)) {
                     return@withContext urls.map { it to (_health.value[it] ?: false) }
                 }
+                ++probeGeneration
             }
             val results = urls.map { url ->
                 async {
-                    val ok = runCatching { TidalApi.isLive(url) }.getOrDefault(false)
+                    val ok = try {
+                        TidalApi.isLive(url)
+                    } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        false
+                    }
                     url to ok
                 }
             }.awaitAll()
             synchronized(lock) {
-                _health.value = _health.value + results.toMap()
-                healthAt = now
+                // A late playback probe must not overwrite a newer manual check or directory.
+                if (probeGeneration == generation) {
+                    _health.value = results.toMap()
+                    healthAt = System.currentTimeMillis()
+                }
             }
             TrackLog.d(TAG, "tidal health: ${results.count { it.second }} of ${results.size} instances live")
             results
