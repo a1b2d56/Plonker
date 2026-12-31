@@ -8,6 +8,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -310,6 +312,38 @@ object ListeningStats {
     }
 
     // ── Reading ─────────────────────────────────────────────────────────────
+
+    /** Read a single track from saved Replay months without building or evicting a chart. */
+    internal suspend fun listeningFor(song: Song): TrackListening? = withContext(Dispatchers.IO) {
+        if (!ready || song.videoId.isBlank()) return@withContext null
+        try {
+            flushAndAwait()
+            val history = ReplayMonths()
+            listeningFor(song, history.months.asSequence().flatMap { month ->
+                ensureActive()
+                history.bucketsOf(month)
+            })
+        } catch (e: IOException) {
+            Log.w("PlonkerReplay", "Could not read track history", e)
+            null
+        }
+    }
+
+    internal fun listeningFor(song: Song, buckets: Sequence<StoredBucket>): TrackListening? {
+        if (song.videoId.isBlank()) return null
+        val key = mergeKey(song)
+        var plays = 0L
+        var ms = 0L
+        var last = 0L
+        for (bucket in buckets) for (track in bucket.tracks) {
+            if (mergeKey(track) != key || (track.ms <= 0 && track.plays <= 0)) continue
+            ms += track.ms.coerceAtLeast(0)
+            plays += track.plays.coerceAtLeast(0)
+            last = maxOf(last, track.last)
+        }
+        if (ms == 0L && plays == 0L) return null
+        return TrackListening(plays, ms, last.takeIf { it > 0 })
+    }
 
     /**
      * The Replay for [period], merged off disk.
@@ -867,6 +901,9 @@ object ListeningStats {
     private const val MAX_TRACKS = 600
     private const val MAX_NAMES = 400
 }
+
+/** Time is recorded even when a listen is too short to count as a play. */
+internal data class TrackListening(val plays: Long, val ms: Long, val lastPlayedAt: Long?)
 
 /** Daily-level listening for a single track or artist. */
 @Serializable

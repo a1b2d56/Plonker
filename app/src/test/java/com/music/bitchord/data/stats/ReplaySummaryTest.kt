@@ -1,5 +1,6 @@
 package com.music.bitchord.data.stats
 
+import com.music.bitchord.data.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -8,6 +9,43 @@ import java.time.LocalDate
 
 class ReplaySummaryTest {
     private val today = LocalDate.of(2026, 1, 2) // Friday
+
+    @Test
+    fun songInfoIncludesSavedMonthsAndPeersWithoutCountingOtherUploads() {
+        val song = Song("id", "Song", "Artist", null, localUri = "content://downloads/1")
+        val earlier = TrackEntry("id", "Old title", ms = 60_000, plays = 1, last = 100)
+        val later = TrackEntry("id", "Song", "Artist", ms = 180_000, plays = 2, last = 300)
+        val otherUpload = later.copy(id = "other", last = 500)
+        val buckets = sequenceOf(
+            StoredBucket(month = "2025-12", tracks = listOf(earlier)),
+            StoredBucket(month = "2026-01", tracks = listOf(later, otherUpload)),
+            StoredBucket(month = "2026-01", tracks = listOf(earlier.copy(ms = 7_000, plays = 0, last = 250))),
+        )
+        assertEquals(TrackListening(3, 247_000, 300), ListeningStats.listeningFor(song, buckets))
+        assertEquals(1, earlier.plays)
+        assertEquals(180_000L, later.ms)
+    }
+
+    @Test
+    fun songInfoMatchesFilesByTitleAndArtistAcrossDifferentStorageUris() {
+        val song = Song("content://media/42", "Song", "Artist", null)
+        val own = TrackEntry(song.videoId, song.title, song.artist, ms = 80, plays = 1)
+        val peer = own.copy(id = "file:///music/song.mp3", artist = "ARTIST", ms = 90, last = 40)
+        val reusedUri = own.copy(title = "Other song", last = 50)
+        val bucket = StoredBucket(month = "2026-01", tracks = listOf(own, peer, reusedUri))
+        assertEquals(TrackListening(2, 170, 40), ListeningStats.listeningFor(song, sequenceOf(bucket)))
+    }
+
+    @Test
+    fun songInfoKeepsShortListensAndDoesNotInventDatesOrEmptyHistory() {
+        val song = Song("id", "Song", "Artist", null)
+        val partial = TrackEntry("id", ms = 9_000)
+        fun history(vararg tracks: TrackEntry) = sequenceOf(StoredBucket(month = "2026-01", tracks = tracks.toList()))
+        assertEquals(TrackListening(0, 9_000, null), ListeningStats.listeningFor(song, history(partial)))
+        assertNull(ListeningStats.listeningFor(song, history(TrackEntry("id", last = 500))))
+        assertNull(ListeningStats.listeningFor(song, history(partial.copy(id = "other"))))
+        assertNull(ListeningStats.listeningFor(song.copy(videoId = ""), history(partial.copy(id = ""))))
+    }
 
     @Test
     fun busiestDayMergesLocalPlaysAcrossPhonesAndReturnsThePlayableChartSong() {

@@ -13,6 +13,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,11 +34,21 @@ import com.music.bitchord.data.hasRemoteSongInfo
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.TrackListening
+import com.music.bitchord.ui.replay.formatListening
+import java.text.DateFormat
+import java.text.NumberFormat
+import java.util.Date
 
 /** The actions menu can live inside the player's own window, so use a separate dialog. */
 @Composable
 internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) = key(song.videoId) {
     val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
+    val peerRevision by ListeningStats.peerRevision.collectAsStateWithLifecycle()
+    val listening by produceState<TrackListening?>(null, song.title, song.artist, peerRevision) {
+        value = ListeningStats.listeningFor(song)
+    }
     var retry by remember { mutableIntStateOf(0) }
     val online = !offline && song.hasRemoteSongInfo
     val info = if (online) {
@@ -109,7 +121,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) = key(song.videoI
                         }
                         .verticalScroll(scroll),
                 ) {
-                    SongInfoRows(song, info)
+                    SongInfoRows(song, info, listening)
                     if (online && info == null) {
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.CenterHorizontally).padding(14.dp).size(16.dp),
@@ -151,7 +163,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) = key(song.videoI
 }
 
 @Composable
-private fun SongInfoRows(song: Song, info: SongInfo?) {
+private fun SongInfoRows(song: Song, info: SongInfo?, listening: TrackListening?) {
     val source = when {
         song.videoId.startsWith("content://") || song.videoId.startsWith("file://") ->
             stringResource(R.string.on_device)
@@ -161,7 +173,25 @@ private fun SongInfoRows(song: Song, info: SongInfo?) {
             SourceRegistry.config(id)?.displayName ?: stringResource(R.string.search_source_addons)
         }
     }
-    val rows = songInfoRows(song, info, source)
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val personal = remember(listening, locale, context) {
+        buildList {
+            if (listening == null) return@buildList
+            add(R.string.song_info_your_plays to NumberFormat.getIntegerInstance(locale).format(listening.plays))
+            if (listening.ms > 0L) {
+                val time = if (listening.ms < 60_000L) {
+                    context.getString(R.string.seconds_short, (listening.ms / 1000).coerceAtLeast(1))
+                } else formatListening(context, listening.ms)
+                add(R.string.song_info_listened to time)
+            }
+            listening.lastPlayedAt?.let { last ->
+                val date = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(last))
+                add(R.string.song_info_last_played to date)
+            }
+        }
+    }
+    val rows = personal + songInfoRows(song, info, source)
     if (rows.isEmpty()) {
         SongInfoRow(stringResource(R.string.song_info_album), stringResource(R.string.song_info_unavailable))
     }

@@ -1488,6 +1488,9 @@
     <string name="song_info_album">Album</string>
     <string name="song_info_track_number">Track number</string>
     <string name="song_info_duration">Duration</string>
+    <string name="song_info_your_plays">Your plays</string>
+    <string name="song_info_listened">Time listened</string>
+    <string name="song_info_last_played">Last played</string>
     <string name="song_info_release_date">Release date</string>
     <string name="song_info_views">Plays / views</string>
     <string name="song_info_likes">Likes</string>
