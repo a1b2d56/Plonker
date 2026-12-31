@@ -39,6 +39,33 @@ class LocalPlaylistTransferTest {
     }
 
     @Test
+    fun m3uUnderstandsSharedLinksAndDropsBadRowsWithTheirMetadata() {
+        val tracks = LocalPlaylistStore.parseM3uSongs(
+            "\uFEFF#EXTM3U\n" + """
+                #EXTINF:12,Discard - Invalid
+                https://music.youtube.com/watch?v=&list=PL
+                https://m.youtube.com/watch?list=PL&v=abc_DEF-123&t=12#part
+                https://youtu.be/abc_DEF-123#part
+                https://www.youtube.com/shorts/short_12345?si=123
+                https://youtube.com.example.org/watch?v=example
+            """.trimIndent(),
+        )
+        assertEquals(
+            listOf("abc_DEF-123", "abc_DEF-123", "short_12345", "https://youtube.com.example.org/watch?v=example"),
+            tracks.map { it.videoId },
+        )
+        assertEquals("abc_DEF-123", tracks.first().title)
+        assertEquals("", tracks.first().artist)
+        assertNull(tracks.first().durationText)
+    }
+
+    @Test
+    fun hlsSegmentsAndVariantsAreNotPlaylistTracks() {
+        assertTrue(LocalPlaylistStore.parseM3uSongs("#EXTM3U\n#EXTINF:2,\npart.ts\n#EXT-X-ENDLIST").isEmpty())
+        assertTrue(LocalPlaylistStore.parseM3uSongs("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=10\nlow.m3u8").isEmpty())
+    }
+
+    @Test
     fun multilineMetadataCannotInsertExtraRowsIntoAPlaylist() {
         val track = song("MV_3Dpw-BRY", "1:75").copy(artist = "A\rB", title = "Title\nsong.mp3")
         val m3u = LocalPlaylistStore.encodeM3u(LocalPlaylist("id", "Mix\r\nsecond.ogg", listOf(track)))

@@ -183,11 +183,9 @@ object LocalPlaylistStore {
             appendLine("#EXTINF:$durationSec,${trackInfo.singleLine()}")
             // Files and URLs imported from M3U already have a usable location.
             val id = song.videoId.singleLine()
-            appendLine(if (VIDEO_ID.matches(id)) "https://music.youtube.com/watch?v=$id" else id)
+            appendLine(if (playlistIdPattern.matches(id)) "https://music.youtube.com/watch?v=$id" else id)
         }
     }
-
-    private val VIDEO_ID = Regex("[A-Za-z0-9_-]+")
 
     private fun String.singleLine(): String = replace('\r', ' ').replace('\n', ' ')
 
@@ -197,9 +195,11 @@ object LocalPlaylistStore {
         var currentTitle = ""
         var currentDurationText: String? = null
 
-        for (rawLine in m3uContent.lineSequence()) {
+        for (rawLine in m3uContent.removePrefix("\uFEFF").lineSequence()) {
             val line = rawLine.trim()
-            if (line.isEmpty() || line.startsWith("#PLAYLIST:") || line.startsWith("#EXT-X-")) continue
+            // HLS manifests contain stream variants or fragments of a single recording.
+            if (line.startsWith("#EXT-X-", ignoreCase = true)) return emptyList()
+            if (line.isEmpty() || line.startsWith("#PLAYLIST:")) continue
             if (line.startsWith("#EXTINF:")) {
                 val info = line.removePrefix("#EXTINF:").trim()
                 val commaIndex = info.indexOf(',')
@@ -216,37 +216,23 @@ object LocalPlaylistStore {
                     currentTitle = meta
                 }
             } else if (!line.startsWith("#")) {
-                val videoId = parseTrackIdentifier(line)
-                val title = currentTitle.ifBlank { line.substringAfterLast('/').substringBeforeLast('.') }
-                songs.add(
-                    Song(
-                        videoId = videoId,
-                        title = title,
-                        artist = currentArtist,
-                        thumbnailUrl = null,
-                        durationText = currentDurationText,
-                    ),
-                )
+                playlistTrackId(line)?.let { videoId ->
+                    songs.add(
+                        Song(
+                            videoId = videoId,
+                            title = currentTitle.ifBlank { videoId.substringAfterLast('/').substringBeforeLast('.') },
+                            artist = currentArtist,
+                            thumbnailUrl = null,
+                            durationText = currentDurationText,
+                        ),
+                    )
+                }
                 currentArtist = ""
                 currentTitle = ""
                 currentDurationText = null
             }
         }
         return songs
-    }
-
-    private fun parseTrackIdentifier(uri: String): String {
-        val trimmed = uri.trim()
-        if (trimmed.startsWith("https://music.youtube.com/watch?v=")) {
-            return trimmed.substringAfter("watch?v=").substringBefore('&')
-        }
-        if (trimmed.startsWith("https://www.youtube.com/watch?v=") || trimmed.startsWith("https://youtube.com/watch?v=")) {
-            return trimmed.substringAfter("watch?v=").substringBefore('&')
-        }
-        if (trimmed.startsWith("https://youtu.be/")) {
-            return trimmed.substringAfter("youtu.be/").substringBefore('?')
-        }
-        return trimmed
     }
 
     private fun formatDurationSeconds(sec: Int): String {
