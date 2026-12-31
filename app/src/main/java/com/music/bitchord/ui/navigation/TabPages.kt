@@ -30,6 +30,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.data.AiChannelFilter
+import com.music.bitchord.data.RecommendationFilter
+import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.DayMix
 import com.music.bitchord.data.dayMixSkips
 import com.music.bitchord.data.flow.FlowMood
@@ -246,7 +248,7 @@ fun HomeTab(
         }
     }
     val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit, aiChannels, recommendationVersion) {
-        filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit, aiChannels = aiChannels)
+        filteredHomeFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit, aiChannels = aiChannels)
     }
     val scope = rememberCoroutineScope()
     val selectChip: (HomeChip?) -> Unit = { picked ->
@@ -331,25 +333,22 @@ fun HomeTab(
     } } }
 }
 
-/**
- * A Home chip's feed as Home shows it: without music videos, explicit cards
- * or cards by [aiChannels] when those are hidden, as the whole feed is.
- * Anything but a loaded feed, or no filter on, is left as it is.
- */
-internal fun filteredChipFeed(
+/** The main feed, its chips and genre pages use the same credit and content filters. */
+internal fun filteredHomeFeed(
     state: UiState<List<HomeShelf>>,
-    hideVideos: Boolean,
-    hideExplicit: Boolean,
+    hideVideos: Boolean = false,
+    hideExplicit: Boolean = false,
     aiChannels: AiChannelList? = null,
+    hideRecents: Boolean = false,
 ): UiState<List<HomeShelf>> {
-    val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
-    if (state !is UiState.Success || (!hideVideos && !hideExplicit && aiChannels == null && !hasRecFilter)) return state
+    if (state !is UiState.Success) return state
+    if (!hideRecents && !hideVideos && !hideExplicit && aiChannels == null && !RecommendationFilter.isActive()) return state
     var shelves = state.data
+    if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
     if (hideVideos) shelves = shelves.withoutVideos()
     if (hideExplicit) shelves = shelves.withoutExplicit()
     if (aiChannels != null) shelves = shelves.withoutAiChannels(aiChannels)
-    if (hasRecFilter) shelves = com.music.bitchord.data.RecommendationFilter.filterShelves(shelves)
-    return UiState.Success(shelves)
+    return UiState.Success(RecommendationFilter.filterShelves(shelves))
 }
 
 /**
@@ -390,17 +389,7 @@ fun ExploreTab(
     val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
     val recommendationVersion by com.music.bitchord.data.RecommendationFilter.version.collectAsStateWithLifecycle()
     val moodGenreShelves = remember(loadedMoodGenreShelves, aiChannels, recommendationVersion) {
-        val loaded = loadedMoodGenreShelves as? UiState.Success
-        val channels = aiChannels
-        val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
-        if (loaded != null && (channels != null || hasRecFilter)) {
-            var shelves = loaded.data
-            if (channels != null) shelves = shelves.withoutAiChannels(channels)
-            if (hasRecFilter) shelves = com.music.bitchord.data.RecommendationFilter.filterShelves(shelves)
-            UiState.Success(shelves)
-        } else {
-            loadedMoodGenreShelves
-        }
+        filteredHomeFeed(loadedMoodGenreShelves, aiChannels = aiChannels)
     }
     with(alerts) { with(overlays) { with(actions) {
         val currentExploreNode: ExploreNavNode = selectedMoodGenre?.let { ExploreNavNode.Genre(it) } ?: ExploreNavNode.Root

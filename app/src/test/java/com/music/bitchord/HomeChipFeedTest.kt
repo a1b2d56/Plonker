@@ -3,7 +3,7 @@ package com.music.bitchord
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
-import com.music.bitchord.ui.navigation.filteredChipFeed
+import com.music.bitchord.ui.navigation.filteredHomeFeed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -29,22 +29,32 @@ class HomeChipFeedTest {
     )
 
     @Test
+    fun hidingRecentsLeavesTheOtherShelvesAndChipFeedAlone() {
+        val recents = HomeShelf("Recents", listOf(item("played")))
+        val keep = HomeShelf("More", listOf(item("available"), item("hidden", isExplicit = true)))
+        val home = UiState.Success(listOf(recents, keep))
+        val shown = filteredHomeFeed(home, hideExplicit = true, hideRecents = true) as UiState.Success
+        assertEquals(listOf(keep.copy(items = keep.items.take(1))), shown.data)
+        assertSame(home, filteredHomeFeed(home))
+    }
+
+    @Test
     fun withNoFilterOnTheFeedIsLeftAsItIs() {
-        assertSame(feed, filteredChipFeed(feed, hideVideos = false, hideExplicit = false))
+        assertSame(feed, filteredHomeFeed(feed, hideVideos = false, hideExplicit = false))
     }
 
     @Test
     fun hiddenCardsComeOutAndAShelfLeftEmptyGoes() {
-        val shown = filteredChipFeed(feed, hideVideos = true, hideExplicit = true) as UiState.Success
+        val shown = filteredHomeFeed(feed, hideVideos = true, hideExplicit = true) as UiState.Success
         assertEquals(listOf("Energize"), shown.data.map { it.title })
         assertEquals(listOf("song"), shown.data.single().items.map { it.title })
     }
 
     @Test
     fun eachFilterWorksAlone() {
-        val noVideos = filteredChipFeed(feed, hideVideos = true, hideExplicit = false) as UiState.Success
+        val noVideos = filteredHomeFeed(feed, hideVideos = true, hideExplicit = false) as UiState.Success
         assertEquals(listOf(listOf("song", "explicit")), noVideos.data.map { shelf -> shelf.items.map { it.title } })
-        val noExplicit = filteredChipFeed(feed, hideVideos = false, hideExplicit = true) as UiState.Success
+        val noExplicit = filteredHomeFeed(feed, hideVideos = false, hideExplicit = true) as UiState.Success
         assertEquals(
             listOf(listOf("song", "video"), listOf("only video")),
             noExplicit.data.map { shelf -> shelf.items.map { it.title } },
@@ -53,8 +63,8 @@ class HomeChipFeedTest {
 
     @Test
     fun aFeedStillLoadingOrFailedIsLeftAsItIs() {
-        assertEquals(UiState.Loading, filteredChipFeed(UiState.Loading, hideVideos = true, hideExplicit = true))
+        assertEquals(UiState.Loading, filteredHomeFeed(UiState.Loading, hideVideos = true, hideExplicit = true))
         val failed = UiState.Error("No connection")
-        assertSame(failed, filteredChipFeed(failed, hideVideos = true, hideExplicit = true))
+        assertSame(failed, filteredHomeFeed(failed, hideVideos = true, hideExplicit = true))
     }
 }

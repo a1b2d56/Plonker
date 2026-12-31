@@ -147,9 +147,6 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.withoutExplicit
-import com.music.bitchord.data.model.withoutAiChannels
-import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -314,6 +311,7 @@ import com.music.bitchord.ui.navigation.RoutePage
 import com.music.bitchord.ui.navigation.handlesRoute
 import com.music.bitchord.ui.navigation.ExploreTab
 import com.music.bitchord.ui.navigation.HomeTab
+import com.music.bitchord.ui.navigation.filteredHomeFeed
 import com.music.bitchord.ui.navigation.LibraryTab
 import com.music.bitchord.ui.navigation.RadioTab
 import com.music.bitchord.ui.navigation.SearchTab
@@ -911,20 +909,7 @@ private fun BitChordApp(
     val offlinePicksTitle = stringResource(R.string.shelf_quick_picks)
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, aiChannels, recommendationVersion, offlineActive, offlinePicksTitle) {
-        val loaded = homeState as? UiState.Success
-        val hasRecFilter = com.music.bitchord.data.RecommendationFilter.isActive()
-        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents || hideExplicit || aiChannels != null || hasRecFilter)) {
-            var shelves = loaded.data
-            if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
-            if (hideHomeVideos) shelves = shelves.withoutVideos()
-            if (hideExplicit) shelves = shelves.withoutExplicit()
-            aiChannels?.let { shelves = shelves.withoutAiChannels(it) }
-            if (hasRecFilter) shelves = com.music.bitchord.data.RecommendationFilter.filterShelves(shelves)
-            shelves
-        } else {
-            loaded?.data
-        }
-        val online = if (baseShelves != null) UiState.Success(baseShelves) else homeState
+        val online = filteredHomeFeed(homeState, hideHomeVideos, hideExplicit, aiChannels, hideRecents)
         if (!offlineActive) {
             online
         } else {
@@ -946,7 +931,7 @@ private fun BitChordApp(
                 online
             } else {
                 UiState.Success(
-                    listOf(HomeShelf(title = offlinePicksTitle, items = picks)) + (baseShelves ?: emptyList())
+                    listOf(HomeShelf(title = offlinePicksTitle, items = picks)) + (online as? UiState.Success)?.data.orEmpty()
                 )
             }
         }
