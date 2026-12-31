@@ -62,6 +62,8 @@ internal class QueueSelectionState {
     var active by mutableStateOf(false)
         private set
     private var keys by mutableStateOf(emptySet<String>())
+    /** Replaced on every edit, so background timing can read a stable selection. */
+    val selectedKeys: Set<String> get() = keys
     private var pickedAsCopies = emptySet<String>()
     val selectedCount: Int get() = keys.size
 

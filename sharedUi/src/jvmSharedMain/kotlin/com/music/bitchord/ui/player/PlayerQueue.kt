@@ -439,7 +439,8 @@ internal fun InlineQueue(
         Spacer(Modifier.height(4.dp))
         QueueSelectionHeading(
             visible = selecting,
-            selectedCount = selection.selectedCount,
+            selectable = selectable,
+            selectedKeys = selection.selectedKeys,
             canSelectAll = tracks.hasSelectable,
             onSelectAll = { selection.selectAll(selectable) },
             onSelectCopies = if (copies.isEmpty()) null else ({ selection.selectDuplicates(copies) }),
@@ -825,7 +826,8 @@ private fun contextSourceName(first: Song?, current: Song?): String? {
 @Composable
 private fun QueueSelectionHeading(
     visible: Boolean,
-    selectedCount: Int,
+    selectable: List<QueueTrack>,
+    selectedKeys: Set<String>,
     canSelectAll: Boolean,
     onSelectAll: () -> Unit,
     onSelectCopies: (() -> Unit)?,
@@ -851,13 +853,24 @@ private fun QueueSelectionHeading(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(Res.string.queue_selected_count, selectedCount),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(Res.string.queue_selected_count, selectedKeys.size),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    selectedQueueTime(selectable, selectedKeys)?.let { time ->
+                        Text(
+                            text = " · $time",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.68f),
+                            maxLines = 1,
+                        )
+                    }
+                }
                 if (onSelectCopies != null) {
                     QueueHeaderButton(
                         text = stringResource(Res.string.queue_select_duplicates),

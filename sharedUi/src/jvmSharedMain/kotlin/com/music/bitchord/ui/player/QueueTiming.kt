@@ -31,17 +31,36 @@ internal data class QueueTiming(val count: Int, val upcomingMs: Long?) {
 }
 
 internal fun QueueTracks.timing(): QueueTiming {
-    val count = upcomingCount
+    val upcoming = QueueSection.entries.asSequence().flatMap { this[it] }
+    return QueueTiming(upcomingCount, upcoming.totalDurationMs(upcomingCount))
+}
+
+/** A radio row with no duration or a removed selection must not produce a partial total. */
+private fun Sequence<QueueTrack>.totalDurationMs(expected: Int): Long? {
     var total = 0L
-    for (section in QueueSection.entries) {
-        for (row in this[section]) {
-            val duration = row.song.durationMillis()
-            // Missing durations are common on radio queues. A partial sum would look exact.
-            if (duration <= 0 || Long.MAX_VALUE - total < duration) return QueueTiming(count, null)
-            total += duration
-        }
+    var count = 0
+    for (row in this) {
+        val duration = row.song.durationMillis()
+        if (duration <= 0 || Long.MAX_VALUE - total < duration) return null
+        total += duration
+        count++
     }
-    return QueueTiming(count, total)
+    return total.takeIf { count == expected }
+}
+
+internal fun selectedDurationMs(rows: List<QueueTrack>, keys: Set<String>): Long? {
+    if (keys.isEmpty()) return null
+    return rows.asSequence().filter { it.key in keys }.totalDurationMs(keys.size)
+}
+
+@Composable
+internal fun selectedQueueTime(rows: List<QueueTrack>, keys: Set<String>): String? {
+    if (keys.isEmpty()) return null
+    var duration by remember(rows, keys) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(rows, keys) {
+        duration = withContext(Dispatchers.Default) { selectedDurationMs(rows, keys) }
+    }
+    return duration?.let { scrubberEndTime(0L, it, showTotal = true) }
 }
 
 @Composable
