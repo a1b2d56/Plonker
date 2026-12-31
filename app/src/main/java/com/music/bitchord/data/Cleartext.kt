@@ -50,7 +50,7 @@ object Cleartext {
 
     private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost")
 
-    private fun isLocalHost(host: String): Boolean {
+    internal fun isLocalHost(host: String): Boolean {
         if (host == "localhost" || LOCAL_SUFFIXES.any { host.endsWith(it) }) return true
         if (':' in host) return isLocalV6(host)
         ipv4(host)?.let { return isPrivateV4(it[0], it[1]) }

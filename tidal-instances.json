@@ -1,0 +1,12 @@
+{
+  "instances": [
+    { "url": "https://tracks.monochrome.st", "label": "Monochrome Tracks", "verified": true },
+    { "url": "https://api.monochrome.tf", "label": "Monochrome (official)" },
+    { "url": "https://wolf.qqdl.site", "label": "Lucida / QQDL" },
+    { "url": "https://maus.qqdl.site", "label": "Lucida / QQDL" },
+    { "url": "https://vogel.qqdl.site", "label": "Lucida / QQDL" },
+    { "url": "https://katze.qqdl.site", "label": "Lucida / QQDL" },
+    { "url": "https://hund.qqdl.site", "label": "Lucida / QQDL" },
+    { "url": "https://tidal.kinoplus.online", "label": "Kinoplus" }
+  ]
+}
