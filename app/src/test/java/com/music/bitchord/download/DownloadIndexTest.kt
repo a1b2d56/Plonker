@@ -1,14 +1,53 @@
 package com.music.bitchord.download
 
+import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.download.DownloadStore.Access
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.NoSuchFileException
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DownloadIndexTest {
+    @Test
+    fun resumedDownloadsKeepFiltersAndCreditsInBothFileAliases() {
+        val requested = Song("video", "Title", "Artist", null, isVideo = true, isExplicit = true)
+        val audio = Song(
+            "audio", "Title", "Artist", null,
+            artistId = "UC1", artists = listOf(ArtistRef("Artist", "UC1"), ArtistRef("Guest", "UC2")),
+        )
+        val queue = listOf(requested, audio).map { PendingDownload.from(it, null) }
+        val restored = DownloadJobCodec.decode(DownloadJobCodec.encode(queue)).map { it.toSong() }
+        assertEquals(listOf(requested, audio), restored)
+        for ((row, other) in listOf(restored.first() to restored.last(), restored.last() to restored.first())) {
+            val saved = row.savedMetadata("file:///saved.flac", "FLAC", 123L, "cover", "Album", other)
+            val record = Json.decodeFromString<SavedSongMetadata>(Json.encodeToString(saved))
+            val song = record.toSong()
+            assertEquals(row.videoId, song.videoId)
+            assertEquals("file:///saved.flac", song.localUri)
+            assertEquals("UC1", song.artistId)
+            assertEquals(audio.artists, song.artists)
+            assertEquals(true, song.isExplicit)
+            assertEquals(true, song.isVideoOrigin)
+            assertEquals(false, song.isVideo)
+            assertEquals(123L, song.localDateAddedSeconds)
+            assertEquals("alias", record.toSong(id = "alias").videoId)
+        }
+    }
+
+    @Test
+    fun oldRecordsKeepUnknownRatingsAndLegacyVideoJobsKeepTheirOrigin() {
+        val record = Json.decodeFromString<SavedSongMetadata>(
+            """{"videoId":"id","title":"Title","artist":"A","uri":"file:///old.mp3"}""",
+        )
+        assertEquals(null, record.toSong().isExplicit)
+        val old = DownloadJobCodec.decode("""[{"videoId":"id","title":"Title","artist":"A","isVideo":true}]""")
+        assertEquals(true, old.single().toSong().isVideoOrigin)
+    }
+
     @Test
     fun newTracksSkipFileNameLookupsAndCollisionsDoNotHideTheRightFormat() {
         val formats = listOf("flac", "wav")

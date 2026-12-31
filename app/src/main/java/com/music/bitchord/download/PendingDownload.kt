@@ -9,10 +9,18 @@
  */
 package com.music.bitchord.download
 
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+
+@Serializable
+internal data class DownloadArtist(val name: String, val browseId: String?) {
+    fun toRef() = ArtistRef(name, browseId)
+}
+
+internal fun Song.downloadArtists() = artists.map { DownloadArtist(it.name, it.browseId) }
 
 /**
  * The minimum durable description of a queued download. The full [Song] is
@@ -40,6 +48,10 @@ internal data class PendingDownload(
      * journal written before this field still decodes.
      */
     val isExplicit: Boolean? = null,
+    val artistId: String? = null,
+    val artists: List<DownloadArtist> = emptyList(),
+    val isVideoOrigin: Boolean = isVideo,
+    val isPodcast: Boolean = false,
 ) {
     fun toSong(): Song = Song(
         videoId = videoId,
@@ -53,6 +65,10 @@ internal data class PendingDownload(
         sourceQuality = sourceQuality,
         sourceHiRes = sourceHiRes,
         isExplicit = isExplicit,
+        artistId = artistId,
+        artists = artists.map(DownloadArtist::toRef),
+        isVideoOrigin = isVideoOrigin,
+        isPodcast = isPodcast,
     )
 
     companion object {
@@ -70,6 +86,10 @@ internal data class PendingDownload(
             from = from,
             enqueuedAt = enqueuedAt,
             isExplicit = song.isExplicit,
+            artistId = song.artistId,
+            artists = song.downloadArtists(),
+            isVideoOrigin = song.isVideoOrigin,
+            isPodcast = song.isPodcast,
         )
     }
 }

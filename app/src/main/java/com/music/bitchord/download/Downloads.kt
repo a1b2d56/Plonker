@@ -718,18 +718,7 @@ object Downloads {
         val seenUris = mutableSetOf<String>()
         return metaMap.values.mapNotNull { meta ->
             if (!seenUris.add(meta.uri)) return@mapNotNull null
-            Song(
-                videoId = meta.videoId,
-                title = meta.title,
-                artist = meta.artist,
-                thumbnailUrl = meta.thumbnailUrl,
-                durationText = meta.durationText,
-                albumName = meta.albumName,
-                localUri = meta.uri,
-                downloadFormat = meta.downloadFormat,
-                localDateAddedSeconds = meta.dateAddedSeconds,
-                localDateModifiedSeconds = null,
-            )
+            meta.toSong()
         }
     }
 
@@ -1024,28 +1013,16 @@ object Downloads {
         // is both, and an album page's rows are neither.
         val album = fetched.albumName?.takeIf { it.isNotBlank() }
             ?: asked.albumName?.takeIf { it.isNotBlank() }
-        val metaAsked = SavedSongMetadata(
-            videoId = asked.videoId,
-            title = asked.title,
-            artist = asked.artist,
-            thumbnailUrl = savedArtwork ?: artworkUri ?: asked.thumbnailUrl,
-            durationText = asked.durationText,
-            albumName = album,
+        fun metadata(row: Song, other: Song) = row.savedMetadata(
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
+            artwork = savedArtwork ?: artworkUri,
+            album = album,
+            alternate = other,
         )
-        val metaFetched = SavedSongMetadata(
-            videoId = fetched.videoId,
-            title = fetched.title,
-            artist = fetched.artist,
-            thumbnailUrl = savedArtwork ?: artworkUri ?: fetched.thumbnailUrl,
-            durationText = fetched.durationText,
-            albumName = album,
-            uri = uri.toString(),
-            downloadFormat = downloadFormat,
-            dateAddedSeconds = dateAddedSeconds,
-        )
+        val metaAsked = metadata(asked, fetched)
+        val metaFetched = metadata(fetched, asked)
         record(
             saved = { it + ids.associateWith { id -> uri.toString() } },
             meta = {
@@ -1126,20 +1103,7 @@ object Downloads {
                     ?: legacyYoutubeDownloadBadge(context, uri)?.also {
                         migratedFormatByUri[meta.uri] = it
                     }
-                result.add(
-                    Song(
-                        videoId = meta.videoId,
-                        title = meta.title,
-                        artist = meta.artist,
-                        thumbnailUrl = meta.thumbnailUrl,
-                        durationText = meta.durationText,
-                        albumName = meta.albumName,
-                        localUri = meta.uri,
-                        downloadFormat = downloadFormat,
-                        localDateAddedSeconds = dateAddedSeconds,
-                        localDateModifiedSeconds = dateModifiedSeconds,
-                    )
-                )
+                result.add(meta.toSong(format = downloadFormat, added = dateAddedSeconds, modified = dateModifiedSeconds))
             }
         }
         forgetMissing(missing)
@@ -1199,17 +1163,11 @@ object Downloads {
                     persistedAddedSeconds = meta.dateAddedSeconds,
                     fileModifiedMillis = fileModifiedMillis,
                 )
-                Song(
-                    videoId = videoId,
-                    title = meta.title,
-                    artist = meta.artist,
-                    thumbnailUrl = meta.thumbnailUrl,
-                    durationText = meta.durationText,
-                    albumName = meta.albumName,
-                    localUri = uriString,
-                    downloadFormat = meta.downloadFormat ?: legacyYoutubeDownloadBadge(context, uri),
-                    localDateAddedSeconds = dateAddedSeconds,
-                    localDateModifiedSeconds = dateModifiedSeconds,
+                meta.toSong(
+                    id = videoId,
+                    format = meta.downloadFormat ?: legacyYoutubeDownloadBadge(context, uri),
+                    added = dateAddedSeconds,
+                    modified = dateModifiedSeconds,
                 )
             }
             forgetMissing(missing)
@@ -2147,6 +2105,59 @@ internal data class SavedSongMetadata(
     val downloadFormat: String? = null,
     /** Stable creation time for downloads that MediaStore does not index. */
     val dateAddedSeconds: Long? = null,
+    val isExplicit: Boolean? = null,
+    val artistId: String? = null,
+    val artists: List<DownloadArtist> = emptyList(),
+    val isVideoOrigin: Boolean = false,
+    val isPodcast: Boolean = false,
+) {
+    fun toSong(
+        id: String = videoId,
+        format: String? = downloadFormat,
+        added: Long? = dateAddedSeconds,
+        modified: Long? = null,
+    ) = Song(
+        videoId = id,
+        title = title,
+        artist = artist,
+        artistId = artistId,
+        artists = artists.map(DownloadArtist::toRef),
+        thumbnailUrl = thumbnailUrl,
+        durationText = durationText,
+        albumName = albumName,
+        localUri = uri,
+        downloadFormat = format,
+        localDateAddedSeconds = added,
+        localDateModifiedSeconds = modified,
+        isExplicit = isExplicit,
+        isVideoOrigin = isVideoOrigin,
+        isPodcast = isPodcast,
+    )
+}
+
+/** The requested video and its matched audio can each carry details the other lacks. */
+internal fun Song.savedMetadata(
+    uri: String,
+    downloadFormat: String?,
+    dateAddedSeconds: Long,
+    artwork: String?,
+    album: String?,
+    alternate: Song,
+) = SavedSongMetadata(
+    videoId = videoId,
+    title = title,
+    artist = artist,
+    thumbnailUrl = artwork ?: thumbnailUrl,
+    durationText = durationText,
+    albumName = album,
+    uri = uri,
+    downloadFormat = downloadFormat,
+    dateAddedSeconds = dateAddedSeconds,
+    isExplicit = if (isExplicit == true || alternate.isExplicit == true) true else isExplicit ?: alternate.isExplicit,
+    artistId = artistId ?: alternate.artistId,
+    artists = (if (artists.isEmpty()) alternate else this).downloadArtists(),
+    isVideoOrigin = isVideoOrigin || alternate.isVideoOrigin,
+    isPodcast = isPodcast || alternate.isPodcast,
 )
 
 /**
