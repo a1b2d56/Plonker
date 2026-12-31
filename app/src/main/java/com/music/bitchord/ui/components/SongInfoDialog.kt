@@ -13,45 +13,38 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.SongInfo
 import com.music.bitchord.data.SongInfoRepository
 import com.music.bitchord.data.compactCount
+import com.music.bitchord.data.hasRemoteSongInfo
 import com.music.bitchord.data.model.Song
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.sources.SourceRegistry
 
-// Body height adapts to the 5 standard rows (measured), so it fits any phone/font like before.
-
-/**
- * Drawn as the same UIAlertController-style card as [AlertScaffold] — centred
- * title, hairline [AlertRule]s, full-width [AlertAction]s — rather than a
- * Material [AlertDialog], so it reads as one of the app's own alerts.
- *
- * Kept in a window [Dialog] because it opens from the song actions menu, which
- * can sit inside the player's own window; an in-tree overlay would be drawn
- * underneath it. A
- * separate window can't sample the app's haze, so the card takes the plain
- * surface the other alerts fall back to under "reduce dynamic blur".
- */
+/** The actions menu can live inside the player's own window, so use a separate dialog. */
 @Composable
-internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
-    var retry by remember(song.videoId) { mutableIntStateOf(0) }
-    val info by produceState<SongInfo?>(null, song, retry) {
-        value = null
-        value = SongInfoRepository.load(song)
-    }
-    val creditsScroll = rememberScrollState()
+internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) = key(song.videoId) {
+    val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
+    var retry by remember { mutableIntStateOf(0) }
+    val online = !offline && song.hasRemoteSongInfo
+    val info = if (online) {
+        key(song.albumId, song.albumName, retry) {
+            produceState<SongInfo?>(null) { value = SongInfoRepository.load(song, offline) }.value
+        }
+    } else null
+    val scroll = rememberScrollState()
     val onSurface = MaterialTheme.colorScheme.onSurface
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -98,59 +91,53 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 
             AlertRule()
             val surface = MaterialTheme.colorScheme.surface
-            // Weighted without filling, so it is measured after the rules and
-            // actions below it: in a short window (landscape, split screen) it
-            // takes what they leave and scrolls, where its full height pushed
-            // Done past the edge. Wherever the rows fit nothing changes.
-            SubcomposeLayout(Modifier.fillMaxWidth().weight(1f, fill = false)) { constraints ->
-                val rowsHeight = subcompose("rows") { SongInfoStandardRows(info, song) }
-                    .first().measure(constraints.copy(maxHeight = Constraints.Infinity)).height
-                    .coerceAtMost(constraints.maxHeight)
-                val body = subcompose("content") {
-                    Box(Modifier.fillMaxWidth().height(rowsHeight.toDp())) {
-                        Column(
-                            Modifier
-                                .fillMaxSize()
-                                .verticalScroll(creditsScroll)
-                                .drawWithContent {
-                                    drawContent()
-                                    if (creditsScroll.canScrollForward) {
-                                        drawRect(
-                                            Brush.verticalGradient(
-                                                0f to Color.Transparent,
-                                                1f to surface,
-                                                startY = size.height - 28.dp.toPx(),
-                                                endY = size.height,
-                                            )
-                                        )
-                                    }
-                                },
-                        ) {
-                            SongInfoStandardRows(info, song)
-                            info?.credits?.takeIf { it.isNotEmpty() }?.forEach { credit ->
-                                AlertRule(Modifier.padding(start = 16.dp))
-                                SongInfoCreditRow(role = credit.role, names = credit.text)
-                            }
-                            if (info?.failed == true) {
-                                Text(
-                                    text = stringResource(R.string.song_info_error),
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+            // Reserve space for the actions first. Measure the scrollable content only once.
+            Box(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = ACTION_HEIGHT * 6)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .drawWithContent {
+                            drawContent()
+                            if (scroll.canScrollForward) {
+                                drawRect(Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    1f to surface,
+                                    startY = size.height - 28.dp.toPx(),
+                                    endY = size.height,
+                                ))
                             }
                         }
-                        if (creditsScroll.canScrollForward) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = onSurface.copy(alpha = 0.35f),
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).size(16.dp),
-                            )
-                        }
+                        .verticalScroll(scroll),
+                ) {
+                    SongInfoRows(song, info)
+                    if (online && info == null) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(14.dp).size(16.dp),
+                            color = onSurface.copy(alpha = 0.5f),
+                            strokeWidth = 1.75.dp,
+                        )
                     }
-                }.first().measure(Constraints.fixed(constraints.maxWidth, rowsHeight))
-                layout(constraints.maxWidth, rowsHeight) { body.place(0, 0) }
+                    info?.credits?.forEach { credit ->
+                        AlertRule(Modifier.padding(start = 16.dp))
+                        SongInfoCreditRow(role = credit.role, names = credit.text)
+                    }
+                    if (info?.failed == true) {
+                        Text(
+                            text = stringResource(R.string.song_info_error),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                if (scroll.canScrollForward) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = onSurface.copy(alpha = 0.35f),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).size(16.dp),
+                    )
+                }
             }
 
             AlertRule()
@@ -164,59 +151,64 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SongInfoStandardRows(info: SongInfo?, song: Song) {
-    val unavailable = stringResource(R.string.song_info_unavailable)
-    val rows = listOf(
-        R.string.song_info_album to (info?.album ?: song.albumName),
-        R.string.song_info_release_date to (info?.releaseDate ?: info?.releaseYear),
-        R.string.song_info_views to info?.views?.let(::compactCount),
-        R.string.song_info_likes to info?.likes,
-        R.string.song_info_comments to info?.comments,
-    )
-    Column {
-        rows.forEachIndexed { index, (label, value) ->
-            if (index > 0) AlertRule(Modifier.padding(start = 16.dp))
-            SongInfoRow(
-                label = stringResource(label),
-                value = value ?: unavailable.takeIf { info != null },
-            )
+private fun SongInfoRows(song: Song, info: SongInfo?) {
+    val source = when {
+        song.videoId.startsWith("content://") || song.videoId.startsWith("file://") ->
+            stringResource(R.string.on_device)
+        song.localUri != null || song.localPath != null -> stringResource(R.string.downloads)
+        song.hasRemoteSongInfo -> stringResource(R.string.search_source_youtube)
+        else -> SourceRegistry.parseTrackKey(song.videoId)?.let { (id, _) ->
+            SourceRegistry.config(id)?.displayName ?: stringResource(R.string.search_source_addons)
         }
+    }
+    val rows = songInfoRows(song, info, source)
+    if (rows.isEmpty()) {
+        SongInfoRow(stringResource(R.string.song_info_album), stringResource(R.string.song_info_unavailable))
+    }
+    rows.forEachIndexed { index, (label, value) ->
+        if (index > 0) AlertRule(Modifier.padding(start = 16.dp))
+        SongInfoRow(stringResource(label), value)
     }
 }
 
-/** Label on the left, value on the right; a small spinner stands in for the value while it loads. */
+internal fun songInfoRows(song: Song, info: SongInfo?, source: String?): List<Pair<Int, String>> = buildList {
+    fun row(label: Int, value: String?) {
+        if (!value.isNullOrBlank()) add(label to value.trim())
+    }
+    row(R.string.song_info_album, info?.album?.takeIf { it.isNotBlank() } ?: song.albumName)
+    row(R.string.song_info_release_date, info?.releaseDate ?: info?.releaseYear)
+    row(R.string.song_info_track_number, song.trackNumber?.takeIf { it > 0 }?.toString())
+    row(R.string.song_info_duration, song.durationText)
+    row(R.string.pipeline_source, source)
+    row(R.string.pipeline_format, song.downloadFormat)
+    row(R.string.song_info_views, info?.views?.let(::compactCount))
+    row(R.string.song_info_likes, info?.likes)
+    row(R.string.song_info_comments, info?.comments)
+}
+
 @Composable
-private fun SongInfoRow(label: String, value: String?) {
+private fun SongInfoRow(label: String, value: String) {
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = ACTION_HEIGHT)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = ACTION_HEIGHT).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            modifier = Modifier.weight(1f, fill = false),
+            style = style,
             color = onSurface.copy(alpha = 0.6f),
         )
         Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            if (value == null) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    color = onSurface.copy(alpha = 0.5f),
-                    strokeWidth = 1.75.dp,
-                )
-            } else {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                    color = onSurface,
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
+        Text(
+            text = value,
+            modifier = Modifier.weight(1.25f, fill = false),
+            style = style,
+            color = onSurface,
+            textAlign = TextAlign.End,
+        )
     }
 }
 

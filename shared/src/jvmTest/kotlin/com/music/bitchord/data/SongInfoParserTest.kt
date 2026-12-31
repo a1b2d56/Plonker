@@ -1,11 +1,26 @@
 package com.music.bitchord.data
 
+import com.music.bitchord.data.model.Song
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SongInfoParserTest {
+    @Test fun onlineInfoOnlyAppliesToRemoteUploadsWhileOnline() = runBlocking {
+        val song = Song("abcdefghijk", "Title", "Artist", null)
+        assertTrue(song.hasRemoteSongInfo)
+        assertEquals(SongInfo(album = "Album"), SongInfoRepository.load(song.copy(albumName = "Album"), offline = true))
+        val downloaded = song.copy(localUri = "content://downloads/1", albumName = " ")
+        assertEquals(SongInfo(), SongInfoRepository.load(downloaded, offline = false))
+        assertFalse(song.copy(localPath = "/music/song.flac").hasRemoteSongInfo)
+        assertFalse(song.copy(videoId = "file:///song.mp3").hasRemoteSongInfo)
+        assertFalse(song.copy(videoId = "src:catalogue::abcdefghijk").hasRemoteSongInfo)
+    }
+
     private fun page(data: String = "{}", id: String = "abcdefghijk", views: String = "12345") = """
         <script>var ytInitialPlayerResponse = {"videoDetails":{"videoId":"$id","viewCount":"$views","title":"A } title"},
         "microformat":{"playerMicroformatRenderer":{"uploadDate":"2024-02-03"}}}; window.after = true;</script>

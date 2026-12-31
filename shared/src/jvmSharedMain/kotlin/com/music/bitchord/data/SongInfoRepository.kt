@@ -54,6 +54,11 @@ fun compactCount(raw: String): String {
     return if (tenth == 0L) "$whole$suffix" else "$whole$separator$tenth$suffix"
 }
 
+private val uploadId = Regex("[A-Za-z0-9_-]{11}")
+
+val Song.hasRemoteSongInfo: Boolean
+    get() = localUri == null && localPath == null && uploadId.matches(videoId)
+
 /** Loaded only when requested. Counts belong to this exact upload, never a search match. */
 object SongInfoRepository {
     private val client = HttpClient(OkHttp) {
@@ -61,10 +66,9 @@ object SongInfoRepository {
         install(HttpTimeout) { requestTimeoutMillis = 15_000 }
     }
 
-    suspend fun load(song: Song): SongInfo = withContext(Dispatchers.IO) {
-        if (song.localUri != null || !Regex("[A-Za-z0-9_-]{11}").matches(song.videoId)) {
-            return@withContext SongInfo(album = song.albumName)
-        }
+    suspend fun load(song: Song, offline: Boolean): SongInfo = withContext(Dispatchers.IO) {
+        var album = song.albumName?.takeIf { it.isNotBlank() }
+        if (offline || !song.hasRemoteSongInfo) return@withContext SongInfo(album = album)
         val statistics = async {
             attempt {
                 val response = client.get("https://www.youtube.com/watch") {
@@ -82,16 +86,15 @@ object SongInfoRepository {
             }
         }
         val credits = async { attempt { fetchCredits(song.videoId) }.getOrDefault(emptyList()) }
-        var album = song.albumName
         var year: String? = null
         val release = attempt {
-            val linked = if (song.albumId == null) {
+            val linked = if (song.albumId.isNullOrBlank()) {
                 YtMusicRepository.trackLinks(song.videoId).getOrThrow()
             } else song
-            album = album ?: linked.albumName
-            linked.albumId?.let { id ->
+            album = album ?: linked.albumName?.takeIf { it.isNotBlank() }
+            linked.albumId?.takeIf { it.isNotBlank() }?.let { id ->
                 val header = InnertubeParser.parseBrowseHeader(Innertube.browse(id))
-                album = album ?: header?.title
+                album = album ?: header?.title?.takeIf { it.isNotBlank() }
                 year = header?.subtitle?.split('•')?.map { it.trim() }
                     ?.firstOrNull { it.matches(Regex("(?:19|20)[0-9]{2}")) }
             }
