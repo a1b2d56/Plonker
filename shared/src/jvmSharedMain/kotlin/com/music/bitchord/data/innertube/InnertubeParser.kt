@@ -15,7 +15,9 @@ import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.MoodGenreSection
+import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.identityKey
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.shelfLayoutFor
 import com.music.bitchord.data.model.Song
@@ -76,65 +78,64 @@ object InnertubeParser {
      */
     fun parseSearch(response: JsonObject): List<SearchResult> = parseSearchPage(response).rows
 
-    fun parseSearchPage(response: JsonObject, includeVideos: Boolean = false): SearchPage {
-        // The "All" tab spreads results across several shelf types (card shelf
-        // for the top result, then one shelf per category). Its promoted top
-        // result lives on the card itself, not in a responsive row, so read it
-        // first before walking the ordinary result rows.
-        val topResults: List<SearchResult> = if (includeVideos) emptyList() else {
-            collectRenderers(response, "musicCardShelfRenderer")
-                .mapNotNull { card ->
-                    parseCardShelfSong(card)?.let(SearchResult::TopTrack)
-                        ?: parseCardShelfBrowse(card)?.let(SearchResult::Browse)
-                }
-        }
-        val rows = collectRenderers(response, "musicResponsiveListItemRenderer")
-
-        // The rows tucked inside an artist's promoted card, paired with the
-        // credit that card bills them to — see [cardShelfCredit]. Matched by
-        // identity below, because these are the same renderer objects the walk
-        // above already found; a card row is just a row that also sits here.
-        val cardCredits: List<Pair<JsonObject, Credits>> = if (includeVideos) emptyList() else {
-            collectRenderers(response, "musicCardShelfRenderer").flatMap { card ->
-                val credit = cardShelfCredit(card) ?: return@flatMap emptyList()
-                collectRenderers(card, "musicResponsiveListItemRenderer").map { it to credit }
+    fun parseSearchPage(response: JsonObject, filter: SearchFilter = SearchFilter.ALL): SearchPage {
+        val promoted = mutableListOf<SearchResult>()
+        val rows = mutableListOf<SearchResult>()
+        fun addSong(song: Song?, top: Boolean) {
+            if (song == null) return
+            when (filter) {
+                SearchFilter.ALL, SearchFilter.SONGS, SearchFilter.LIBRARY -> if (song.isVideo) return
+                SearchFilter.VIDEOS -> if (!song.isVideo) return
+                else -> return
             }
+            if (top && filter == SearchFilter.ALL) promoted.add(SearchResult.TopTrack(song))
+            else rows.add(SearchResult.Track(song))
         }
 
-        val seen = HashSet<String>()
-        val parsed = buildList {
-            topResults.forEach { result ->
-                when (result) {
-                    is SearchResult.TopTrack -> {
-                        // The mixed All page stays music-only; music-video uploads
-                        // belong exclusively to the dedicated Videos tab.
-                        if (!result.song.isVideo && seen.add("v:${result.song.videoId}")) add(result)
-                    }
-                    is SearchResult.Browse -> {
-                        if (seen.add("b:${result.item.browseId}")) add(result)
-                    }
-                    is SearchResult.Track -> Unit
-                }
+        fun addBrowse(item: BrowseItem?, top: Boolean) {
+            if (item == null) return
+            val matches = when (filter) {
+                SearchFilter.ALL, SearchFilter.LIBRARY -> true
+                SearchFilter.ALBUMS -> item.type == BrowseType.ALBUM
+                SearchFilter.ARTISTS -> item.type == BrowseType.ARTIST
+                SearchFilter.PLAYLISTS, SearchFilter.COMMUNITY_PLAYLISTS -> item.type == BrowseType.PLAYLIST
+                SearchFilter.SONGS, SearchFilter.VIDEOS -> false
             }
-            rows.forEach { renderer ->
-            // Browse rows are tested first: an album row also carries a
-            // "play album" videoId in its overlay, so checking for a track
-            // first would misread every album as a single song.
-                val browse = parseBrowseItem(renderer)
-                if (browse != null) {
-                    if (seen.add("b:${browse.browseId}")) add(SearchResult.Browse(browse))
-                } else {
-                    val fallback = cardCredits.firstOrNull { it.first === renderer }?.second
-                    parseResponsiveListItem(renderer, fallback ?: Credits())?.let { song ->
-                        // The mixed All page stays music-only; the dedicated Videos
-                        // filter is the one place music-video uploads belong.
-                        if (song.isVideo == includeVideos && seen.add("v:${song.videoId}")) {
-                            add(SearchResult.Track(song))
+            if (matches) (if (top) promoted else rows).add(SearchResult.Browse(item))
+        }
+
+        // Carry a promoted artist's credit into its rows. Only a card's own endpoint
+        // identifies it. A play button inside an album can point at its first song.
+        fun visit(node: JsonElement, credit: Credits) {
+            when (node) {
+                is JsonArray -> node.forEach { visit(it, credit) }
+                is JsonObject -> for ((name, child) in node) {
+                    if (child !is JsonObject) {
+                        if (child is JsonArray) visit(child, credit)
+                        continue
+                    }
+                    when (name) {
+                        "musicCardShelfRenderer", "musicTwoRowItemRenderer" -> {
+                            val top = name == "musicCardShelfRenderer"
+                            val endpoint = child.o(if (top) "onTap" else "navigationEndpoint")
+                            val browse = endpoint.o("browseEndpoint")
+                            if (browse != null) addBrowse(parseCardShelfBrowse(child, browse), top)
+                            else addSong(parseCardShelfSong(child, endpoint.o("watchEndpoint"), credit), top)
+                            if (top) visit(child, cardShelfCredit(child) ?: credit)
                         }
+                        "musicResponsiveListItemRenderer" -> {
+                            val browse = parseBrowseItem(child)
+                            if (browse != null) addBrowse(browse, false)
+                            else addSong(parseResponsiveListItem(child, credit), false)
+                        }
+                        else -> visit(child, credit)
                     }
                 }
+                else -> Unit
             }
         }
+        visit(response, Credits())
+        val parsed = (promoted + rows).distinctBy { it.identityKey() }
         val token = continuationToken(response)
         if (parsed.isEmpty() && token.isNullOrBlank() && hasSearchRefusal(response)) throw SearchRefused()
         return SearchPage(parsed, token)
@@ -208,12 +209,7 @@ object InnertubeParser {
             subtitle = subtitle,
             thumbnailUrl = renderer.o("thumbnail").o("musicThumbnailRenderer")
                 .o("thumbnail").a("thumbnails").best(),
-            type = when {
-                "ALBUM" in pageType -> BrowseType.ALBUM
-                "ARTIST" in pageType -> BrowseType.ARTIST
-                "PLAYLIST" in pageType -> BrowseType.PLAYLIST
-                else -> BrowseType.OTHER
-            },
+            type = searchBrowseType(pageType, browseId),
             isExplicit = renderer.hasExplicitBadge() == true,
             channels = channelsOf(subtitleText.a("runs").orEmpty()),
         )
@@ -939,8 +935,8 @@ object InnertubeParser {
      * credits are placed directly on the card, so it would otherwise vanish
      * from the All tab while remaining first in the Songs tab.
      */
-    private fun parseCardShelfSong(renderer: JsonObject): Song? {
-        val videoId = renderer.o("onTap").o("watchEndpoint").s("videoId") ?: return null
+    private fun parseCardShelfSong(renderer: JsonObject, watch: JsonObject?, fallback: Credits): Song? {
+        val videoId = watch.s("videoId")?.takeIf { it.isNotBlank() } ?: return null
         val title = renderer.o("title").runs()
         if (title.isBlank()) return null
 
@@ -955,25 +951,24 @@ object InnertubeParser {
         val artist = parts.firstOrNull {
             !it.matches(DURATION) && it.lowercase(Locale.ROOT) !in TYPE_WORDS && !it.matches(TALLY)
         }
-        val thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer")
-            .o("thumbnail").a("thumbnails")
-        val videoType = renderer.o("onTap").o("watchEndpoint")
-            .watchMusicVideoType().asVideoOrNull()
+        val thumbnails = (renderer.o("thumbnail") ?: renderer.o("thumbnailRenderer"))
+            .o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
+        val videoType = watch.watchMusicVideoType().asVideoOrNull()
+        val artistName = creditedArtists ?: credits.artistName?.takeIf { it.isNotBlank() }
+            ?: artist ?: fallback.artistName ?: "Unknown artist"
 
         return Song(
             videoId = videoId,
             title = title,
-            artist = creditedArtists
-                ?: credits.artistName?.takeIf { it.isNotBlank() }
-                ?: artist
-                ?: "Unknown artist",
+            artist = artistName,
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
-            artistId = credits.artistId,
-            artists = completeArtistCredits(artist.orEmpty(), credits.artists),
+            artistId = credits.artistId ?: fallback.artistId?.takeIf { artistName == fallback.artistName },
+            artists = completeArtistCredits(artistName, credits.artists),
             albumId = credits.albumId,
             albumName = credits.albumName,
-            isVideo = rowType == "video" || (videoType ?: thumbnails.isNotSquare()),
+            isVideo = videoType ?: (rowType == "video" || thumbnails.isNotSquare() ||
+                renderer.s("aspectRatio")?.contains("16_9") == true),
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge(),
         )
     }
@@ -1008,9 +1003,17 @@ object InnertubeParser {
         return Credits(artistId = endpoint.s("browseId"), artistName = name)
     }
 
-    /** Artist, album and playlist cards use the same promoted-search container as a song. */
-    private fun parseCardShelfBrowse(renderer: JsonObject): BrowseItem? {
-        val endpoint = renderer.o("onTap").o("browseEndpoint") ?: return null
+    private fun searchBrowseType(pageType: String, id: String): BrowseType = when {
+        "ALBUM" in pageType -> BrowseType.ALBUM
+        "ARTIST" in pageType -> BrowseType.ARTIST
+        "PLAYLIST" in pageType -> BrowseType.PLAYLIST
+        id.startsWith("MPRE") -> BrowseType.ALBUM
+        id.startsWith("UC") -> BrowseType.ARTIST
+        id.startsWith("VL") || id.startsWith("PL") -> BrowseType.PLAYLIST
+        else -> BrowseType.OTHER
+    }
+
+    private fun parseCardShelfBrowse(renderer: JsonObject, endpoint: JsonObject): BrowseItem? {
         val browseId = endpoint.s("browseId") ?: return null
         val pageType = endpoint.o("browseEndpointContextSupportedConfigs")
             .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
@@ -1029,14 +1032,9 @@ object InnertubeParser {
             browseId = browseId,
             title = title,
             subtitle = subtitle,
-            thumbnailUrl = renderer.o("thumbnail").o("musicThumbnailRenderer")
-                .o("thumbnail").a("thumbnails").best(),
-            type = when {
-                "ALBUM" in pageType -> BrowseType.ALBUM
-                "ARTIST" in pageType -> BrowseType.ARTIST
-                "PLAYLIST" in pageType -> BrowseType.PLAYLIST
-                else -> BrowseType.OTHER
-            },
+            thumbnailUrl = (renderer.o("thumbnail") ?: renderer.o("thumbnailRenderer"))
+                .o("musicThumbnailRenderer").o("thumbnail").a("thumbnails").best(),
+            type = searchBrowseType(pageType, browseId),
             // Only the card's own badges: its rows below are songs with badges of their own.
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge() == true,
             channels = channelsOf(renderer.o("subtitle").a("runs").orEmpty()),

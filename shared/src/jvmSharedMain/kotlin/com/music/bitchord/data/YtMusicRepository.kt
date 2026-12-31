@@ -20,6 +20,7 @@ import com.music.bitchord.data.model.playlistMoves
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.identityKey
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SongMenu
@@ -399,7 +400,7 @@ object YtMusicRepository {
         call("search:${filter.name}", allowSessionRefresh = !anonymous) {
             InnertubeParser.parseSearchPage(
                 Innertube.search(query, filter.params, anonymous),
-                includeVideos = filter == SearchFilter.VIDEOS,
+                filter = filter,
             ).toResults(promoteTop = filter == SearchFilter.ALL)
         }
 
@@ -411,7 +412,7 @@ object YtMusicRepository {
     ): Result<SearchPage> = call("search:continuation", allowSessionRefresh = !anonymous) {
         InnertubeParser.parseSearchPage(
             Innertube.searchContinuation(token, anonymous),
-            includeVideos = filter == SearchFilter.VIDEOS,
+            filter = filter,
         ).toResults(promoteTop = false)
     }
 
@@ -421,12 +422,6 @@ object YtMusicRepository {
      */
     suspend fun search(query: String, filter: SearchFilter): Result<List<SearchResult>> =
         searchPage(query, filter).map { it.rows }
-
-    private fun SearchResult.identityKey(): String = when (this) {
-        is SearchResult.TopTrack -> "v:${song.videoId}"
-        is SearchResult.Track -> "v:${song.videoId}"
-        is SearchResult.Browse -> "b:${item.browseId}"
-    }
 
     /**
      * What YouTube Music would suggest completing [input] to, for the search
@@ -741,7 +736,7 @@ object YtMusicRepository {
     suspend fun findArtistPageId(name: String): Result<String?> = call("artistByName:$name") {
         if (normalizedArtistName(name).isEmpty()) return@call null
         val filter = SearchFilter.ARTISTS
-        InnertubeParser.parseSearchPage(Innertube.search(name, filter.params)).rows
+        InnertubeParser.parseSearchPage(Innertube.search(name, filter.params), filter).rows
             .filterIsInstance<SearchResult.Browse>()
             .map { it.item }
             .firstOrNull { it.type == BrowseType.ARTIST && isExactArtistMatch(it.title, name) }

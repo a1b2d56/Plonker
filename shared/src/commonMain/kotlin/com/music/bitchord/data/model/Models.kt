@@ -436,6 +436,13 @@ sealed interface SearchResult {
     data class Browse(val item: BrowseItem) : SearchResult
 }
 
+/** A promoted song and its ordinary row are the same result, including across pages. */
+internal fun SearchResult.identityKey(): String = when (this) {
+    is SearchResult.TopTrack -> "v:${song.videoId}"
+    is SearchResult.Track -> "v:${song.videoId}"
+    is SearchResult.Browse -> "b:${item.browseId}"
+}
+
 enum class SearchFilter(
     val label: String,
     val params: String?,
