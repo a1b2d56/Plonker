@@ -532,6 +532,8 @@
     <string name="app_icon_ocean" translatable="false">Ocean</string>
     <string name="app_icon_mono" translatable="false">Mono</string>
     <string name="theme">Theme</string>
+    <string name="appearance_text_size">Text size</string>
+    <string name="appearance_display_size">Display size</string>
     <string name="reduce_animation">Reduce animation</string>
     <string name="reduce_animation_subtitle">Turns off player gradients, shimmers and animated covers</string>
     <string name="animation_speed">Animation speed</string>

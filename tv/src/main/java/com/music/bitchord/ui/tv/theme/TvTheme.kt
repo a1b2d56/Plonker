@@ -554,7 +554,8 @@ fun BitChordTvTheme(
     // Apply user DPI scale by overriding LocalDensity for the entire TV UI tree
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, tvUiScale) {
-        Density(density = baseDensity.density * tvUiScale, fontScale = baseDensity.fontScale * tvUiScale)
+        // A change in density already scales sp. Keep Android's accessibility multiplier intact.
+        Density(density = baseDensity.density * tvUiScale, fontScale = baseDensity.fontScale)
     }
 
     CompositionLocalProvider(

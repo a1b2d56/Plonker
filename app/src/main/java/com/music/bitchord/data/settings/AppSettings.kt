@@ -576,6 +576,8 @@ object AppSettings {
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
     val predictiveBack = MutableStateFlow(true)
+    val textSizePercent = MutableStateFlow(InterfaceScale.DEFAULT)
+    val displaySizePercent = MutableStateFlow(InterfaceScale.DEFAULT)
 
     val MOTION_PACE_PRESETS = listOf(0.5f, 1.0f, 1.5f, 2.0f)
     const val DEFAULT_MOTION_PACE = 1.0f
@@ -1419,6 +1421,8 @@ object AppSettings {
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         predictiveBack.value = prefs.getBoolean(KEY_PREDICTIVE_BACK, true)
         motionPace.value = normalizeMotionPace(prefs.getFloat(KEY_MOTION_PACE, DEFAULT_MOTION_PACE))
+        textSizePercent.value = InterfaceScale.TEXT.normalize(prefs.getInt(KEY_TEXT_SIZE, InterfaceScale.DEFAULT))
+        displaySizePercent.value = InterfaceScale.DISPLAY.normalize(prefs.getInt(KEY_DISPLAY_SIZE, InterfaceScale.DEFAULT))
         bedsideDimmed.value = prefs.getBoolean(KEY_BEDSIDE_DIMMED, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         com.music.bitchord.ui.haptics.HapticSettings.enabled = hapticFeedbackEnabled.value
@@ -2356,6 +2360,18 @@ object AppSettings {
     fun setPredictiveBack(value: Boolean) {
         predictiveBack.value = value
         prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, value).apply()
+    }
+
+    fun setTextSizePercent(percent: Int) {
+        val next = InterfaceScale.TEXT.normalize(percent)
+        textSizePercent.value = next
+        prefs.edit().putInt(KEY_TEXT_SIZE, next).apply()
+    }
+
+    fun setDisplaySizePercent(percent: Int) {
+        val next = InterfaceScale.DISPLAY.normalize(percent)
+        displaySizePercent.value = next
+        prefs.edit().putInt(KEY_DISPLAY_SIZE, next).apply()
     }
 
     fun setMotionPace(value: Float) {
@@ -3498,6 +3514,8 @@ object AppSettings {
     private const val KEY_VIDEO_CACHE_MB = "music_video_cache_mb"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_MOTION_PACE = "motion_pace"
+    private const val KEY_TEXT_SIZE = "text_size_percent"
+    private const val KEY_DISPLAY_SIZE = "display_size_percent"
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_BEDSIDE_DIMMED = "bedside_dimmed"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"

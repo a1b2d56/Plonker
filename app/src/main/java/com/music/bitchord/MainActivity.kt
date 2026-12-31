@@ -115,6 +115,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -157,6 +158,7 @@ import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.InterfaceScale
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.AccountProfileSelector
@@ -409,7 +411,17 @@ class MainActivity : AppCompatActivity() {
         }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
-                        val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
+            val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
+            val textSize by AppSettings.textSizePercent.collectAsStateWithLifecycle()
+            val displaySize by AppSettings.displaySizePercent.collectAsStateWithLifecycle()
+            val systemDensity = LocalDensity.current
+            val appDensity = remember(systemDensity, textSize, displaySize) {
+                if (textSize == InterfaceScale.DEFAULT && displaySize == InterfaceScale.DEFAULT) systemDensity
+                else Density(
+                    density = InterfaceScale.DISPLAY.applyTo(systemDensity.density, displaySize),
+                    fontScale = InterfaceScale.TEXT.applyTo(systemDensity.fontScale, textSize),
+                )
+            }
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
             val reduceAnimationRoot by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
             val motionPaceRoot by AppSettings.motionPace.collectAsStateWithLifecycle()
@@ -444,6 +456,7 @@ class MainActivity : AppCompatActivity() {
                 val appBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)
                 val cardZoomRegistry = remember { CardZoomRegistry() }
                 CompositionLocalProvider(
+                    LocalDensity provides appDensity,
                     LocalScreenPrivacy provides privacy,
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,

@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -47,12 +48,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.AppIcon
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.InterfaceScale
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
+
+/** Applying density mid-drag changes the track width beneath the pointer. Commit on release. */
+@Composable
+private fun ScaleSlider(
+    icon: ImageVector,
+    title: String,
+    scale: InterfaceScale,
+    percent: Int,
+    commit: (Int) -> Unit,
+) {
+    var preview by remember(percent) { mutableStateOf(percent) }
+    SliderRow(
+        icon = icon,
+        title = title,
+        value = "$preview%",
+        sliderValue = preview.toFloat(),
+        onSliderValue = { preview = scale.normalize(it.roundToInt()) },
+        valueRange = scale.range.first.toFloat()..scale.range.last.toFloat(),
+        steps = scale.steps,
+        onSliderFinished = { if (preview != percent) commit(preview) },
+        onReset = { preview = InterfaceScale.DEFAULT; commit(InterfaceScale.DEFAULT) },
+    )
+}
 
 @Composable
 internal fun AppearanceSettingsGroup(
@@ -181,7 +206,16 @@ internal fun AppearanceSettingsGroup(
                     }
                 }
             }
-                        val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+            val textSizeTitle = stringResource(R.string.appearance_text_size)
+            row(textSizeTitle, "font", "scale", "typography", "accessibility") {
+                val percent by AppSettings.textSizePercent.collectAsStateWithLifecycle()
+                ScaleSlider(SfIcons.Font, textSizeTitle, InterfaceScale.TEXT, percent, AppSettings::setTextSizePercent)
+            }
+            val displaySizeTitle = stringResource(R.string.appearance_display_size)
+            row(displaySizeTitle, "zoom", "scale", "interface", "density", "accessibility") {
+                val percent by AppSettings.displaySizePercent.collectAsStateWithLifecycle()
+                ScaleSlider(SfIcons.Phone, displaySizeTitle, InterfaceScale.DISPLAY, percent, AppSettings::setDisplaySizePercent)
+            }
             val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
             row(hapticFeedbackTitle, "vibration", "touch", "haptics") {
                 SettingsRow(

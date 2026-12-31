@@ -581,6 +581,8 @@ internal fun SliderRow(
     steps: Int,
     subtitle: String? = null,
     subtitleMinLines: Int = 1,
+    onSliderFinished: (() -> Unit)? = null,
+    onReset: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(start = ROW_INSET, end = ROW_INSET, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.Top) {
@@ -615,12 +617,22 @@ internal fun SliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            if (onReset != null) {
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    imageVector = SfIcons.Revert,
+                    contentDescription = stringResource(R.string.reset_to_default),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp).clickable(onClick = onReset).padding(2.dp),
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         IosSlider(
             value = sliderValue,
             valueLabel = value,
             onValueChange = onSliderValue,
+            onValueChangeFinished = onSliderFinished,
             valueRange = valueRange,
             steps = steps,
             modifier = Modifier.padding(start = ICON_SIZE + ICON_GAP),
