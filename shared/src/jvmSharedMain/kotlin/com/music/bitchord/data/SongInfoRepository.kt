@@ -139,11 +139,12 @@ object SongInfoRepository {
             return "CREDIT" in browse.pageType() || id.startsWith("MPTC")
         }
 
-        val rows = objectsNamed(root, "playlistPanelVideoRenderer")
-            .filter { (it["videoId"] as? JsonPrimitive)?.contentOrNull == videoId }
-            .toList()
-            .ifEmpty { objectsNamed(root, "playlistPanelVideoRenderer").toList() }
-        val menuScopes = (rows + listOfNotNull(root as? JsonObject))
+        // A "next" response also includes menus for upcoming tracks. Once it
+        // has per-track rows, never fall back to a neighbour's credits.
+        val rows = objectsNamed(root, "playlistPanelVideoRenderer").toList()
+        val menuScopes = if (rows.isEmpty()) listOf(root) else rows.filter {
+            (it["videoId"] as? JsonPrimitive)?.contentOrNull == videoId
+        }
         for (scope in menuScopes) {
             val items = objectsNamed(scope, "menuNavigationItemRenderer").toList()
             val endpoint = items.firstNotNullOfOrNull { nav ->
@@ -156,8 +157,9 @@ object SongInfoRepository {
                 if (nav.runsText().contains("credit", ignoreCase = true)) browse else null
             }
             if (endpoint != null) return endpoint
+            objectsNamed(scope, "browseEndpoint").firstOrNull(::isCreditsBrowse)?.let { return it }
         }
-        return objectsNamed(root, "browseEndpoint").firstOrNull(::isCreditsBrowse)
+        return null
     }
 
     internal fun parseCreditsPage(root: JsonElement): List<SongCredit> {

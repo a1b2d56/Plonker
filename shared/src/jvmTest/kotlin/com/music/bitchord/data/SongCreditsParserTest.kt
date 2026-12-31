@@ -2,9 +2,35 @@ package com.music.bitchord.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
 
 class SongCreditsParserTest {
+    @Test
+    fun neverBorrowsCreditsFromOtherQueueEntries() {
+        val next = Json.parseToJsonElement(
+            """
+            {"queue":[
+              {"playlistPanelVideoRenderer":{"videoId":"current"}},
+              {"playlistPanelVideoRenderer":{"videoId":"next","menu":{
+                "menuNavigationItemRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"MPTCnext"}}}
+              }}}
+            ]}
+            """.trimIndent()
+        )
+        assertNull(SongInfoRepository.findCreditsEndpoint(next, "current"))
+        assertNull(SongInfoRepository.findCreditsEndpoint(next, "missing"))
+        assertEquals(Json.parseToJsonElement("""{"browseId":"MPTCnext"}"""),
+            SongInfoRepository.findCreditsEndpoint(next, "next"))
+    }
+
+    @Test
+    fun creditsOutsideAQueueRemainAvailable() {
+        val page = Json.parseToJsonElement("""{"browseEndpoint":{"browseId":"MPTCcurrent"}}""")
+        assertEquals(Json.parseToJsonElement("""{"browseId":"MPTCcurrent"}"""),
+            SongInfoRepository.findCreditsEndpoint(page, "current"))
+    }
+
     @Test
     fun parsesCreditsFromResponsiveListItems() {
         val page = Json.parseToJsonElement(
