@@ -1,5 +1,6 @@
 package com.music.bitchord.data.sources
 
+import com.music.bitchord.data.MUSIC_WORD_SEPARATORS
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.durationSecondsOrNull
@@ -370,7 +371,7 @@ object TrackMatcher {
     internal data class TitleParts(
         /** The title proper, lowercased, one entry per word. */
         val words: List<String>,
-        /** [words] with everything but letters and digits removed — what identity is compared on. */
+        /** The words joined without separators, retaining marks that distinguish spellings. */
         val core: String,
         /** Markers that mean a different take of the same song: `remix`, `live`, `acoustic`. */
         val versions: Set<String>,
@@ -458,7 +459,7 @@ object TrackMatcher {
         val containsCJK = text.any { Character.UnicodeBlock.of(it) in CJK_BLOCKS }
 
         var words = text.split(WORD_SPLIT)
-            .map { it.replace(NON_ALNUM, "") }
+            .map { it.replace(MUSIC_WORD_SEPARATORS, "") }
             .filter { it.isNotEmpty() && it !in JOINING_WORDS }
         // "Paniyon Sa Full Song", "Tum Hi Ho Audio" — an upload's trailing
         // label, printed without brackets to hang it on. The unambiguous take
@@ -519,7 +520,7 @@ object TrackMatcher {
         context: MutableSet<String>,
     ) {
         val words = segment.split(WORD_SPLIT)
-            .map { it.replace(NON_ALNUM, "") }
+            .map { it.replace(MUSIC_WORD_SEPARATORS, "") }
             .filter { it.isNotEmpty() }
         if (words.isEmpty()) return
         if (words.joinToString("") in NEUTRAL_SEGMENTS) return
@@ -565,10 +566,10 @@ object TrackMatcher {
     private fun isArtistName(text: String, artist: String): Boolean {
         if (artist.isBlank()) return false
         val words =
-            text.split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
+            text.split(WORD_SPLIT).map { it.replace(MUSIC_WORD_SEPARATORS, "") }.filter { it.isNotEmpty() }
         if (words.isEmpty()) return false
         val credited = normalize(artist).split(WORD_SPLIT)
-            .map { it.replace(NON_ALNUM, "") }
+            .map { it.replace(MUSIC_WORD_SEPARATORS, "") }
             .filter { it.isNotEmpty() }
             .toSet()
         return words.all { it in credited }
@@ -595,7 +596,7 @@ object TrackMatcher {
      */
     internal fun hasFilingLatin(text: String): Boolean =
         text.split(WORD_SPLIT)
-            .map { it.replace(NON_ALNUM, "") }
+            .map { it.replace(MUSIC_WORD_SEPARATORS, "") }
             .filter { it.isNotEmpty() }
             .any {
                 LATIN.containsMatchIn(it) && it !in VERSION_WORDS && it !in NOISE_WORDS &&
@@ -725,7 +726,7 @@ object TrackMatcher {
         .split(ARTIST_SEPARATORS)
         .map { name ->
             name.split(WORD_SPLIT)
-                .map { it.replace(NON_ALNUM, "") }
+                .map { it.replace(MUSIC_WORD_SEPARATORS, "") }
                 .filter { it.length > 1 }
         }
         .filter { it.isNotEmpty() }
@@ -803,7 +804,7 @@ object TrackMatcher {
         if (text.isEmpty()) return null
         repeat(BRACKET_PASSES) { text = BRACKETED.replace(text, " ") }
         val words = text.split(WORD_SPLIT)
-            .map { it.replace(NON_ALNUM, "") }
+            .map { it.replace(MUSIC_WORD_SEPARATORS, "") }
             .filter { it.isNotEmpty() && it !in ALBUM_NOISE_WORDS }
         return words.joinToString("").takeIf { it.isNotEmpty() }
     }
@@ -905,12 +906,6 @@ object TrackMatcher {
     )
     /** `~` and the wave dash `〜` join words in Japanese titles ("真夜中のドア〜stay"). */
     private val WORD_SPLIT = Regex("""[\s.·~〜]+""")
-    /**
-     * What survives into identity: any language's letters and digits.
-     * ASCII-only (`[^a-z0-9]`) is what emptied every CJK/Devanagari title to
-     * `""` — and an empty core matches nothing and asks for nothing.
-     */
-    private val NON_ALNUM = Regex("""[^\p{L}\p{N}]""")
     private val LATIN = Regex("[a-z0-9]")
     private const val LATIN_QUERY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789 "
     private val KANA_ROMAJI: Map<Char, String> = run {

@@ -1,6 +1,7 @@
 package com.music.bitchord.data.lyrics
 
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.MUSIC_WORD_SEPARATORS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -92,8 +93,7 @@ object Genius {
 
         val titleWithoutBrackets = extractedTitle
             .replace(BRACKETED_CONTENT, " ")
-            .replace(NON_ALPHANUMERIC, " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(MUSIC_WORD_SEPARATORS, " ")
             .trim()
 
         val searchAttempts = mutableListOf<SearchAttempt>()
@@ -351,7 +351,6 @@ object Genius {
         )
     }
     private val BRACKETED_CONTENT by lazy { Regex("""\s*[\(\[].*?[\)\]]""") }
-    private val NON_ALPHANUMERIC by lazy { Regex("[^\\p{L}\\p{N}\\s]") }
     private val YOU_MIGHT_ALSO_LIKE by lazy { Regex("""\d*You might also like""", RegexOption.IGNORE_CASE) }
     private val TRAILING_EMBED by lazy { Regex("""\d*Embed\s*$""", RegexOption.IGNORE_CASE) }
 }

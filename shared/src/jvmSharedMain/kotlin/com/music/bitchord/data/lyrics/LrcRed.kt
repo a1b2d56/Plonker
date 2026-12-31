@@ -1,5 +1,6 @@
 package com.music.bitchord.data.lyrics
 
+import com.music.bitchord.data.MUSIC_WORD_SEPARATORS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -99,6 +100,7 @@ object LrcRed {
      */
     fun best(hits: List<Hit>, title: String, artist: String, durationMs: Long): Hit? {
         val wantedTitle = coreOf(title)
+        if (wantedTitle.isEmpty()) return null
         val wantedVersion = versionOf(title)
         val wantedArtists = artistsOf(artist)
         val seconds = durationMs / 1000.0
@@ -133,19 +135,16 @@ object LrcRed {
     private fun artistsOf(artist: String): Set<String> =
         artist.split(ARTIST_SEPARATORS).map(::normalized).filter { it.isNotEmpty() }.toSet()
 
-    /** Lower case, accents off ("ROSÉ" is "rose"), and only letters and digits. */
+    /** Fold Latin accents without erasing marks that distinguish words in other scripts. */
     private fun normalized(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFD)
-            .replace(COMBINING_MARKS, "")
+            .replace(LATIN_ACCENTS, "$1")
             .lowercase(Locale.ROOT)
-            .map { if (it.isLetterOrDigit()) it else ' ' }
-            .joinToString("")
-            .replace(WHITESPACE, " ")
+            .replace(MUSIC_WORD_SEPARATORS, " ")
             .trim()
 
     private val BRACKETED = Regex("""[(\[][^)\]]*[)\]]""")
-    private val COMBINING_MARKS = Regex("""\p{Mn}+""")
-    private val WHITESPACE = Regex("""\s+""")
+    private val LATIN_ACCENTS = Regex("""([A-Za-z])[\u0300-\u036f]+""")
     private val ARTIST_SEPARATORS = Regex(
         """\s*(?:,|&|;|/|\s+and\s+|\s+x\s+|\s+with\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*""",
         RegexOption.IGNORE_CASE,
