@@ -85,6 +85,23 @@ class PlaylistFileTest {
     }
 
     @Test
+    fun excessiveRowCountsNeverSilentlyImportAPartialPlaylist() {
+        assertNull(parse("Track,Artist\n" + "A,B\n".repeat(10_001)))
+        assertNull(parse("#EXTM3U\n" + "a.mp3\n".repeat(10_001), "Large.m3u"))
+    }
+
+    @Test
+    fun longMixesAndNumericSecondsUseTheSameTimeInBothFormats() {
+        val playlist = LocalPlaylist(
+            "mix", "Long", listOf(song.copy(durationText = "1:02:03"), song.copy(durationText = "91")),
+        )
+        for (format in PlaylistFormat.entries) {
+            val imported = parse(format.encode(playlist), "List.${format.extension}")!!
+            assertEquals(listOf("62:03", "1:31"), imported.songs().map { it.durationText })
+        }
+    }
+
+    @Test
     fun ordinaryM3uUsesEmbeddedTitleOrFilenameAndSkipsNetworkSearch() {
         val embedded = parse("\uFEFF#EXTM3U\n#PLAYLIST:Road\n../song.flac", "Trip.m3u8")!!
         assertEquals("Road", embedded.title)
