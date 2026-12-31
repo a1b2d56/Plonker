@@ -1,7 +1,11 @@
 package com.music.bitchord.data.remote
 
+import com.music.bitchord.data.jellyfin.JellyfinConfig
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.smb.SmbConfig
+import com.music.bitchord.data.subsonic.SubsonicConfig
+import com.music.bitchord.data.webdav.WebDavConfig
 
 /**
  * What every remote file library names a track: `Artist - Title`, or just
@@ -9,6 +13,15 @@ import com.music.bitchord.data.model.Song
  * which only differs per library in identity, address and credit.
  */
 object RemoteSong {
+
+    /** Use the track identity even if a playlist has replaced its playback context. */
+    fun sourceName(videoId: String): String? = when {
+        JellyfinConfig.isJellyfinId(videoId) -> JellyfinConfig.SOURCE
+        SubsonicConfig.isSubsonicId(videoId) -> SubsonicConfig.SOURCE
+        WebDavConfig.isWebDavId(videoId) -> WebDavConfig.SOURCE
+        SmbConfig.isSmbId(videoId) -> SmbConfig.SOURCE
+        else -> null
+    }
 
     fun splitArtistTitle(base: String): Pair<String?, String?> =
         if (" - " in base) {

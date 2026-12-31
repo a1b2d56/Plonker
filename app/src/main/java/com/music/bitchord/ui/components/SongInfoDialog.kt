@@ -30,8 +30,10 @@ import com.music.bitchord.R
 import com.music.bitchord.data.SongInfo
 import com.music.bitchord.data.SongInfoRepository
 import com.music.bitchord.data.compactCount
+import com.music.bitchord.data.deviceAudioUri
 import com.music.bitchord.data.hasRemoteSongInfo
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.remote.RemoteSong
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.stats.ListeningStats
@@ -165,11 +167,11 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) = key(song.videoI
 @Composable
 private fun SongInfoRows(song: Song, info: SongInfo?, listening: TrackListening?) {
     val source = when {
-        song.videoId.startsWith("content://") || song.videoId.startsWith("file://") ->
+        song.localPath != null || song.videoId.startsWith("content://") || song.videoId.startsWith("file://") ->
             stringResource(R.string.on_device)
-        song.localUri != null || song.localPath != null -> stringResource(R.string.downloads)
+        song.deviceAudioUri != null -> stringResource(R.string.downloads)
         song.hasRemoteSongInfo -> stringResource(R.string.search_source_youtube)
-        else -> SourceRegistry.parseTrackKey(song.videoId)?.let { (id, _) ->
+        else -> RemoteSong.sourceName(song.videoId) ?: SourceRegistry.parseTrackKey(song.videoId)?.let { (id, _) ->
             SourceRegistry.config(id)?.displayName ?: stringResource(R.string.search_source_addons)
         }
     }

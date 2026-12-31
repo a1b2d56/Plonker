@@ -15,6 +15,7 @@ import java.util.Locale
 object SmbConfig {
 
     const val BROWSE_ID = "local:smb"
+    const val SOURCE = "SMB"
     const val SCHEME = "smb"
     const val DEFAULT_PORT = 445
 
@@ -94,7 +95,7 @@ object SmbConfig {
             streamUrl = streamUrl,
             fileName = fileName,
             albumName = albumName,
-            source = "SMB",
+            source = SOURCE,
             browseId = BROWSE_ID,
         )
     }

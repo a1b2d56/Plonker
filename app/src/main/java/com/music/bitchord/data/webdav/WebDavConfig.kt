@@ -13,6 +13,7 @@ import java.util.Locale
 object WebDavConfig {
 
     const val BROWSE_ID = "local:webdav"
+    const val SOURCE = "WebDAV"
 
     val audioExtensions = setOf(
         "mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "wma", "aif", "aiff", "webm",
@@ -84,7 +85,7 @@ object WebDavConfig {
             streamUrl = fileUrl,
             fileName = decoded,
             albumName = albumName,
-            source = "WebDAV",
+            source = SOURCE,
             browseId = BROWSE_ID,
         )
     }

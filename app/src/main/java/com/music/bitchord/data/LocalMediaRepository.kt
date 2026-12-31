@@ -22,6 +22,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+/** Some library sources also store their stream URL in [Song.localUri]. */
+internal val Song.deviceAudioUri: String?
+    get() = localUri?.takeIf { it.startsWith("file://") || it.startsWith("content://") }
+
 object LocalMediaRepository {
 
     private const val TAG = "BitChord"
