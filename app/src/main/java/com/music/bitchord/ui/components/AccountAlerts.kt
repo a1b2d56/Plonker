@@ -334,6 +334,7 @@ data class EditorField(
     val placeholder: String,
     val keyboardType: KeyboardType = KeyboardType.Text,
     val isPassword: Boolean = false,
+    val maxLines: Int = 1,
 ) {
     override fun toString() = "EditorField(redacted)"
 }
@@ -413,13 +414,18 @@ fun ServerEditorAlert(
             }
             fields.forEachIndexed { index, field ->
                 if (index > 0) Spacer(Modifier.height(8.dp))
-                val action = if (index == fields.lastIndex) ImeAction.Done else ImeAction.Next
+                val action = when {
+                    field.maxLines > 1 && !field.isPassword -> ImeAction.Default
+                    index == fields.lastIndex -> ImeAction.Done
+                    else -> ImeAction.Next
+                }
                 PillTextField(
                     value = field.value,
                     onValueChange = field.onChange,
                     placeholder = field.placeholder,
                     enabled = !testing,
                     isPassword = field.isPassword,
+                    maxLines = field.maxLines,
                     keyboardOptions = if (field.isPassword) {
                         credentialKeyboardOptions(action)
                     } else {
@@ -478,6 +484,7 @@ data class FieldConfig(
     val placeholder: String,
     val keyboardType: KeyboardType = KeyboardType.Text,
     val isPassword: Boolean = false,
+    val maxLines: Int = 1,
 ) {
     override fun toString() = "FieldConfig(redacted)"
 }
@@ -530,6 +537,7 @@ fun ServerEditorHost(
                 placeholder = field.placeholder,
                 keyboardType = field.keyboardType,
                 isPassword = field.isPassword,
+                maxLines = field.maxLines,
             )
         },
         status = status,

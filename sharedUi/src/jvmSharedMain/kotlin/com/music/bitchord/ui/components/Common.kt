@@ -84,6 +84,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1079,21 +1080,23 @@ fun PillTextField(
     container: Color = MaterialTheme.colorScheme.surfaceVariant,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    maxLines: Int = 1,
 ) {
+    val lines = if (isPassword) 1 else maxLines.coerceAtLeast(1)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .then(if (lines == 1) Modifier.height(40.dp) else Modifier.heightIn(min = 72.dp))
             .background(container, RoundedCornerShape(11.dp))
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
+            .padding(horizontal = 12.dp, vertical = if (lines == 1) 0.dp else 10.dp),
+        contentAlignment = if (lines == 1) Alignment.CenterStart else Alignment.TopStart,
     ) {
         if (value.isEmpty()) {
             Text(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = lines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1101,7 +1104,8 @@ fun PillTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = lines == 1,
+            maxLines = lines,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 15.sp,
                 color = MaterialTheme.colorScheme.onBackground,

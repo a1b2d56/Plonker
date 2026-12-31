@@ -4425,6 +4425,7 @@ private fun BitChordApp(
                         initial = if (currentServers.isNotBlank()) currentServers else defaultMirrors,
                         placeholder = stringResource(R.string.monochrome_mirrors_hint),
                         keyboardType = KeyboardType.Uri,
+                        maxLines = 5,
                     ),
                 ),
                 canSubmit = { it[0].isNotBlank() },
