@@ -19,8 +19,6 @@ import java.util.Base64
 
 /** Prefix for a Tidal playlist in the detail navigation stack. */
 const val TIDAL_PAGE_PREFIX = "tidal:playlist:"
-const val TIDAL_PENDING_PREFIX = "tidal_pending:"
-const val TIDAL_MISSING_PREFIX = "tidal_missing:"
 
 data class TidalPlaylist(
     val id: String,

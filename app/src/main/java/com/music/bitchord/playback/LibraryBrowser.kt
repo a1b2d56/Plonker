@@ -33,7 +33,7 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.isUnresolvedMatch
 import com.music.bitchord.download.Downloads
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -393,7 +393,7 @@ internal class LibraryBrowser(
                 .setMediaId(autoBrowseRowId(token, index, song.videoId, source.id))
                 .build()
         }
-        return if (withShuffle && songs.count { !it.isUnresolvedSpotify } >= 2) listOf(shuffleRow(autoShuffleId(token, source.id))) + rows else rows
+        return if (withShuffle && songs.count { !it.isUnresolvedMatch } >= 2) listOf(shuffleRow(autoShuffleId(token, source.id))) + rows else rows
     }
 
     /** Explore's categories, per account; YouTube changes them rarely, so they last the session. */

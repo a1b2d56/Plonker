@@ -19,7 +19,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.music.bitchord.R
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.isUnresolvedMatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.future
@@ -297,7 +297,7 @@ internal class SessionCallback(
                 val fresh = library.refreshedRow(mediaSession, controller, selected.mediaId) ?: throw expired
                 return setMediaItemsFor(mediaSession, controller, listOf(fresh), 0, startPositionMs)
             }
-            require(!list.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
+            require(!list.page.songs[index].isUnresolvedMatch) { "Selected track is unavailable" }
             val started = withContext(Dispatchers.Main) {
                 if (list.cookie != null && list.cookie != Innertube.identity) throw ExpiredBrowseContextException()
                 // As the phone's playlist Shuffle button: shuffle on, for the queue about to start.
@@ -325,8 +325,8 @@ internal class SessionCallback(
             if (started != null) return started
             // Cast uses an explicit queue. Resolve browser-only ids to real tracks.
             val songs = list.page.songs
-            val castIndex = if (shuffleAll) 0 else (0 until index).count { !songs[it].isUnresolvedSpotify }
-            val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
+            val castIndex = if (shuffleAll) 0 else (0 until index).count { !songs[it].isUnresolvedMatch }
+            val items = songs.filterNot { it.isUnresolvedMatch }.map { it.toMediaItem() }
                 .let { if (shuffleAll) it.shuffled() else it }
             withContext(Dispatchers.Main) { bounded.clearBoundedContext() }
             return MediaSession.MediaItemsWithStartPosition(

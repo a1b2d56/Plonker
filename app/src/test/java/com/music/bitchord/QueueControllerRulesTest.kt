@@ -3,6 +3,10 @@ package com.music.bitchord
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.TIDAL_MISSING_PREFIX
+import com.music.bitchord.data.model.TIDAL_PENDING_PREFIX
+import com.music.bitchord.data.model.isMatchMissing
+import com.music.bitchord.data.model.isMatchPending
 import com.music.bitchord.playback.BoundedQueuePlanner
 import com.music.bitchord.playback.PlayFromRules
 import com.music.bitchord.playback.PlayRequests
@@ -18,6 +22,18 @@ class QueueControllerRulesTest {
     private fun song(id: String) = Song(videoId = id, title = id, artist = "", thumbnailUrl = null)
 
     // ---- PlayFromRules.playable ----
+
+    @Test
+    fun tidalPlaceholdersAreUnplayableAndDoNotShiftTheSelectedSong() {
+        val pending = song(TIDAL_PENDING_PREFIX + "42")
+        val missing = song(TIDAL_MISSING_PREFIX + "43")
+        val rows = listOf(pending, song("a"), missing, song("b"))
+        assertTrue(pending.isMatchPending)
+        assertTrue(missing.isMatchMissing)
+        assertNull(PlayFromRules.playable(rows, 0))
+        assertNull(PlayFromRules.playable(rows, 2))
+        assertEquals(listOf(song("a"), song("b")) to 1, PlayFromRules.playable(rows, 3))
+    }
 
     @Test
     fun `tapping an unresolved Spotify row plays nothing`() {

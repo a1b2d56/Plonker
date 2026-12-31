@@ -11,7 +11,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.isUnresolvedMatch
 import com.music.bitchord.data.model.withoutExplicitSongs
 import com.music.bitchord.data.settings.AppSettings
 import java.util.UUID
@@ -171,7 +171,7 @@ class BoundedContextController(
 
         val source = request.source
         val requestedSongs = request.songs
-            .filterNot { it.isUnresolvedSpotify }
+            .filterNot { it.isUnresolvedMatch }
             .map { it.copy(
                 queueTier = QueueTier.CONTEXT,
                 playbackSource = source.title,
@@ -183,7 +183,7 @@ class BoundedContextController(
         // request.startIndex counts the unfiltered list; each unresolved row dropped
         // before it shifts the tapped song down one.
         val requestedIndex = request.songs.take(request.startIndex.coerceAtLeast(0))
-            .count { !it.isUnresolvedSpotify }
+            .count { !it.isUnresolvedMatch }
             .coerceIn(requestedSongs.indices)
         val selectedKey = requestedSongs[requestedIndex].contextEntryKey()
         val contextToken = "${source.type.name}:${source.id.orEmpty()}:${UUID.randomUUID()}"

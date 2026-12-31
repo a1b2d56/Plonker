@@ -14,7 +14,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.isUnresolvedMatch
 import com.music.bitchord.playback.cast.CastController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -65,17 +65,17 @@ object PlayFromRules {
      * The songs that can actually be queued, and the tapped one's place among
      * them; null when the tapped row itself can't be played.
      *
-     * A Spotify page lists songs it has not found on YouTube Music yet (or
-     * never will); those are dropped and the rest keep their order.
+     * Spotify and Tidal pages include pending and unmatched tracks.
+     * Drop these placeholders and keep the other rows in order.
      */
     fun playable(allSongs: List<Song>, allIndex: Int): Pair<List<Song>, Int>? {
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return null
+        if (allSongs.getOrNull(allIndex)?.isUnresolvedMatch == true) return null
         val index = if (allIndex in allSongs.indices) allIndex else 0
-        if (allSongs.none { it.isUnresolvedSpotify }) return allSongs to index
+        if (allSongs.none { it.isUnresolvedMatch }) return allSongs to index
         // Equal rows can occupy different slots. Only skipped rows before the tap shift it.
         var skipped = 0
         val playable = allSongs.filterIndexed { i, song ->
-            val missing = song.isUnresolvedSpotify
+            val missing = song.isUnresolvedMatch
             if (missing && i < index) skipped++
             !missing
         }

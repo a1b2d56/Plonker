@@ -3,6 +3,8 @@ package com.music.bitchord.playback
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.TIDAL_MISSING_PREFIX
+import com.music.bitchord.data.model.TIDAL_PENDING_PREFIX
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -31,6 +33,9 @@ class ShuffleStartIndexTest {
 
     @Test
     fun `nothing playable, nothing to start`() {
+        val tidal = listOf(song(TIDAL_PENDING_PREFIX + "1"), song(TIDAL_MISSING_PREFIX + "2"))
+        assertNull(shuffleStartIndex(tidal, Random(1)))
+        assertEquals(2, shuffleStartIndex(tidal + song("only"), Random(1)))
         assertNull(shuffleStartIndex(listOf(song("${SPOTIFY_PENDING_PREFIX}x")), Random(1)))
         assertNull(shuffleStartIndex(emptyList(), Random(1)))
         assertEquals(0, shuffleStartIndex(listOf(song("only")), Random(1)))

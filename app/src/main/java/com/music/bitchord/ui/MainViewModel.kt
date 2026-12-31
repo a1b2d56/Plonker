@@ -47,8 +47,8 @@ import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.data.tidal.TIDAL_PAGE_PREFIX
-import com.music.bitchord.data.tidal.TIDAL_PENDING_PREFIX
-import com.music.bitchord.data.tidal.TIDAL_MISSING_PREFIX
+import com.music.bitchord.data.model.TIDAL_PENDING_PREFIX
+import com.music.bitchord.data.model.TIDAL_MISSING_PREFIX
 import com.music.bitchord.data.tidal.TidalLibrary
 import com.music.bitchord.data.tidal.TidalTrack
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
