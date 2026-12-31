@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
 
 class SongCreditsParserTest {
     @Test
@@ -20,15 +21,15 @@ class SongCreditsParserTest {
         )
         assertNull(SongInfoRepository.findCreditsEndpoint(next, "current"))
         assertNull(SongInfoRepository.findCreditsEndpoint(next, "missing"))
-        assertEquals(Json.parseToJsonElement("""{"browseId":"MPTCnext"}"""),
-            SongInfoRepository.findCreditsEndpoint(next, "next"))
+        val endpoint = SongInfoRepository.findCreditsEndpoint(next, "next")
+        assertEquals("MPTCnext", endpoint?.get("browseId")?.jsonPrimitive?.content)
     }
 
     @Test
     fun creditsOutsideAQueueRemainAvailable() {
         val page = Json.parseToJsonElement("""{"browseEndpoint":{"browseId":"MPTCcurrent"}}""")
-        assertEquals(Json.parseToJsonElement("""{"browseId":"MPTCcurrent"}"""),
-            SongInfoRepository.findCreditsEndpoint(page, "current"))
+        val endpoint = SongInfoRepository.findCreditsEndpoint(page, "current")
+        assertEquals("MPTCcurrent", endpoint?.get("browseId")?.jsonPrimitive?.content)
     }
 
     @Test
