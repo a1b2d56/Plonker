@@ -1,5 +1,6 @@
 package com.music.bitchord
 
+import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
@@ -36,6 +37,34 @@ import org.junit.Test
  * asked for, and nothing about it looks wrong from outside.
  */
 class DownloadStoreTest {
+    @Test
+    fun savingLyricsRespectsDownloadPreferenceMasterSwitchAndProviderSelection() {
+        val save = AppSettings.saveDownloadLyrics.value
+        val enabled = AppSettings.syncedLyrics.value
+        val sources = AppSettings.lyricsSources.value
+        try {
+            val selected = setOf(LyricsSource.LRCLIB)
+            AppSettings.lyricsSources.value = selected
+            AppSettings.syncedLyrics.value = true
+            AppSettings.saveDownloadLyrics.value = true
+            assertEquals(selected, AppSettings.downloadLyricsSources)
+            AppSettings.saveDownloadLyrics.value = false
+            assertTrue(AppSettings.downloadLyricsSources.isEmpty())
+            assertEquals(selected, AppSettings.lyricsSources.value)
+            assertTrue(AppSettings.syncedLyrics.value)
+            AppSettings.saveDownloadLyrics.value = true
+            AppSettings.syncedLyrics.value = false
+            assertTrue(AppSettings.downloadLyricsSources.isEmpty())
+            AppSettings.syncedLyrics.value = true
+            AppSettings.lyricsSources.value = emptySet()
+            assertTrue(AppSettings.downloadLyricsSources.isEmpty())
+        } finally {
+            AppSettings.lyricsSources.value = sources
+            AppSettings.syncedLyrics.value = enabled
+            AppSettings.saveDownloadLyrics.value = save
+        }
+    }
+
 
     private fun song(title: String, artist: String, videoId: String = "abc123") =
         Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = null)

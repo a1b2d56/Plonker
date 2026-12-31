@@ -1528,23 +1528,12 @@ object Downloads {
         var pending: DownloadStore.Pending? = null
         try {
             coroutineScope {
-                // Started before the transfer rather than after it, so four lyric
-                // services are being raced while the bytes are already moving. Done
-                // after the commit instead, every download would pay the slowest of
-                // them in dead time — and it is a *suspending* wait, so it would sit
-                // in the one stretch of this function that has no way back: past the
-                // commit, [pending] is null and a cancellation there would abandon a
-                // finished file that nothing has recorded yet. Awaited below while
-                // there is still a pending destination to abort.
-                //
-                // [LyricsTag.forTrack] is contracted not to throw for anything but
-                // cancellation, and that contract is load-bearing here: this is a
-                // plain child of the scope, so a failure inside it would cancel the
-                // download it was only meant to decorate.
-                // HLS has no tag container, but its private offline package has
-                // sidecars for exactly the same lyrics and full-resolution cover.
-                val loadTags = route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))
-                val lyrics = if (loadTags) async { LyricsTag.forTrack(track) } else null
+                // Resolve optional metadata before publishing the file. Packages
+                // store it alongside the playlist, ordinary files in their tags.
+                val loadTags = route.offlineHls != null || MediaTagger.carriesTags(route.extension)
+                val lyrics = if (loadTags && AppSettings.downloadLyricsSources.isNotEmpty()) {
+                    async { LyricsTag.forTrack(track) }
+                } else null
                 val artwork = if (loadTags) async { MediaTagger.artworkFor(context, track) } else null
 
                 val manifest = route.offlineHls
@@ -1635,7 +1624,6 @@ object Downloads {
         val describe: String,
         /** Short premium-rendition badge shown only in BitChord's Downloads list. */
         val downloadFormat: String? = null,
-        val taggable: Boolean = true,
         val offlineHls: Manifest? = null,
         val write: suspend (OutputStream, (written: Long, total: Long) -> Unit) -> Unit,
     )

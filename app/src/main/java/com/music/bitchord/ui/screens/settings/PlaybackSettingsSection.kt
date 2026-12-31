@@ -37,6 +37,9 @@ internal fun DownloadsSettingsGroup(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val askDownloadQuality by AppSettings.askDownloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
+    val saveLyrics by AppSettings.saveDownloadLyrics.collectAsStateWithLifecycle()
+    val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val sources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
@@ -75,6 +78,23 @@ internal fun DownloadsSettingsGroup(
                     )
                 },
                 onClick = { AppSettings.setWifiOnlyDownloads(!wifiOnlyDownloads) },
+            )
+        }
+        val saveLyricsTitle = stringResource(R.string.save_download_lyrics)
+        row(saveLyricsTitle, "offline", "lrc", "embed") {
+            val available = syncedLyrics && sources.isNotEmpty()
+            SettingsRow(
+                icon = SfIcons.Lyrics,
+                title = saveLyricsTitle,
+                enabled = available,
+                trailing = {
+                    IosSwitch(
+                        checked = available && saveLyrics,
+                        onCheckedChange = AppSettings::setSaveDownloadLyrics,
+                        enabled = available,
+                    )
+                },
+                onClick = { AppSettings.setSaveDownloadLyrics(!saveLyrics) },
             )
         }
         val exportDownloadsTitle = stringResource(R.string.export_compatible_downloads)
