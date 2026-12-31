@@ -334,7 +334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val playerLyrics = PlayerLyrics(
         scope = viewModelScope,
-        embedded = { EmbeddedLyrics.forUri(getApplication(), it) },
+        embedded = { uri, path -> EmbeddedLyrics.forUri(getApplication(), uri, path) },
         publish = { key, lines ->
             if (key == null || lines == null) OriginOsMusicCard.clearPlayerLyrics()
             else OriginOsMusicCard.publishPlayerLyrics(key.title, key.artist, key.videoId, lines)

@@ -100,7 +100,7 @@ internal class ServiceLyrics(
 
     private suspend fun lyricsFor(song: Song, durationMs: Long): List<LyricLine>? {
         song.deviceAudioUri?.let { uri ->
-            EmbeddedLyrics.forUri(context, uri)?.let { return it }
+            EmbeddedLyrics.forUri(context, uri, song.localPath)?.let { return it }
         }
         val sources = AppSettings.lyricsSources.value
         if (sources.isEmpty()) return null

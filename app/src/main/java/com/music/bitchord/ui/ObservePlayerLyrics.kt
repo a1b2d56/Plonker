@@ -22,6 +22,7 @@ internal fun ObservePlayerLyrics(viewModel: MainViewModel, song: Song?, duration
         } else {
             val key = LyricsLookupKey(
                 song.videoId, sources, order, syllables, song.title, song.artist, song.albumName, song.deviceAudioUri,
+                song.localPath,
             )
             // A skip while paused may supply only the catalogue's duration.
             viewModel.loadLyrics(key, durationMs.takeIf { it > 0L } ?: song.durationMillis())

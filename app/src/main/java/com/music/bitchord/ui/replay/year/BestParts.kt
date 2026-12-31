@@ -135,7 +135,7 @@ object BestParts {
         return withTimeoutOrNull(LYRICS_TIMEOUT_MS) {
             try {
                 song.deviceAudioUri
-                    ?.let { EmbeddedLyrics.forUri(context, it) }
+                    ?.let { EmbeddedLyrics.forUri(context, it, song.localPath) }
                     ?.takeIf { isSynced(it) }
                     ?: if (durationMs > 0 && AppSettings.lyricsSources.value.isNotEmpty()) {
                         LyricsRepository.lyrics(

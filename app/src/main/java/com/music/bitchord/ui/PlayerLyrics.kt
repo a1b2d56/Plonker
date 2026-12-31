@@ -23,6 +23,7 @@ internal data class LyricsLookupKey(
     val artist: String,
     val album: String?,
     val localUri: String?,
+    val localPath: String? = null,
 )
 
 internal class LyricsProviderEvents(
@@ -54,7 +55,7 @@ private suspend fun fetchPlayerLyrics(
 /** Provider jobs call back from IO. Only the current track's main scope may update the player. */
 internal class PlayerLyrics(
     private val scope: CoroutineScope,
-    private val embedded: suspend (String) -> List<LyricLine>?,
+    private val embedded: suspend (String, String?) -> List<LyricLine>?,
     private val publish: (LyricsLookupKey?, List<LyricLine>?) -> Unit,
     private val fetch: suspend (LyricsLookupKey, Long, LyricsSource?, LyricsProviderEvents) -> LyricsRepository.Result? =
         ::fetchPlayerLyrics,
@@ -104,7 +105,7 @@ internal class PlayerLyrics(
 
         fun start() {
             work.launch {
-                val local = key.localUri?.let { embedded(it) }
+                val local = key.localUri?.let { embedded(it, key.localPath) }
                 ensureActive()
                 if (!local.isNullOrEmpty()) {
                     if (selected !in hits) show(null, local)

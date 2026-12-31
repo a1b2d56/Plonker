@@ -11,6 +11,7 @@ import com.music.bitchord.download.Mp4Tagger
 import com.music.bitchord.download.WebmTagger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -29,6 +30,50 @@ import kotlin.io.path.createTempDirectory
 class EmbeddedLyricsTest {
 
     private val lrc = "[00:01.00]first line\n[00:05.00]second line"
+
+    @Test
+    fun matchingLrcTakesPriorityWithoutOpeningAudioOrBorrowingAnotherTracksFile() {
+        val dir = packageDir("lyrics.lrc" to "[00:01]package", "01.Title.lrc" to "\uFEFF$lrc")
+        val audio = File(dir, "01.Title.flac")
+        val lines = EmbeddedLyrics.readLines(audio.path) { error("audio should stay closed") }
+        assertEquals(listOf("first line", "second line"), lines?.map { it.text })
+        assertNull(EmbeddedLyrics.sidecar(File(dir, "02.Title.flac").path))
+        assertNull(EmbeddedLyrics.sidecar(File(dir, "01.Title.txt").path))
+        assertNull(EmbeddedLyrics.sidecar("01.Title.flac"))
+    }
+
+    @Test
+    fun readsUppercaseUtf16SidecarsAndRejectsOversizedOnes() {
+        val dir = packageDir()
+        val audio = File(dir, "Track.MP3")
+        val file = File(dir, "Track.LRC")
+        file.writeBytes(lrc.toByteArray(Charsets.UTF_16))
+        assertEquals(lrc, EmbeddedLyrics.sidecar(audio.path))
+        file.writeBytes(ByteArray(512 * 1024 + 1) { 'x'.code.toByte() })
+        assertNull(EmbeddedLyrics.sidecar(audio.path))
+    }
+
+    @Test
+    fun unavailableOrMalformedCompanionFallsBackToEmbeddedLyrics() {
+        val tagged = FlacTagger.tag(
+            bytes = minimalFlac(), title = "T", artist = "A", album = null,
+            lyrics = lrc, cover = null, coverMime = "image/jpeg",
+        )
+        val audio = File(packageDir("song.lrc" to "[ar:metadata only]"), "song.flac")
+        val expected = listOf("first line", "second line")
+        val malformed = EmbeddedLyrics.readLines(audio.path) { tagged.inputStream() }
+        assertEquals(expected, malformed?.map { it.text })
+        val unavailable = EmbeddedLyrics.readLines(audio.path, { throw SecurityException() }) { tagged.inputStream() }
+        assertEquals(expected, unavailable?.map { it.text })
+    }
+
+    @Test
+    fun unsupportedAudioStopsAfterTheFirstBuffer() {
+        val bytes = ByteArray(1024 * 1024)
+        val stream = bytes.inputStream()
+        assertNull(EmbeddedLyrics.readLines(null) { stream })
+        assertTrue(bytes.size - stream.available() in 1..8192)
+    }
 
     @Test
     fun `an m4a written by the tagger reads back`() {
@@ -207,7 +252,7 @@ class EmbeddedLyricsTest {
         // not read as "there are lyrics, they are blank".
         assertNull(EmbeddedLyrics.sidecar(File(packageDir("lyrics.lrc" to "  \n"), "playlist.m3u8").path))
         assertNull(EmbeddedLyrics.sidecar(File(packageDir(), "playlist.m3u8").path))
-        // A downloaded .flac has no sidecar and never should be given one.
+        // A package's generic lyrics.lrc must never be used for an ordinary song.
         assertNull(EmbeddedLyrics.sidecar(File(packageDir("lyrics.lrc" to lrc), "song.flac").path))
         assertNull(EmbeddedLyrics.sidecar(null))
     }

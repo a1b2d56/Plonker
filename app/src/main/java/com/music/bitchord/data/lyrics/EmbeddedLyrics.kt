@@ -2,47 +2,23 @@ package com.music.bitchord.data.lyrics
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.settings.AppSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 
 /**
- * The lyrics already sitting inside a downloaded file.
- *
- * The read side of what the download path wrote — see `MediaTagger`, and the
- * three taggers under it. A track that was downloaded had its lyrics fetched
- * once, at download time, and written into the file; asking four servers for
- * them again every time it is played is a network round trip to arrive at a
- * string that is already on disk, and it is the reason a downloaded song showed
- * nothing at all with the connection off.
- *
- * Two fields are read, in this order:
- *
- *  - `BITCHORD_LYRICS`, this app's own, holding the "enhanced" A2 form with the
- *    word timings intact — see [toEnhancedLrc].
- *  - the container's standard lyrics field, holding plain `[mm:ss.xx]` LRC.
- *
- * The second is what every other player reads and what older downloads have,
- * so it is the fallback rather than the exception. Preferring the first is what
- * keeps a downloaded song lighting up word by word instead of a line at a time.
- *
- * Never throws. A file that isn't one of the three containers, or is one and
- * has no lyrics in it, is a null — the caller falls back to the network, which
- * is exactly what it did before this existed.
- *
- * ### Offline packages
- *
- * One kind of download has no container to have been written into: an HLS or
- * DASH stream is saved as a directory of fMP4 segments behind a playlist, and
- * its `localUri` points at that playlist. `OfflineHls` and `OfflineDash` write
- * the lyrics beside it as a `lyrics.lrc` sidecar for exactly that reason — so
- * [sidecar] is tried first, and a package's lyrics come back the same shape as
- * a tagged file's. Without it those tracks fetched their lyrics from the
- * network on every play and showed none at all offline, which is the failure
- * this whole object exists to prevent.
+ * Prefer a matching local LRC, then the word-timed or standard tag in the
+ * audio file. HLS and DASH packages keep their own lyrics.lrc beside the
+ * playlist. Missing or unreadable lyrics leave online fallback to the caller.
  */
 object EmbeddedLyrics {
 
@@ -59,59 +35,105 @@ object EmbeddedLyrics {
      */
     private const val MAX_TAG_BYTES = 8 * 1024 * 1024
 
-    /**
-     * The lyrics inside [uriString], or null when it has none worth showing.
-     *
-     * Touches the filesystem, so it runs on [Dispatchers.IO] regardless of
-     * where it is called from.
-     */
-    suspend fun forUri(context: Context, uriString: String): List<LyricLine>? =
+    private const val MAX_LRC_BYTES = 512 * 1024
+    private val utf16LeBom = byteArrayOf(0xFF.toByte(), 0xFE.toByte())
+    private val utf16BeBom = byteArrayOf(0xFE.toByte(), 0xFF.toByte())
+
+    suspend fun forUri(context: Context, uriString: String, localPath: String? = null): List<LyricLine>? =
         withContext(Dispatchers.IO) {
-            val raw = runCatching { read(context, Uri.parse(uriString)) }
-                .onFailure { Log.d(TAG, "no embedded lyrics in $uriString: ${it.message}") }
-                .getOrNull()
-                ?: return@withContext null
-            // The same last pass the network sources get, so a downloaded track
-            // and a streamed one draw their backing vocals the same way.
-            LrcLib.parseLrc(raw).takeIf { lines -> lines.any { it.text.isNotBlank() } }
-                ?.withBackgroundVocals()
+            val uri = Uri.parse(uriString)
+            val path = when (uri.scheme) {
+                "file" -> uri.path
+                "content" -> localPath.takeIf { uri.authority == MediaStore.AUTHORITY }
+                else -> return@withContext null
+            }
+            readLines(
+                path,
+                openLrc = { file ->
+                    openFile(file) ?: openInMusicFolder(context, file)
+                },
+                openAudio = {
+                    ensureActive()
+                    open(context, uri)
+                },
+            )
         }
 
-    /** The raw LRC text for the file, preferring this app's word-timed field. */
-    private fun read(context: Context, uri: Uri): String? =
-        sidecar(uri.path.takeIf { uri.scheme == "file" })
-            ?: open(context, uri)?.use { fromBytes(it.readAtMost(MAX_TAG_BYTES)) }
+    internal fun readLines(
+        path: String?,
+        openLrc: (File) -> InputStream? = ::openFile,
+        openAudio: () -> InputStream?,
+    ): List<LyricLine>? {
+        fun parse(raw: String?) = raw?.let {
+            LrcLib.parseLrc(it).takeIf { lines -> lines.any { line -> line.text.isNotBlank() } }
+                ?.withBackgroundVocals()
+        }
+        val local = attempt { parse(sidecar(path, openLrc)) }
+        if (local != null) return local
+        return attempt {
+            val raw = openAudio()?.buffered()?.use { stream ->
+                // An unsupported container (e.g. MP3) used to cost an 8 MiB read per lookup.
+                stream.mark(16)
+                val head = stream.readAtMost(16)
+                if (!head.startsWith(FLAC_MAGIC) && !head.startsWith(MATROSKA_MAGIC) && !head.isMp4()) {
+                    return@use null
+                }
+                stream.reset()
+                fromBytes(stream.readAtMost(MAX_TAG_BYTES))
+            }
+            parse(raw)
+        }
+    }
 
-    /**
-     * The `lyrics.lrc` written next to the offline package playlist at [path].
-     *
-     * Recognised by the playlist rather than by the directory it sits in: the
-     * package lives under a path this module has no business knowing, and a
-     * local `.m3u8` is only ever one of these packages — nothing else in the
-     * app saves a playlist to disk. What the sidecar holds is the enhanced A2
-     * form where the download found one, which is why it is preferred over a
-     * container search rather than used as a fallback to it.
-     *
-     * Takes the path rather than the `Uri` it came out of so the pairing with
-     * the writers can be tested on a real directory, without a device.
-     */
-    internal fun sidecar(path: String?): String? {
-        val playlist = path?.let(::File)?.takeIf { it.name.endsWith(".m3u8", ignoreCase = true) }
+    private inline fun <T> attempt(block: () -> T?): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.d(TAG, "Local lyrics unavailable (${e.javaClass.simpleName})")
+        null
+    }
+
+    private fun openFile(file: File): InputStream? = attempt {
+        if (!file.isFile || file.canonicalFile.parentFile != file.parentFile?.canonicalFile) null
+        else file.inputStream()
+    }
+
+    private fun openInMusicFolder(context: Context, file: File): InputStream? {
+        val folder = AppSettings.localMusicFolderUri.value.takeIf { it.isNotBlank() } ?: return null
+        val tree = Uri.parse(folder)
+        if (tree.authority != "com.android.externalstorage.documents") return null
+        val id = LocalMediaRepository.childDocumentId(DocumentsContract.getTreeDocumentId(tree), file.path)
             ?: return null
-        val file = File(playlist.parentFile ?: return null, "lyrics.lrc")
-        // Bounded for the same reason [MAX_TAG_BYTES] is: this is read into a
-        // string, and the size on disk is the only thing that says how big one.
-        if (!file.isFile || file.length() !in 1..MAX_TAG_BYTES.toLong()) return null
-        return runCatching { file.readText() }
-            .onFailure { Log.d(TAG, "could not read $file: ${it.message}") }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
+        return context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))
+    }
+
+    internal fun sidecar(path: String?, openLrc: (File) -> InputStream? = ::openFile): String? {
+        val audio = path?.let(::File)?.takeIf { it.isAbsolute } ?: return null
+        val parent = audio.parentFile ?: return null
+        val names = if (audio.extension.equals("m3u8", ignoreCase = true)) {
+            listOf("lyrics.lrc")
+        } else {
+            val stem = LocalMediaRepository.audioStem(audio.name) ?: return null
+            listOf("$stem.lrc", "$stem.LRC")
+        }
+        return names.firstNotNullOfOrNull { name ->
+            attempt {
+                val bytes = openLrc(File(parent, name))?.use { it.readAtMost(MAX_LRC_BYTES + 1) }
+                    ?: return@attempt null
+                if (bytes.size > MAX_LRC_BYTES) return@attempt null
+                val text = if (bytes.startsWith(utf16LeBom) || bytes.startsWith(utf16BeBom)) {
+                    bytes.toString(Charsets.UTF_16)
+                } else bytes.decodeToString(throwOnInvalidSequence = true)
+                text.removePrefix("\uFEFF").takeIf { it.isNotBlank() }
+            }
+        }
     }
 
     /**
      * The raw LRC text in [head], whichever of the three containers it is.
      *
-     * Split from [read] so the parsing can be tested against bytes a tagger
+     * Split from [readLines] so the parsing can be tested against bytes a tagger
      * just produced, without a device or a `Context` in the way — the round
      * trip is the only thing that proves a reader and a writer agree.
      */
@@ -334,10 +356,10 @@ object EmbeddedLyrics {
 
     // ---- Bytes --------------------------------------------------------------
 
-    /** Reads up to [max] bytes, which is all of a normal file and a prefix of a huge one. */
+    /** Bound the read even when a content provider cannot report the file size. */
     private fun InputStream.readAtMost(max: Int): ByteArray {
         val out = ByteArrayOutputStream(minOf(max, 1 shl 16))
-        val buffer = ByteArray(1 shl 16)
+        val buffer = ByteArray(minOf(max, 1 shl 16))
         var total = 0
         while (total < max) {
             val read = read(buffer, 0, minOf(buffer.size, max - total))

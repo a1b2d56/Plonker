@@ -29,7 +29,7 @@ class PlayerLyricsTest {
     fun durationDuringLocalReadStartsOneFallbackLookup() = runTest {
         val read = CompletableDeferred<List<LyricLine>?>()
         val calls = mutableListOf<Long>()
-        val player = PlayerLyrics(backgroundScope, { read.await() }, { _, _ -> }) { _, duration, _, _ ->
+        val player = PlayerLyrics(backgroundScope, { _, _ -> read.await() }, { _, _ -> }) { _, duration, _, _ ->
             calls += duration
             hit
         }
@@ -49,10 +49,28 @@ class PlayerLyricsTest {
     }
 
     @Test
+    fun mediaStorePathArrivingLaterRetriesTheLocalLookup() = runTest {
+        val paths = mutableListOf<String?>()
+        val player = PlayerLyrics(backgroundScope, { _, path ->
+            paths += path
+            if (path == null) null else hit.lines
+        }, { _, _ -> }) { _, _, _, _ -> error("no provider enabled") }
+        val local = key.copy(sources = emptySet(), localUri = "content://media/external/audio/media/1")
+        player.load(local, 0)
+        runCurrent()
+        assertNull(player.lines.value)
+        val withPath = local.copy(localPath = "/storage/emulated/0/Music/Song.flac")
+        player.load(withPath, 0)
+        runCurrent()
+        assertEquals(listOf(null, withPath.localPath), paths)
+        assertEquals(hit.lines, player.lines.value)
+    }
+
+    @Test
     fun disablingProvidersStillReadsLocalLyricsAndFinishesMissesWhilePaused() = runTest {
         val local = key.copy(sources = emptySet(), localUri = "file:///song.flac")
         var reads = 0
-        val player = PlayerLyrics(backgroundScope, {
+        val player = PlayerLyrics(backgroundScope, { _, _ ->
             reads++
             if (reads == 1) hit.lines else null
         }, { _, _ -> }) { _, _, _, _ -> error("no provider enabled") }
@@ -73,7 +91,7 @@ class PlayerLyricsTest {
 
     @Test
     fun embeddedLyricsNeedNeitherDurationNorNetwork() = runTest {
-        val player = PlayerLyrics(backgroundScope, { hit.lines }, { _, _ -> }) { _, _, _, _ ->
+        val player = PlayerLyrics(backgroundScope, { _, _ -> hit.lines }, { _, _ -> }) { _, _, _, _ ->
             error("unexpected network lookup")
         }
         player.load(key.copy(localUri = "file:///local"), 0)
@@ -87,7 +105,7 @@ class PlayerLyricsTest {
     fun switchingToAnUnpreparedTrackClearsOldLinesAndRejectsLateEvents() = runTest {
         lateinit var old: LyricsProviderEvents
         var published: List<LyricLine>? = null
-        val player = PlayerLyrics(backgroundScope, { null }, { _, lines -> published = lines }) { _, _, _, events ->
+        val player = PlayerLyrics(backgroundScope, { _, _ -> null }, { _, lines -> published = lines }) { _, _, _, events ->
             old = events
             events.finished(first, hit)
             hit
@@ -113,7 +131,7 @@ class PlayerLyricsTest {
     fun userChoiceWinsOverSlowAutomaticResultAndDoubleTapsShareOneRequest() = runTest {
         val gate = CompletableDeferred<Unit>()
         var manual = 0
-        val player = PlayerLyrics(backgroundScope, { null }, { _, _ -> }) { _, _, source, events ->
+        val player = PlayerLyrics(backgroundScope, { _, _ -> null }, { _, _ -> }) { _, _, source, events ->
             if (source == null) {
                 gate.await()
                 events.finished(first, hit)
@@ -144,7 +162,7 @@ class PlayerLyricsTest {
     fun selectingARaceLoserRetriesOnceAndARecoverableFailureCanBeTappedAgain() = runTest {
         val gate = CompletableDeferred<Unit>()
         var retries = 0
-        val player = PlayerLyrics(backgroundScope, { null }, { _, _ -> }) { _, _, source, events ->
+        val player = PlayerLyrics(backgroundScope, { _, _ -> null }, { _, _ -> }) { _, _, source, events ->
             when {
                 source == null -> {
                     events.started(other)
