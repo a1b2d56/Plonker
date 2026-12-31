@@ -2354,16 +2354,14 @@ class CrossfadeController(
      * incoming track to weigh it against, so the span is simply [sleepFadeMs].
      */
     private fun driveSleepFade() {
-        val out = outgoing ?: return finishSleepFade()
-        // The listener turned the timer off mid-fade — nothing left to do but
-        // hand the track back at full volume and let ordinary transition
-        // logic resume next tick.
+        // A replacement timer must survive even if the old player is gone.
         if (!SleepTimer.onFinalSong) {
-            out.volume = 1f
+            outgoing?.volume = sleepFadeStartGain
             outgoing = null
             phase = Phase.IDLE
             return
         }
+        val out = outgoing ?: return finishSleepFade()
         val elapsed = (out.currentPosition - sleepFadeStartPositionMs).coerceAtLeast(0L)
         val progress = (elapsed.toFloat() / sleepFadeMs).coerceIn(0f, 1f)
         out.volume = sleepFadeStartGain * fallGain(progress)
@@ -2375,9 +2373,9 @@ class CrossfadeController(
 
     /** Pauses the track the fade-out was run on and retires the timer that asked for it. */
     private fun finishSleepFade() {
-        outgoing?.pause()
-        outgoing?.volume = 1f
         SleepTimer.cancel()
+        outgoing?.pause()
+        outgoing?.volume = sleepFadeStartGain
         outgoing = null
         phase = Phase.IDLE
     }

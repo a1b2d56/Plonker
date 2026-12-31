@@ -82,6 +82,39 @@ class PlaybackHistoryAndSleepTimerTest {
     }
 
     @Test
+    fun cancellingAFadeRestoresTheOriginalLevelAndNeverUnmutes() = runTest {
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
+        ).watchSleepTimer()
+        for (initial in listOf(0.35f, 0f)) {
+            level = initial
+            SleepTimer.deadline.value = testScheduler.currentTime + 10_000L
+            advanceTimeBy(7_500)
+            assertTrue(SleepFade.running)
+            assertTrue(level <= initial)
+            if (initial > 0f) assertTrue(level < initial)
+            SleepTimer.cancel()
+            runCurrent()
+            assertEquals(initial, level, 0f)
+            assertFalse("pause" in calls)
+        }
+    }
+
+    @Test
+    fun cancellingDoesNotOverwriteAnExternalVolumeChange() = runTest {
+        PlaybackHistoryAndSleepTimer(
+            backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
+        ).watchSleepTimer()
+        SleepTimer.deadline.value = 10_000L
+        advanceTimeBy(7_500)
+        assertTrue(SleepFade.running)
+        level = 0.2f
+        SleepTimer.cancel()
+        runCurrent()
+        assertEquals(0.2f, level, 0f)
+    }
+
+    @Test
     fun replacingTheTimerDuringAFadeKeepsTheNewSongTimer() = runTest {
         PlaybackHistoryAndSleepTimer(
             backgroundScope, player = { player }, elapsedMs = { testScheduler.currentTime },
@@ -116,6 +149,7 @@ class PlaybackHistoryAndSleepTimerTest {
     // ---- sleep after this song ----
 
     private val calls = mutableListOf<String>()
+    private var level = 1f
 
     /** A player that only records what is asked of it, and is never playing. */
     private val player: ExoPlayer = Proxy.newProxyInstance(
@@ -127,6 +161,12 @@ class PlaybackHistoryAndSleepTimerTest {
             "equals" -> proxy === args!![0]
             "toString" -> "recording player"
             "isPlaying" -> false
+            "getVolume" -> level
+            "setVolume" -> {
+                calls += method.name
+                level = args!![0] as Float
+                null
+            }
             else -> {
                 calls += method.name
                 null

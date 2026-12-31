@@ -93,9 +93,7 @@ internal class PlaybackHistoryAndSleepTimer(
         scope.launch {
             SleepTimer.deadline.collectLatest { deadline ->
                 if (deadline == null) return@collectLatest
-                // The player this fade turned down, so that one — and only
-                // that one — is turned back up afterwards.
-                var faded: ExoPlayer? = null
+                val volume = SleepFadeVolume()
                 try {
                     val plan = SleepFade.plan(deadline - elapsedMs())
                     if (plan.waitMs > 0) {
@@ -111,22 +109,13 @@ internal class PlaybackHistoryAndSleepTimer(
                         // fight this fade for the volume.
                         SleepFade.running = true
                         val stepDelayMs = (fadeMs / SleepFade.STEPS).coerceAtLeast(1L)
-                        // When this fade got the volume to itself. A crossfade
-                        // already in flight keeps it until it lands; the fade
-                        // then runs from full over whatever time is left,
-                        // instead of dropping to where it would have been.
-                        var ownedSince = -1L
                         while (SleepTimer.deadline.value == deadline) {
                             val now = elapsedMs()
                             if (now >= deadline) break
                             if (volumeBusy()) {
-                                ownedSince = -1L
+                                volume.release(busy = true)
                             } else {
-                                if (ownedSince < 0L) ownedSince = now
-                                player()?.let {
-                                    it.volume = SleepFade.gain(now, ownedSince, deadline)
-                                    faded = it
-                                }
+                                player()?.let { volume.fade(it, now, deadline) }
                             }
                             delay(minOf(stepDelayMs, deadline - now))
                         }
@@ -138,10 +127,7 @@ internal class PlaybackHistoryAndSleepTimer(
                     }
                 } finally {
                     SleepFade.running = false
-                    // Back to full on completion or cancellation — unless a
-                    // crossfade or swap has the volume, in which case it is
-                    // mid-ramp and sets both players itself when it lands.
-                    if (!volumeBusy()) faded?.volume = 1.0f
+                    volume.release(busy = volumeBusy())
                 }
             }
         }
@@ -449,6 +435,31 @@ internal class PlaybackHistoryAndSleepTimer(
         scope.launch {
             ListenBrainzManager.submitPlayingNow(lbToken, song, positionMs, durationMs, AppSettings.listenBrainzPrimaryArtistOnly.value)
         }
+    }
+}
+
+/** Restore only a level we actually changed. Another volume owner can take over mid-fade. */
+private class SleepFadeVolume {
+    private var owner: ExoPlayer? = null
+    private var original = 0f
+    private var applied = 0f
+    private var started = 0L
+
+    fun fade(player: ExoPlayer, now: Long, deadline: Long) {
+        if (owner !== player || player.volume != applied) {
+            release(busy = false)
+            owner = player
+            original = player.volume
+            started = now
+        }
+        applied = original * SleepFade.gain(now, started, deadline)
+        player.volume = applied
+    }
+
+    fun release(busy: Boolean) {
+        val player = owner ?: return
+        owner = null
+        if (!busy && player.volume == applied) player.volume = original
     }
 }
 
