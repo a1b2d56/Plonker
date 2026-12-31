@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 private const val PLAYLIST_PREFIX = "local:playlist:"
 
@@ -177,20 +176,13 @@ object LocalPlaylistStore {
             .onFailure { DebugLog.w("Plonker", "Could not save imported playlists") }
     }
 
-    /**
-     * Exports a local playlist in standard Extended M3U (#EXTM3U) format.
-     */
-    fun exportM3u(id: String): String? {
-        val playlist = getPlaylist(id) ?: return null
-        return encodeM3u(playlist)
-    }
+    fun exportM3u(id: String): String? = getPlaylist(id)?.let(::encodeM3u)
 
     internal fun encodeM3u(playlist: LocalPlaylist): String = buildString {
         appendLine("#EXTM3U")
         appendLine("#PLAYLIST:${playlist.title.singleLine()}")
         for (song in playlist.songs) {
-            val durationSec = song.durationText?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-                ?: durationSecondsOrNull(song.durationMillis()) ?: -1
+            val durationSec = song.playlistSeconds() ?: -1
             val trackInfo = if (song.artist.isNotBlank()) "${song.artist} - ${song.title}" else song.title
             appendLine("#EXTINF:$durationSec,${trackInfo.singleLine()}")
             // Files and URLs imported from M3U already have a usable location.
@@ -218,7 +210,7 @@ object LocalPlaylistStore {
                 val secStr = if (commaIndex != -1) info.substring(0, commaIndex).trim() else ""
                 val meta = if (commaIndex != -1) info.substring(commaIndex + 1).trim() else info
                 val sec = secStr.toIntOrNull() ?: -1
-                currentDurationText = if (sec > 0) formatDurationSeconds(sec) else null
+                currentDurationText = if (sec > 0) playlistDuration(sec) else null
 
                 if (meta.contains(" - ")) {
                     currentArtist = meta.substringBefore(" - ").trim()
@@ -229,6 +221,7 @@ object LocalPlaylistStore {
                 }
             } else if (!line.startsWith("#")) {
                 playlistTrackId(line)?.let { videoId ->
+                    if (songs.size >= MAX_PLAYLIST_ROWS) return emptyList()
                     songs.add(
                         Song(
                             videoId = videoId,
@@ -245,12 +238,6 @@ object LocalPlaylistStore {
             }
         }
         return songs
-    }
-
-    private fun formatDurationSeconds(sec: Int): String {
-        val m = sec / 60
-        val s = sec % 60
-        return "%d:%02d".format(Locale.ROOT, m, s)
     }
 
     internal fun encode(list: List<LocalPlaylist>): String {
@@ -289,3 +276,10 @@ object LocalPlaylistStore {
         return jsonArray.toString()
     }
 }
+
+internal const val MAX_PLAYLIST_ROWS = 10_000
+
+internal fun Song.playlistSeconds() = durationText?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+    ?: durationSecondsOrNull(durationMillis())
+
+internal fun playlistDuration(seconds: Int) = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
