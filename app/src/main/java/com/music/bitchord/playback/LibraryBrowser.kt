@@ -82,39 +82,18 @@ internal class LibraryBrowser(
     private val songCache = ConcurrentHashMap<String, Song>()
 
     /**
-     * [YtMusicRepository.history] cached for Android Auto's browse tree.
+     * Use the phone's listener-scoped cache so removals invalidate the car's browse tree too.
      */
-    private var cachedRecents: Pair<Long, List<Song>>? = null
-    private var cachedRecentsCookie: String? = null
-    private val recentsMutex = Mutex()
     private val RECENTS_CACHE_TTL_MS = 30_000L
 
-    /** Null when the fetch failed or timed out, which the car must not show as "no songs". */
-    private suspend fun cachedRecentsSongs(): List<Song>? = recentsMutex.withLock {
-        val cookie = Innertube.identity
-        cachedRecents?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty() &&
-                cachedRecentsCookie == cookie
-            ) return songs
-        }
-        val songs = try {
-            withTimeoutOrNull(4000L) {
-                // history(), not recents(): recents() turns a failed fetch into an
-                // empty success, which read as "nothing played" on weak car data.
-                // The tab is signed-in only, which is all recents() adds.
-                YtMusicRepository.history().getOrNull()
-            }
-        } catch (_: Exception) {
-            null
-        }
-        // Fetched for an account that's no longer signed in: neither kept nor shown.
-        if (cookie != Innertube.identity) return null
-        if (!songs.isNullOrEmpty()) {
-            cachedRecents = SystemClock.elapsedRealtime() to songs
-            cachedRecentsCookie = cookie
-            songs.forEach { songCache[it.videoId] = it }
-        }
-        songs
+    private suspend fun cachedRecentsSongs(): List<Song>? {
+        val owner = Innertube.identity ?: return null
+        val songs = YtMusicRepository.cachedHistory(RECENTS_CACHE_TTL_MS)
+            ?: withTimeoutOrNull(4000L) { YtMusicRepository.history().getOrNull() }
+            ?: return null
+        if (owner != Innertube.identity) return null
+        songs.forEach { songCache[it.videoId] = it }
+        return songs
     }
 
     /**
@@ -303,8 +282,7 @@ internal class LibraryBrowser(
     }
 
     // After an account switch the old account's lists are not shown, even briefly.
-    private fun snapshotRecents(): List<Song> =
-        ofAccount(cachedRecents?.second, cachedRecentsCookie, Innertube.identity).orEmpty()
+    private fun snapshotRecents(): List<Song> = YtMusicRepository.cachedHistory().orEmpty()
     private fun snapshotQuickPicks(): List<Song> =
         ofAccount(cachedQuickPicks?.second, cachedQuickPicksCookie, Innertube.identity).orEmpty()
     // Signed out has no Liked songs or playlists of its own.
@@ -319,8 +297,7 @@ internal class LibraryBrowser(
     private fun isFresh(at: Long, ttlMs: Long): Boolean =
         SystemClock.elapsedRealtime() - at < ttlMs
 
-    private fun isRecentsFresh(): Boolean =
-        cachedRecents?.let { (at, songs) -> songs.isNotEmpty() && isFresh(at, RECENTS_CACHE_TTL_MS) } ?: false
+    private fun isRecentsFresh(): Boolean = YtMusicRepository.cachedHistory(RECENTS_CACHE_TTL_MS) != null
 
     private fun isQuickPicksFresh(): Boolean =
         cachedQuickPicks?.let { (at, songs) -> songs.isNotEmpty() && isFresh(at, QUICK_PICKS_CACHE_TTL_MS) } ?: false

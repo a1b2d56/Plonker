@@ -148,13 +148,8 @@ object YtMusicRepository {
      * Signed-in only; there is no history to read as a guest.
      */
     private suspend fun recentlyPlayed(): HomeShelf? {
-        val ytSongs = if (Innertube.cookie != null) {
-            runCatching { fetchHistory() }.getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
-
-        val allSongs = ytSongs.distinctBy { it.videoId }.take(RECENT_LIMIT)
+        if (Innertube.cookie == null) return null
+        val allSongs = fetchHistory().take(RECENT_LIMIT)
         if (allSongs.isEmpty()) return null
         return HomeShelf(
             title = RECENT_TITLE,
@@ -199,14 +194,8 @@ object YtMusicRepository {
      */
     suspend fun history(): Result<List<Song>> = call("history") { fetchHistory() }
 
-    /** Account listening history for the Recents feed. */
-    suspend fun recents(): Result<List<Song>> = call("recents") {
-        if (Innertube.cookie != null) {
-            val history = runCatching { fetchHistory() }.getOrDefault(emptyList())
-            if (history.isNotEmpty()) return@call history
-        }
-        emptyList()
-    }
+    /** Null means there is no usable snapshot. A successful empty history stays empty. */
+    fun cachedHistory(maxAgeMillis: Long = Long.MAX_VALUE): List<Song>? = historyCache.peek(maxAgeMillis)
 
     /** Removes a track from the account's listening history via its feedback token. */
     suspend fun removeFromHistory(token: String): Result<Unit> = call("removeFromHistory") {

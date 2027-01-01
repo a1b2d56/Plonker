@@ -7,10 +7,38 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ListeningHistoryCacheTest {
     private fun row(id: String) = Song(id, id, "artist", null)
+
+    @Test
+    fun browseSnapshotsRespectAgeAndDisappearOnRemovalOrProfileChange() = runBlocking {
+        var listener: String? = "personal"
+        var now = 0L
+        var calls = 0
+        val cache = ListeningHistoryCache({ listener }, { now }) {
+            if (++calls == 1) listOf(row("one")) else emptyList()
+        }
+        assertNull(cache.peek())
+        val first = cache.read(5_000)
+        now = 29_999
+        assertEquals(first, cache.peek(30_000))
+        now++
+        assertNull(cache.peek(30_000))
+        assertEquals(first, cache.peek())
+        listener = "brand"
+        assertNull(cache.peek())
+        listener = null
+        assertNull(cache.peek())
+        listener = "personal"
+        cache.invalidate()
+        assertNull(cache.peek())
+        assertTrue(cache.read(5_000).isEmpty())
+        assertEquals(emptyList(), cache.peek(30_000))
+        assertEquals(2, calls)
+    }
 
     @Test
     fun profilesSharingALoginNeverShareHistory() = runBlocking {

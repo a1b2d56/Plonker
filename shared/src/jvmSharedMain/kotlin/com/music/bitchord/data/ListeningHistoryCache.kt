@@ -23,15 +23,23 @@ internal class ListeningHistoryCache(
         memo.set(Entry(null))
     }
 
+    /** A browse surface can show the last snapshot while refreshing it in the background. */
+    fun peek(maxAgeMillis: Long = Long.MAX_VALUE): List<Song>? {
+        val owner = listener() ?: return null
+        return memo.get().takeIf { it.fresh(owner, maxAgeMillis) }?.songs
+    }
+
+    private fun Entry.fresh(listenerId: String, maxAgeMillis: Long): Boolean =
+        owner == listenerId && nowMillis() - at in 0L until maxAgeMillis
+
     suspend fun read(maxAgeMillis: Long): List<Song> {
         val owner = listener() ?: return emptyList()
-        fun Entry.fresh() = this.owner == owner && nowMillis() - at in 0L until maxAgeMillis
-        memo.get().takeIf { it.fresh() }?.let { return it.songs }
+        memo.get().takeIf { it.fresh(owner, maxAgeMillis) }?.let { return it.songs }
         return loading.withLock {
             while (owner == listener()) {
                 currentCoroutineContext().ensureActive()
                 val before = memo.get()
-                if (before.fresh()) return@withLock before.songs
+                if (before.fresh(owner, maxAgeMillis)) return@withLock before.songs
                 val songs = fetch()
                 currentCoroutineContext().ensureActive()
                 if (owner != listener()) break
