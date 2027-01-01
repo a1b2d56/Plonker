@@ -22,6 +22,33 @@ class LocalFolderStateTest {
         assertEquals(setOf("picked", "match"), state.selectedIds)
     }
 
+    @Test fun removingAnAlbumDoesNotUndoAnEarlierSongPick() {
+        val state = LocalFolderState()
+        val release = album("release", "a", "b")
+        state.select(song("a"))
+        state.select(release)
+        state.toggle(release)
+        assertEquals(setOf("a"), state.selectedIds)
+        assertEquals(emptySet<String>(), state.selectedGroups)
+        state.toggle(song("a"))
+        assertFalse(state.selecting)
+    }
+
+    @Test fun partialAlbumSelectionKeepsIndependentPicksAndOtherGroupsSeparate() {
+        val state = LocalFolderState()
+        val release = album("release", "a", "b", "c")
+        val second = album("second", "b", "d")
+        state.selectAll(listOf(song("extra")))
+        state.select(release)
+        state.select(second)
+        state.toggle(song("a"))
+        assertEquals(setOf("second"), state.selectedGroups)
+        state.toggle(second)
+        assertEquals(setOf("extra", "c"), state.selectedIds)
+        state.clear()
+        assertFalse(state.selecting)
+    }
+
     @Test fun deselectingAnAlbumKeepsTracksInOtherSelectedReleases() {
         val state = LocalFolderState()
         val first = album("first", "a", "b")

@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -200,20 +201,31 @@ enum class LocalFolderTab {
 class LocalFolderState {
     var tab by mutableStateOf(LocalFolderTab.SONGS)
 
-    var selectedIds by mutableStateOf<Set<String>>(emptySet())
-        private set
+    private var individualIds by mutableStateOf<Set<String>>(emptySet())
     private var groupMembers by mutableStateOf<Map<String, Set<String>>>(emptyMap())
+    val selectedIds: Set<String> by derivedStateOf {
+        if (groupMembers.isEmpty()) individualIds else buildSet {
+            addAll(individualIds)
+            groupMembers.values.forEach { addAll(it) }
+        }
+    }
     val selectedGroups: Set<String> get() = groupMembers.keys
     val selecting: Boolean get() = selectedIds.isNotEmpty()
 
     fun select(song: Song) {
-        selectedIds = selectedIds + song.videoId
+        individualIds = individualIds + song.videoId
     }
 
     fun toggle(song: Song) {
         if (song.videoId !in selectedIds) return select(song)
-        selectedIds = selectedIds - song.videoId
-        groupMembers = groupMembers.filterValues { song.videoId !in it }
+        val id = song.videoId
+        val intact = groupMembers.filterValues { id !in it }
+        // A partially selected album loses its checkmark. Keep its remaining
+        // songs unless another checked group already accounts for them.
+        val separate = if (intact.size == groupMembers.size) emptySet()
+            else selectedIds - intact.values.flatten().toSet()
+        individualIds = (individualIds + separate) - id
+        groupMembers = intact
     }
 
     fun select(group: LocalGroup) {
@@ -221,21 +233,21 @@ class LocalFolderState {
     }
 
     fun toggle(group: LocalGroup) {
-        val removed = groupMembers[group.browseId] ?: return select(group)
+        if (group.browseId !in groupMembers) return select(group)
         groupMembers = groupMembers - group.browseId
-        // A track can belong to two selected releases.
-        selectedIds = (selectedIds - removed) + groupMembers.values.flatten()
     }
 
     fun selectAll(songs: List<Song>, groups: List<LocalGroup> = emptyList()) {
-        selectedIds = selectedIds + songs.map { it.videoId }
-        groupMembers = groupMembers + groups.filter { it.type != BrowseType.OTHER }.associate { group ->
+        val added = groups.filter { it.type != BrowseType.OTHER }.associate { group ->
             group.browseId to group.songs.mapTo(HashSet()) { it.videoId }
         }
+        val grouped = added.values.flatten().toHashSet()
+        individualIds = individualIds + songs.mapNotNull { it.videoId.takeUnless(grouped::contains) }
+        groupMembers = groupMembers + added
     }
 
     fun clear() {
-        selectedIds = emptySet()
+        individualIds = emptySet()
         groupMembers = emptyMap()
     }
 }
