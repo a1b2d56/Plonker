@@ -52,6 +52,17 @@ class EmbeddedArtTest {
         byteArrayOf(0) + "$mime\u0000".toByteArray() + byteArrayOf(3) + "d\u0000".toByteArray() + art
 
     @Test
+    fun id3PrefersFrontCoverOverBackAndHandlesUtf16Descriptions() {
+        val back = byteArrayOf(0) + "image/jpeg\u0000".toByteArray() + byteArrayOf(4, 0) + jpeg
+        val front = byteArrayOf(2) + "image/png\u0000".toByteArray() + byteArrayOf(3) +
+            "A\u0100".toByteArray(Charsets.UTF_16BE) + byteArrayOf(0, 0) + png
+        val bytes = id3File(3, apicFrame(back, false), apicFrame(front, false))
+        assertTrue(EmbeddedArt.extract(MemReader(bytes))?.bytes?.contentEquals(png) == true)
+        val onlyBack = id3File(3, apicFrame(back, false))
+        assertTrue(EmbeddedArt.extract(MemReader(onlyBack))?.bytes?.contentEquals(jpeg) == true)
+    }
+
+    @Test
     fun `id3v23 apic extracts`() {
         val file = id3File(3, apicFrame(apicPayload("image/jpeg", jpeg), v24 = false)) + ByteArray(100)
         val pic = EmbeddedArt.extract(MemReader(file))
@@ -106,6 +117,28 @@ class EmbeddedArtTest {
     private fun flacPicturePayload(mime: String, art: ByteArray): ByteArray =
         u32be(3) + u32be(mime.length) + mime.toByteArray() + u32be(0) +
             ByteArray(16) + u32be(art.size) + art
+
+    @Test
+    fun flacReadsPastLongDescriptionsAndPrefersFrontArtwork() {
+        val desc = ByteArray(1024) { 65 }
+        val cover = u32be(3) + u32be(9) + "image/png".toByteArray() + u32be(desc.size) + desc +
+            ByteArray(16) + u32be(png.size) + png
+        val back = flacPicturePayload("image/jpeg", jpeg).also { it[3] = 4 }
+        val bytes = "fLaC".toByteArray() + flacBlock(6, back, false) + flacBlock(6, cover, true)
+        assertTrue(EmbeddedArt.extract(MemReader(bytes))?.bytes?.contentEquals(png) == true)
+    }
+
+    @Test
+    fun declaredPictureCannotReadPastItsBlockIntoTheMusic() {
+        val truncated = flacPicturePayload("image/png", png).dropLast(4).toByteArray()
+        val bytes = "fLaC".toByteArray() + flacBlock(6, truncated, true) + ByteArray(80)
+        assertNull(EmbeddedArt.extract(MemReader(bytes)))
+        val oversizedMime = u32be(3) + u32be(Int.MAX_VALUE) + ByteArray(48)
+        val oversizedDesc = u32be(3) + u32be(0) + u32be(Int.MAX_VALUE) + ByteArray(48)
+        for (bad in listOf(oversizedMime, oversizedDesc)) {
+            assertNull(EmbeddedArt.flacPicture(MemReader(bad), 0, bad.size))
+        }
+    }
 
     @Test
     fun `flac picture extracts`() {
@@ -212,6 +245,35 @@ class EmbeddedArtTest {
 
     private fun b64FlacPicture(mime: String, art: ByteArray): String =
         java.util.Base64.getEncoder().encodeToString(flacPicturePayload(mime, art))
+
+    @Test
+    fun opusCommentCanShareAPageOrSpanPages() {
+        val header = "OpusHead".toByteArray() + ByteArray(11)
+        val comment = vorbisCommentPacket(true, b64FlacPicture("image/png", png))
+        val page = oggPage(header + comment)
+        val shared = page.copyOfRange(0, 26) + byteArrayOf(2, header.size.toByte(), comment.size.toByte()) + header + comment
+        assertTrue(EmbeddedArt.extract(MemReader(shared))?.bytes?.contentEquals(png) == true)
+
+        val image = jpeg + ByteArray(400)
+        val tags = vorbisCommentPacket(true, b64FlacPicture("image/jpeg", image))
+        val part = oggPage(tags.copyOfRange(0, 255), seq = 1)
+        val first = part.copyOfRange(0, 26) + byteArrayOf(1, 255.toByte()) + tags.copyOfRange(0, 255)
+        val split = oggPage(header) + first + oggPage(tags.copyOfRange(255, tags.size), seq = 2, continued = true)
+        assertTrue(EmbeddedArt.extract(MemReader(split))?.bytes?.contentEquals(image) == true)
+    }
+
+    @Test
+    fun opusSkipsBrokenPicturesAndChoosesFrontCover() {
+        val back = flacPicturePayload("image/jpeg", jpeg).also { it[3] = 4 }
+        val fields = listOf("not-an-image", java.util.Base64.getEncoder().encodeToString(back), b64FlacPicture("image/png", png))
+        var packet = "OpusTags".toByteArray() + u32le(0) + u32le(fields.size)
+        for (encoded in fields) {
+            val field = "METADATA_BLOCK_PICTURE=$encoded".toByteArray()
+            packet += u32le(field.size) + field
+        }
+        val bytes = oggPage("OpusHead".toByteArray() + ByteArray(11)) + oggPage(packet, seq = 1)
+        assertTrue(EmbeddedArt.extract(MemReader(bytes))?.bytes?.contentEquals(png) == true)
+    }
 
     @Test
     fun `vorbis comment picture extracts`() {

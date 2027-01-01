@@ -13,7 +13,9 @@ package com.music.bitchord.data.remote
  */
 object EmbeddedArt {
 
-    data class Picture(val bytes: ByteArray, val mime: String)
+    data class Picture(val bytes: ByteArray, val mime: String, val frontCover: Boolean = false)
+
+    private const val FRONT_COVER = 3
 
     /**
      * Random access into the file. Backends serve HTTP ranges or share
@@ -97,9 +99,10 @@ object EmbeddedArt {
             pos = listOf(declared, declared - 4, 6, 10)
                 .firstOrNull { it in 0..tag.size && framesStart(tag, it, version) } ?: return null
         }
-        while (pos + 10 <= tag.size) {
-            val idLen = if (version == 2) 3 else 4
-            if (pos + idLen + 3 > tag.size) break
+        val headLen = if (version == 2) 6 else 10
+        val idLen = if (version == 2) 3 else 4
+        var fallback: Picture? = null
+        while (pos <= tag.size - headLen) {
             val id = tag.decodeToString(pos, pos + idLen)
             if (id.all { it == '\u0000' }) break
             val isPicture = (version == 2 && id == "PIC") || (version != 2 && id == "APIC")
@@ -110,24 +113,21 @@ object EmbeddedArt {
             } else {
                 u32(tag, pos + 4)
             }
-            val headLen = if (version == 2) 6 else 10
-            if (size <= 0 || pos + headLen + size > tag.size + 1 || !id.all { it.isLetterOrDigit() }) {
-                // Padding, or a frame this walk can't trust — either way the
-                // tag has nothing more to say from here.
-                if (!isPicture) break
-            }
-            if (isPicture && size > 0 && pos + headLen + size <= tag.size) {
+            if (size !in 1..(tag.size - pos - headLen) || !id.all { it.isLetterOrDigit() }) break
+            if (isPicture) {
                 val raw = tag.copyOfRange(pos + headLen, pos + headLen + size)
                 // Sizes count stored bytes, so frame boundaries stay exact and
                 // only the payload is de-unsynchronised — the other order
                 // drifts every frame after the first stuffed byte.
                 val payload = if (unsync) deunsync(raw) else raw
-                pictureFromApic(payload, version)?.let { return it }
-                return null
+                pictureFromApic(payload, version)?.let {
+                    if (it.frontCover) return it
+                    if (fallback == null) fallback = it
+                }
             }
             pos += headLen + size
         }
-        return null
+        return fallback
     }
 
     private fun framesStart(tag: ByteArray, at: Int, version: Int): Boolean {
@@ -152,14 +152,15 @@ object EmbeddedArt {
 
     private fun pictureFromApic(payload: ByteArray, version: Int): Picture? {
         if (payload.isEmpty()) return null
+        val width = if (payload[0].toInt() in 1..2) 2 else 1
         return if (version == 2) {
             // encoding(1) + format(3) + type(1) + description + data
             if (payload.size < 6) return null
             val format = payload.decodeToString(1, 4).uppercase()
+            if (format == "-->") return null
             val mime = if (format == "PNG") "image/png" else "image/jpeg"
-            var at = 5
-            at = skipNull(payload, at, 1) ?: return null
-            picture(payload.copyOfRange(at, payload.size), mime)
+            val at = skipNull(payload, 5, width) ?: return null
+            picture(payload.copyOfRange(at, payload.size), mime, payload[4].toInt())
         } else {
             var at = 1
             var mimeEnd = -1
@@ -173,10 +174,10 @@ object EmbeddedArt {
             val mime = payload.decodeToString(at, mimeEnd).ifBlank { null }
             at = mimeEnd + 1
             if (at >= payload.size) return null
-            at++ // picture type
-            val encoding = payload[0].toInt() and 0xFF
-            at = skipNull(payload, at, if (encoding == 1 || encoding == 2) 2 else 1) ?: return null
-            picture(payload.copyOfRange(at, payload.size), mime)
+            if (mime == "-->") return null
+            val type = payload[at++].toInt()
+            at = skipNull(payload, at, width) ?: return null
+            picture(payload.copyOfRange(at, payload.size), mime, type)
         }
     }
 
@@ -186,7 +187,7 @@ object EmbeddedArt {
             var zero = true
             for (k in 0 until width) if (payload[i + k] != 0.toByte()) { zero = false; break }
             if (zero) return i + width
-            i += if (width == 2 && payload[i] != 0.toByte()) 2 else 1
+            i += width
         }
         return null
     }
@@ -196,46 +197,50 @@ object EmbeddedArt {
     private fun flac(reader: Reader): Picture? {
         val cursor = Cursor(reader)
         cursor.seek(4)
-        var walked = 0L
-        while (true) {
+        var fallback: Picture? = null
+        while (cursor.position <= MAX_WALK_BYTES - 4) {
             val head = cursor.bytes(4)
-            if (head.size < 4) return null
+            if (head.size < 4) break
             val last = head[0].toInt() and 0x80 != 0
-            val type = head[0].toInt() and 0x7F
-            val length = u24(head, 1).toLong()
-            if (length < 0 || length > MAX_PICTURE_BYTES + 1024L) return null
-            walked += 4
-            if (walked > MAX_WALK_BYTES) return null
-            if (type == 6) {
-                return flacPicture(reader, cursor.position, length.toInt())
+            val length = u24(head, 1)
+            if (length < 0 || cursor.position + length > MAX_WALK_BYTES) break
+            if (head[0].toInt() and 0x7F == 6) {
+                flacPicture(reader, cursor.position, length)?.let {
+                    if (it.frontCover) return it
+                    if (fallback == null) fallback = it
+                }
             }
-            cursor.skip(length)
-            if (last) return null
+            if (last) break
+            cursor.skip(length.toLong())
         }
+        return fallback
     }
 
-    /** A PICTURE block body: metadata, then the image at a known extent. */
     internal fun flacPicture(reader: Reader, at: Long, length: Int): Picture? {
-        val head = reader.read(at, minOf(length, 64)).takeIf { it.size >= 8 } ?: return null
-        var pos = 0
-        fun u32at(): Int {
-            if (pos + 4 > head.size) return -1
-            return u32(head, pos).also { pos += 4 }
-        }
-        u32at() // picture type
-        val mimeLen = u32at().toInt()
-        if (mimeLen < 0 || pos + mimeLen > head.size) return null
-        val mime = head.decodeToString(pos, pos + mimeLen).ifBlank { null }
-        pos += mimeLen
-        val descLen = u32at().toInt()
-        if (descLen < 0 || pos + descLen + 20 > head.size) return null
-        pos += descLen + 16 // description, width, height, depth, colors
-        val dataLen = u32at()
-        if (dataLen <= 0 || dataLen > MAX_PICTURE_BYTES) return null
-        val dataAt = at + pos
-        val data = reader.read(dataAt, dataLen.toInt())
-        if (data.size != dataLen.toInt()) return null
-        return picture(data, mime)
+        if (at < 0 || at > reader.size || length > reader.size - at) return null
+        return readPictureBlock(length) { offset, count -> reader.read(at + offset, count) }
+    }
+
+    /** FLAC and Vorbis comments share a PICTURE payload. Skip large descriptions by offset. */
+    private inline fun readPictureBlock(length: Int, read: (Int, Int) -> ByteArray): Picture? {
+        if (length !in 32..MAX_WALK_BYTES) return null
+        val head = read(0, minOf(length, 64))
+        if (head.size < 8) return null
+        val type = u32(head, 0)
+        val mimeLen = u32(head, 4)
+        if (mimeLen !in 0..minOf(255, length - 32)) return null
+        val header = if (head.size >= 12 + mimeLen) head else read(0, 12 + mimeLen)
+        if (header.size < 12 + mimeLen) return null
+        val mime = header.decodeToString(8, 8 + mimeLen).ifBlank { null }
+        if (mime == "-->") return null
+        val descLen = u32(header, 8 + mimeLen)
+        if (descLen !in 0..(length - 32 - mimeLen)) return null
+        val start = 32 + mimeLen + descLen
+        val size = if (header.size >= start) u32(header, start - 4) else u32(read(start - 4, 4), 0)
+        if (size !in 1..minOf(MAX_PICTURE_BYTES, length - start)) return null
+        val data = if (start + size <= header.size) header.copyOfRange(start, start + size) else read(start, size)
+        if (data.size != size) return null
+        return picture(data, mime, type)
     }
 
     // ── MP4/M4A ───────────────────────────────────────────────────────────
@@ -317,11 +322,10 @@ object EmbeddedArt {
 
     private fun ogg(reader: Reader): Picture? {
         val cursor = Cursor(reader)
+        val pending = java.io.ByteArrayOutputStream()
+        var packets = 0
         var pages = 0
-        var packet = ByteArray(0)
-        var at = 0L
-        while (pages++ < 64) {
-            cursor.seek(at)
+        while (pages++ < 64 && cursor.position < MAX_WALK_BYTES) {
             val head = cursor.bytes(27)
             if (head.size < 27) return null
             if (!(head[0] == 'O'.code.toByte() && head[1] == 'g'.code.toByte() &&
@@ -337,24 +341,25 @@ object EmbeddedArt {
             for (b in table) bodyLen += b.toInt() and 0xFF
             val body = cursor.bytes(bodyLen)
             if (body.size < bodyLen) return null
-            packet = if (continued) packet + body else body
-            at = cursor.position
-            if (table.isNotEmpty() && table.last().toInt() and 0xFF < 255) {
-                // Packet ends here: comment packets name themselves up front.
-                if (packet.size > 7 && packet[0] == 0x03.toByte() &&
-                    packet[1] == 'v'.code.toByte() && packet[2] == 'o'.code.toByte()
-                ) {
-                    vorbisPicture(packet)?.let { return it }
-                    return null
+            if (continued != (pending.size() > 0)) return null
+            // A page can finish one packet and start the next. A 255-byte segment
+            // keeps its packet open, including when it is last on the page.
+            var offset = 0
+            for (segment in table) {
+                val size = segment.toInt() and 0xFF
+                pending.write(body, offset, size)
+                offset += size
+                if (size == 255) continue
+                val packet = pending.toByteArray()
+                pending.reset()
+                if (packet.size >= 7 && packet.decodeToString(0, 7) == "\u0003vorbis") {
+                    return vorbisPicture(packet)
                 }
-                if (packet.size > 8 && packet.copyOfRange(0, 8).decodeToString() == "OpusTags") {
-                    vorbisPicture(packet, opus = true)?.let { return it }
-                    return null
+                if (packet.size >= 8 && packet.decodeToString(0, 8) == "OpusTags") {
+                    return vorbisPicture(packet, opus = true)
                 }
-                packet = ByteArray(0)
-                if (pages > 4) return null
+                if (++packets >= 4) return null
             }
-            if (cursor.position - 0 > MAX_WALK_BYTES) return null
         }
         return null
     }
@@ -376,9 +381,10 @@ object EmbeddedArt {
         pos += vendorLen.toInt()
         val count = u32le()
         if (count < 0 || count > 10_000) return null
+        var fallback: Picture? = null
         repeat(count.toInt()) {
             val len = u32le()
-            if (len < 0 || pos + len > packet.size) return null
+            if (len < 0 || pos + len > packet.size) return fallback
             val field = packet.decodeToString(pos, (pos + len).toInt())
             pos += len.toInt()
             if (field.startsWith("METADATA_BLOCK_PICTURE=", ignoreCase = true)) {
@@ -386,31 +392,14 @@ object EmbeddedArt {
                     java.util.Base64.getMimeDecoder()
                         .decode(field.substringAfter('='))
                 }.getOrNull() ?: return@repeat
-                // A FLAC PICTURE struct without the 4-byte block header.
-                return flacPictureBytes(payload)
+                val image = readPictureBlock(payload.size) { offset, size ->
+                    payload.copyOfRange(offset, offset + size)
+                } ?: return@repeat
+                if (image.frontCover) return image
+                if (fallback == null) fallback = image
             }
         }
-        return null
-    }
-
-    private fun flacPictureBytes(payload: ByteArray): Picture? {
-        if (payload.size < 32) return null
-        var pos = 0
-        fun u32be(): Int {
-            if (pos + 4 > payload.size) return -1
-            return u32(payload, pos).also { pos += 4 }
-        }
-        u32be()
-        val mimeLen = u32be().toInt()
-        if (mimeLen < 0 || pos + mimeLen > payload.size) return null
-        val mime = payload.decodeToString(pos, pos + mimeLen).ifBlank { null }
-        pos += mimeLen
-        val descLen = u32be().toInt()
-        if (descLen < 0 || pos + descLen + 20 > payload.size) return null
-        pos += descLen + 16
-        val dataLen = u32be()
-        if (dataLen <= 0 || dataLen > MAX_PICTURE_BYTES || pos + dataLen > payload.size) return null
-        return picture(payload.copyOfRange(pos, (pos + dataLen).toInt()), mime)
+        return fallback
     }
 
     // ── Small byte readers ────────────────────────────────────────────────
@@ -451,9 +440,9 @@ object EmbeddedArt {
         return v
     }
 
-    private fun picture(bytes: ByteArray, mime: String?): Picture? {
+    private fun picture(bytes: ByteArray, mime: String?, type: Int = 0): Picture? {
         if (bytes.isEmpty() || bytes.size > MAX_PICTURE_BYTES) return null
-        return Picture(bytes, mime?.takeIf { it.isNotBlank() } ?: sniffMime(bytes) ?: "image/jpeg")
+        return Picture(bytes, mime?.takeIf { it.isNotBlank() } ?: sniffMime(bytes) ?: "image/jpeg", type == FRONT_COVER)
     }
 
     private fun sniffMime(bytes: ByteArray): String? {
