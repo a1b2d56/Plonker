@@ -1412,7 +1412,8 @@
     <string name="artist_signatures_unconfigured">未設定 — APIのURLを設定するにはタップしてください</string>
     <string name="artist_signatures_test_failed">そのURLでAPIに到達できませんでした</string>
     <string name="search_source_addons">アドオン</string>
-    <string name="search_addons_none">有効なアドオンがありません。設定 → ソースで追加してください。</string>
+    <string name="search_addons_none">利用できる音楽ソースがありません。設定 → ソースを確認してください。</string>
+    <string name="search_addons_failed">音楽ソースに接続できませんでした。</string>
     <string name="app_icon">アプリアイコン</string>
     <string name="app_icon_default">デフォルト</string>
     <string name="show_queue_history">キューの履歴を表示</string>
