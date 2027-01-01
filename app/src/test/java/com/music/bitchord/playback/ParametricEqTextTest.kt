@@ -58,7 +58,34 @@ class ParametricEqTextTest {
 
         val reparsed = ParametricEqText.parse(formatted)
         assertNotNull(reparsed)
-        assertEquals(7, reparsed!!.bands.size)
+        assertEquals(originalBands, reparsed!!.bands)
+    }
+
+    @Test
+    fun exportingAndImportingAgainPreservesPreciseGainsWithoutDrift() {
+        val original = listOf(-12f, 11.75f, -0.00001f, 5.125f, 0f, -7.875f, 12f)
+        var gains = original
+        repeat(3) { gains = ParametricEqText.parse(ParametricEqText.format(gains))!!.bands }
+        assertEquals(original, gains)
+    }
+
+    @Test
+    fun nonStandardProfilesStillUseTheEnabledFiltersOnly() {
+        val profile = ParametricEqText.format(List(7) { 2f }).replace("ON PK", "OFF PK")
+        val result = ParametricEqText.parse(profile)!!
+        assertTrue(result.bands[3] < 0.01f)
+        assertTrue(result.bands[0] > 1.9f)
+    }
+
+    @Test
+    fun rejectsNonFiniteAndInvalidProfileData() {
+        assertNull(ParametricEqText.parse("GraphicEQ: 60 NaN; 500 Infinity"))
+        assertNull(ParametricEqText.parse("Filter 1: ON PK Fc -1 Hz Gain 6 dB Q 1.41"))
+        assertNull(ParametricEqText.parse("Filter 1: ON PK Fc 100 Hz Gain NaN dB Q 1.41"))
+        assertNull(ParametricEqText.parse("Filter 1: ON PK Fc 100 Hz Gain 6 dB Q 0"))
+        assertNull(ParametricEqText.parse(sampleApoText + '\u0000'))
+        assertNull(ParametricEqText.parse(sampleApoText + " ".repeat(ParametricEqText.MAX_PROFILE_CHARS)))
+        assertEquals(4f, ParametricEqText.parse("\uFEFF$sampleGraphicEqText")!!.bands.first(), 0.01f)
     }
 
     @Test
