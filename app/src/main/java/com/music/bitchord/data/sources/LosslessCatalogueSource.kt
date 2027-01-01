@@ -95,9 +95,11 @@ internal class LosslessCatalogueSource(
         val id = text("id")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
         val title = text("title") ?: text("name") ?: return null
         val version = text("version")?.takeUnless { title.contains(it, ignoreCase = true) }
-        val artist = (get("performer").credit() ?: get("ar").credit() ?: get("artists").credit()
-            ?: get("artist").credit()) ?: return null
         val album = get("album") ?: get("al")
+        val release = album as? JsonObject
+        val artist = get("performer").credit() ?: get("ar").credit() ?: get("artists").credit()
+            ?: get("artist").credit() ?: get("artistNames").credit()
+            ?: release?.get("performer").credit() ?: release?.get("artist").credit() ?: return null
         val ms = (text("dt") ?: text("duration_ms") ?: text("durationMs"))?.toLongOrNull()
         val duration = (text("duration") ?: text("durationSeconds"))?.toLongOrNull()
         val seconds = when {
@@ -112,10 +114,14 @@ internal class LosslessCatalogueSource(
             videoId = SourceRegistry.trackKey(configId, "$id:$seconds"),
             title = if (version == null) title else "$title ($version)",
             artist = artist,
-            thumbnailUrl = null,
+            thumbnailUrl = release?.coverArt(),
             albumName = album.credit(),
             durationText = "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60),
-            isExplicit = text("parental_warning")?.toBooleanStrictOrNull(),
+            isExplicit = when (text("parental_warning") ?: text("explicit")) {
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> null
+            },
             sourceQuality = "LOSSLESS",
         )
     }
@@ -123,10 +129,27 @@ internal class LosslessCatalogueSource(
     private fun JsonObject.text(key: String) =
         (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
+    private fun JsonObject.coverArt(): String? {
+        val image = get("image") as? JsonObject
+        val candidates = if (qobuz) {
+            listOf(image?.text("large"), image?.text("medium"), image?.text("small"), image?.text("thumbnail"))
+        } else {
+            listOf(text("picUrl"), text("blurPicUrl"))
+        }
+        for (candidate in candidates) {
+            val url = mediaUrl(candidate ?: continue) ?: continue
+            val extension = url.encodedPath.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (extension !in setOf("jpg", "jpeg", "webp", "png")) continue
+            // Only persist static cover paths. Transient URL parameters stay out of saved queues.
+            return url.newBuilder().query(null).build().toString()
+        }
+        return null
+    }
+
     private fun JsonElement?.credit(): String? = when (this) {
         is JsonObject -> text("name") ?: text("title")
         is JsonArray -> mapNotNull { (it as? JsonObject)?.text("name") ?: (it as? JsonPrimitive)?.contentOrNull }
-            .filter { it.isNotBlank() }.distinct().joinToString(", ").ifBlank { null }
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ").ifBlank { null }
         is JsonPrimitive -> contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         else -> null
     }

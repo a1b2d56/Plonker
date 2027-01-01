@@ -35,6 +35,42 @@ class LosslessCatalogueSourceTest {
         }.array()
 
     @Test
+    fun catalogueRowsUseAlbumCreditsAndTrustedCoverArt() = runTest {
+        val q = LosslessCatalogueSource(qobuz) { _, _ ->
+            """{"items":[
+                {"id":1,"title":"Night","duration":200,"parental_warning":1,"album":{"performer":{"name":"Singer"},
+                "image":{"large":"https://static.qobuz.com/cover.jpg?temporary=1"}}},
+                {"id":2,"title":"Morning","duration":201,"artistNames":["One","Two"],
+                "album":{"artist":{"name":"Compilation"},"image":{"large":"https://invalid.example/a.jpg",
+                "small":"https://static.qobuz.com/small.jpg"}}}
+            ]}""".toByteArray()
+        }
+        val results = q.search("x")
+        assertEquals(listOf("Singer", "One, Two"), results.map { it.artist })
+        assertEquals(true, results[0].isExplicit)
+        assertEquals("https://static.qobuz.com/cover.jpg", results[0].thumbnailUrl)
+        assertEquals("https://static.qobuz.com/small.jpg", results[1].thumbnailUrl)
+
+        val n = LosslessCatalogueSource(netease) { _, _ ->
+            """{"result":{"songs":[{"id":4,"name":"Song","dt":220000,"ar":[{"name":"A"}],
+                "al":{"picUrl":"http://p1.music.126.net/art.jpg"}}]}}""".toByteArray()
+        }
+        assertEquals("https://p1.music.126.net/art.jpg", n.search("song").single().thumbnailUrl)
+    }
+
+    @Test
+    fun missingOrUntrustedCoverArtNeverDropsATrack() = runTest {
+        for (bad in listOf("file:///path.jpg", "https://unrelated.example/cover.jpg",
+            "https://user@static.qobuz.com/a.jpg", "https://static.qobuz.com/audio.flac")) {
+            val source = LosslessCatalogueSource(qobuz) { _, _ ->
+                """{"items":[{"id":1,"title":"Night","duration":200,"artist":"A",
+                    "album":{"image":{"large":"$bad"}}}]}""".toByteArray()
+            }
+            assertNull(source.search("x").single().thumbnailUrl)
+        }
+    }
+
+    @Test
     fun qobuzNormalizesRowsAndRequestsCdIfHiResIsMissing() = runTest {
         val tiers = mutableListOf<String?>()
         val source = LosslessCatalogueSource(qobuz) { url, probe ->
