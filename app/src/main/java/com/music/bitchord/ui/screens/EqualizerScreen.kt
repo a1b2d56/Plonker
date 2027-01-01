@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.icons.SfIcons
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -16,8 +17,8 @@ import com.music.bitchord.ui.components.AlertAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.AlertScaffold
 import com.music.bitchord.ui.components.MornyeDialogOverlay
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import com.music.bitchord.playback.ParametricEqText
@@ -94,6 +95,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -137,7 +140,8 @@ fun EqualizerScreen(
     val headphone by AppSettings.equalizerHeadphone.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
     var importDialogOpen by remember { mutableStateOf(false) }
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
 
     var selectedCenterTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     val haptics = rememberHaptics()
@@ -292,16 +296,21 @@ fun EqualizerScreen(
                                 title = stringResource(R.string.equalizer_export),
                                 onClick = {
                                     val exported = ParametricEqText.format(bands)
-                                    clipboardManager.setText(AnnotatedString(exported))
-                                    // From Android 13 the system confirms a copy itself.
-                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                        Toast.makeText(context, R.string.equalizer_export_copied, Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        try {
+                                            clipboard.setClipEntry(ClipData.newPlainText("EQ", exported).toClipEntry())
+                                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                                Toast.makeText(context, R.string.equalizer_export_copied, Toast.LENGTH_SHORT).show()
+                                            }
+                                        } catch (_: SecurityException) {
+                                            // Sharing is still available when clipboard access is restricted.
+                                        }
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, exported)
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.equalizer_export)))
                                     }
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, exported)
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.equalizer_export)))
                                 },
                                 enabled = enabled,
                             )
@@ -371,13 +380,7 @@ fun EqualizerScreen(
         ) {
             ImportEqualizerDialog(
                 onDismiss = { importDialogOpen = false },
-                onImport = { text ->
-                    val parsed = ParametricEqText.parse(text)
-                    if (parsed != null) {
-                        AppSettings.setEqualizerBands(parsed.bands)
-                        true
-                    } else false
-                },
+                onImport = { gains -> if (importDialogOpen) AppSettings.setEqualizerBands(gains) },
             )
         }
 
@@ -1066,7 +1069,7 @@ private const val BALANCE_DETENT = 0.04f
  * A typed gain: "3.5", or "3,5" from the decimal keyboards that offer a comma
  * (de, fr, es, it, pl, pt), which is also how the band labels write it there.
  */
-private fun parseGain(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()
+private fun parseGain(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()?.takeIf(Float::isFinite)
 
 @Composable
 private fun DirectGainDialog(
@@ -1137,9 +1140,6 @@ private fun DirectGainDialog(
     }
 }
 
-/** The most an imported profile may run to. AutoEQ's own are about a kilobyte. */
-private const val MAX_PROFILE_CHARS = 256 * 1024
-
 /** The text of a picked profile file; null when it can't be read, or isn't text. */
 private fun readProfileText(context: Context, uri: Uri): String? {
     return try {
@@ -1150,9 +1150,9 @@ private fun readProfileText(context: Context, uri: Uri): String? {
                 val read = reader.read(buffer)
                 if (read < 0) break
                 out.appendRange(buffer, 0, read)
-                if (out.length > MAX_PROFILE_CHARS) return null
+                if (out.length > ParametricEqText.MAX_PROFILE_CHARS) return null
             }
-            out.toString().takeUnless { '\u0000' in it }
+            out.toString()
         }
     } catch (_: Exception) {
         null
@@ -1162,29 +1162,36 @@ private fun readProfileText(context: Context, uri: Uri): String? {
 @Composable
 private fun ImportEqualizerDialog(
     onDismiss: () -> Unit,
-    onImport: (String) -> Boolean,
+    onImport: (List<Float>) -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val context = LocalContext.current
 
     val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Job?>(null) }
+
+    // A late file or clipboard read must never replace a newer edit.
+    fun loadProfile(read: suspend () -> CharSequence?) {
+        pending?.cancel()
+        pending = scope.launch {
+            val value = read()
+            if (!isActive) return@launch
+            if (value != null && ParametricEqText.acceptsText(value)) {
+                text = value.toString()
+                error = false
+            } else {
+                error = true
+            }
+        }
+    }
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                // Off the main thread, and a file that can't be read, or isn't
-                // a profile's worth of text, says so rather than doing nothing.
-                val content = withContext(Dispatchers.IO) { readProfileText(context, uri) }
-                if (content != null) {
-                    text = content
-                    error = false
-                } else {
-                    error = true
-                }
-            }
+            loadProfile { withContext(Dispatchers.IO) { readProfileText(context, uri) } }
         }
     }
 
@@ -1205,9 +1212,12 @@ private fun ImportEqualizerDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        clipboardManager.getText()?.text?.let { clipText ->
-                            text = clipText
-                            error = false
+                        loadProfile {
+                            try {
+                                clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+                            } catch (_: SecurityException) {
+                                null
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -1228,8 +1238,9 @@ private fun ImportEqualizerDialog(
             OutlinedTextField(
                 value = text,
                 onValueChange = {
-                    text = it
-                    error = false
+                    pending?.cancel()
+                    error = it.length > ParametricEqText.MAX_PROFILE_CHARS || '\u0000' in it
+                    if (!error) text = it
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1245,12 +1256,18 @@ private fun ImportEqualizerDialog(
         AlertAction(
             label = stringResource(R.string.equalizer_import_apply),
             emphasised = true,
-            enabled = text.isNotBlank(),
+            enabled = !error && text.isNotBlank(),
             onClick = {
-                if (onImport(text)) {
-                    onDismiss()
-                } else {
-                    error = true
+                pending?.cancel()
+                val input = text
+                pending = scope.launch {
+                    val profile = withContext(Dispatchers.Default) { ParametricEqText.parse(input) }
+                    if (profile == null) {
+                        error = true
+                    } else {
+                        onImport(profile.bands)
+                        onDismiss()
+                    }
                 }
             },
         )
