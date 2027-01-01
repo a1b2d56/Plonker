@@ -66,7 +66,6 @@ internal fun parsePlaylistFile(content: String, filename: String?, fallbackTitle
 private val titleKeys = setOf("title", "track", "trackname", "tracktitle", "song", "songname")
 private val linkKeys = setOf("youtubeurl", "youtubemusicurl", "youtubelink", "videoid", "youtubeid", "url", "link", "trackurl")
 private fun headerKey(value: String) = value.lowercase().filter { it in 'a'..'z' }
-private val videoIdPattern = Regex("[a-zA-Z0-9_-]{11}")
 private const val CSV_HEADER = "Track,Artist,Album,Duration,YouTube URL,Explicit"
 
 private fun parseCsv(text: String, delimiter: Char, name: String): PlaylistFile? {
@@ -94,10 +93,7 @@ private fun parseCsv(text: String, delimiter: Char, name: String): PlaylistFile?
         }
         val id = links.firstNotNullOfOrNull { index ->
             val value = cell(index)
-            val candidate = if (fields[index].endsWith("id")) value
-                else if (value.startsWith("http", true)) playlistTrackId(value)?.takeUnless { it == value }
-                else null
-            candidate?.takeIf(videoIdPattern::matches)
+            if (fields[index].endsWith("id") || value.startsWith("http", true)) youtubeTrackId(value) else null
         }
         val title = cell(titleIndex)
         val artist = cell(artistIndex)

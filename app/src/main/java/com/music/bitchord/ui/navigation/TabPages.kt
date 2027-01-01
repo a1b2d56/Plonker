@@ -67,6 +67,7 @@ import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.QueueSource
+import com.music.bitchord.recognition.RecognitionHistoryEntry
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.SearchSource
 import com.music.bitchord.ui.components.BrowseTarget
@@ -109,6 +110,7 @@ import kotlinx.coroutines.withContext
 /** What the tabs reach that lives with the app: playback, menus, sheets. */
 class TabActions(
     val shelfSong: (ShelfItem) -> Song?,
+    val playRecognition: (RecognitionHistoryEntry) -> Unit,
     val playRadio: (Song, QueueSource) -> Unit,
     val playFrom: (List<Song>, Int, QueueSource) -> Unit,
     val onShelfLongPress: (ShelfItem) -> Unit,
@@ -574,30 +576,10 @@ fun SearchTab(
     val context = LocalContext.current
     val searchLabel = stringResource(R.string.search)
     var showRecognitionHistory by rememberSaveable { mutableStateOf(false) }
-    val recognitionHistoryLabel = stringResource(R.string.recognition_history_source)
-
     if (showRecognitionHistory) {
         RecognitionHistorySheet(
             onDismiss = { showRecognitionHistory = false },
-            onPlay = { entry ->
-                val videoId = entry.videoId
-                if (videoId != null) {
-                    // Shazam linked the video: play it, with a station behind it.
-                    actions.playRadio(
-                        Song(
-                            videoId = videoId,
-                            title = entry.title,
-                            artist = entry.artist,
-                            thumbnailUrl = entry.artworkUrl,
-                        ),
-                        QueueSource(recognitionHistoryLabel, PlaybackSourceType.SEARCH),
-                    )
-                } else {
-                    // No video to go on, so find it the way a fresh match is found.
-                    viewModel.onQueryChange("${entry.title} ${entry.artist}")
-                    viewModel.submitSearch()
-                }
-            },
+            onPlay = actions.playRecognition,
         )
     }
 

@@ -4,10 +4,8 @@
  */
 package com.music.bitchord.recognition
 
-// import RecognitionResult
-// import ShazamRequestJson
-// import ShazamResponseJson
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.spotify.youtubeTrackId
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -361,13 +359,10 @@ object Shazam {
             it?.caption?.contains("spotify", ignoreCase = true) == true
         }
 
-        val youtubeAction = track.hub?.options?.find {
-            it?.type?.contains("video", ignoreCase = true) == true
-        }?.actions?.firstOrNull()
-        
-        val youtubeVideoId = youtubeAction?.uri?.let { uri ->
-            uri.substringAfterLast("v=", "").takeIf { it.isNotEmpty() }
-                ?: uri.substringAfterLast("/", "").takeIf { it.isNotEmpty() && it.length == 11 }
+        val youtubeVideoId = track.hub?.options?.firstNotNullOfOrNull { option ->
+            if (option?.type?.contains("video", ignoreCase = true) == true) {
+                option.actions?.firstNotNullOfOrNull { youtubeTrackId(it?.uri) }
+            } else null
         }
 
         return RecognitionResult(

@@ -26,3 +26,8 @@ internal fun playlistTrackId(location: String): String? {
 }
 
 internal val playlistIdPattern = Regex("[A-Za-z0-9_-]+")
+internal val videoIdPattern = Regex("[a-zA-Z0-9_-]{11}")
+
+/** A real YouTube id or a supported track link, never an arbitrary stream URL. */
+internal fun youtubeTrackId(value: String?): String? =
+    value?.trim()?.let(::playlistTrackId)?.takeIf(videoIdPattern::matches)

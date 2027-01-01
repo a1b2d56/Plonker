@@ -2245,37 +2245,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The song an identified track is on YouTube Music: the video Shazam
-     * linked when it linked one, otherwise the first song a search for its
-     * title and artist finds. [onResult] gets null when neither does.
+     * A missing identification needs song results even if the last search
+     * was for artists, playlists or a different catalogue.
      */
-    fun findRecognised(
-        result: com.music.bitchord.recognition.RecognitionResult,
-        onResult: (Song?) -> Unit,
-    ) {
-        viewModelScope.launch {
-            val linked = result.youtubeVideoId?.takeIf { it.isNotBlank() }
-            val song = if (linked != null) {
-                Song(
-                    videoId = linked,
-                    title = result.title,
-                    artist = result.artist,
-                    thumbnailUrl = result.coverArtHqUrl ?: result.coverArtUrl,
-                )
-            } else {
-                YtMusicRepository.searchPage("${result.title} ${result.artist}", SearchFilter.SONGS)
-                    .getOrNull()
-                    ?.rows
-                    ?.firstNotNullOfOrNull { row ->
-                        when (row) {
-                            is SearchResult.TopTrack -> row.song
-                            is SearchResult.Track -> row.song
-                            else -> null
-                        }
-                    }
-            }
-            onResult(song)
-        }
+    fun searchForSong(term: String) {
+        _filter.value = SearchFilter.SONGS
+        searchFor(term)
     }
 
     private fun searchHistoryAllowed() = _signedIn.value && !AppSettings.pauseSearchHistory.value

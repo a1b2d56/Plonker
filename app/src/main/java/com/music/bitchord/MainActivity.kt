@@ -198,6 +198,9 @@ import com.music.bitchord.playback.VersionSwitcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import com.music.bitchord.playback.QueueShuffle
 import com.music.bitchord.playback.QueueSource
+import com.music.bitchord.recognition.RecognitionHistoryEntry
+import com.music.bitchord.recognition.resolveSong
+import com.music.bitchord.recognition.searchText
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.playback.autoplayEnabledFor
 import com.music.bitchord.playback.autoplaySectionStart
@@ -2645,9 +2648,32 @@ private fun BitChordApp(
     // so they can never disagree about what is on top.
     val canGoBack = navigator.entries.isNotEmpty() || detailStack.isNotEmpty() ||
         selectedMoodGenre != null || selectedTab != TAB_HOME
+    val recognitionLabel = stringResource(R.string.recognition_history_source)
+    fun useRecognition(entry: RecognitionHistoryEntry, queueOnly: Boolean) {
+        val request = if (queueOnly) null else playRequests.begin()
+        val previousQuery = viewModel.query.value
+        val previousTab = selectedTab
+        scope.launch {
+            val song = withContext(Dispatchers.Default) {
+                entry.resolveSong { term ->
+                    YtMusicRepository.searchPage(term, SearchFilter.SONGS).getOrNull()?.rows.orEmpty()
+                }
+            }
+            if (request != null && !playRequests.isCurrent(request)) return@launch
+            when {
+                song != null && queueOnly -> addToQueue(song)
+                song != null -> playRadio(song, QueueSource(recognitionLabel, PlaybackSourceType.SEARCH))
+                selectedTab == previousTab && viewModel.query.value == previousQuery && entry.searchText.isNotBlank() -> {
+                    selectedTab = TAB_SEARCH
+                    viewModel.searchForSong(entry.searchText)
+                }
+            }
+        }
+    }
     // What the four tab pages reach that lives here — see [TabActions].
     val tabActions = TabActions(
         shelfSong = shelfSong,
+        playRecognition = { useRecognition(it, queueOnly = false) },
         playRadio = playRadio,
         playFrom = { songs, index, source -> playFrom(songs, index, source) },
         onShelfLongPress = onShelfLongPress,
@@ -2682,28 +2708,13 @@ private fun BitChordApp(
     }
 
     if (showRecognitionSheet) {
-        // What both buttons fall back to when the song can't be found to
-        // play: the search a listener would have typed themselves.
-        val searchForRecognised: (com.music.bitchord.recognition.RecognitionResult) -> Unit = { result ->
-            selectedTab = TAB_SEARCH
-            viewModel.onQueryChange("${result.title} ${result.artist}")
-            viewModel.submitSearch()
-        }
         RecognitionSheet(
             onDismiss = { showRecognitionSheet = false },
             onPlaySong = { result ->
-                viewModel.findRecognised(result) { song ->
-                    if (song != null) {
-                        playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
-                    } else {
-                        searchForRecognised(result)
-                    }
-                }
+                useRecognition(RecognitionHistoryEntry.from(result, System.currentTimeMillis()), queueOnly = false)
             },
             onQueueSong = { result ->
-                viewModel.findRecognised(result) { song ->
-                    if (song != null) addToQueue(song) else searchForRecognised(result)
-                }
+                useRecognition(RecognitionHistoryEntry.from(result, System.currentTimeMillis()), queueOnly = true)
             },
         )
     }
