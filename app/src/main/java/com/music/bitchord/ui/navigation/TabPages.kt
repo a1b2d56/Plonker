@@ -56,7 +56,9 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutExplicit
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.withoutExplicitResults
+import com.music.bitchord.data.model.withoutExplicitSongs
 import com.music.bitchord.data.model.withoutAiChannelResults
+import com.music.bitchord.data.model.withoutAiChannelSongs
 import com.music.bitchord.data.model.withoutAiChannels
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
@@ -555,7 +557,14 @@ fun SearchTab(
     val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
-    val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
+    val addonPage by viewModel.addonResults.collectAsStateWithLifecycle()
+    val addonResults = remember(addonPage, hideExplicit, aiChannels, recommendationVersion) {
+        val page = addonPage as? UiState.Success ?: return@remember addonPage
+        var songs = page.data
+        if (hideExplicit) songs = songs.withoutExplicitSongs()
+        aiChannels?.let { songs = songs.withoutAiChannelSongs(it) }
+        UiState.Success(RecommendationFilter.filterSongs(songs))
+    }
     val context = LocalContext.current
     val searchLabel = stringResource(R.string.search)
     var showRecognitionHistory by rememberSaveable { mutableStateOf(false) }

@@ -111,7 +111,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.job
-import com.music.bitchord.data.sources.AddonSource
+import com.music.bitchord.data.sources.AddonSearch
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SourceResolver
@@ -2272,46 +2272,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Asks every enabled addon for [q] in parallel. A slow or failing addon
-     * only costs its own rows; the list is the rest of them, round-robin so
-     * no single catalogue buries the others.
-     */
     private fun runAddonSearch(q: String) {
         resetSearch()
-        SearchHistory.recordAddonQuery(q)
         _searchScrollReset.value += 1
-        // Every enabled addon, including ones the connection's quality setting
-        // skips for playback: their rows are still worth seeing, and the
-        // search page dims them and says why on a tap — see `isBlocked` there.
-        val addons = SourceRegistry.active().filterIsInstance<AddonSource>()
-        if (addons.isEmpty()) {
+        // Search includes catalogues above the playback quality cap. The page
+        // dims those rows and explains the current cap when tapped.
+        val sources = AddonSearch.catalogues(SourceRegistry.active())
+        if (sources.isEmpty()) {
             _addonResults.value = UiState.Error(text(R.string.search_addons_none))
             return
         }
+        SearchHistory.recordAddonQuery(q)
         _addonResults.value = UiState.Loading
         addonSearchJob = viewModelScope.launch {
-            val perAddon = coroutineScope {
-                addons.map { addon ->
-                    async {
-                        withTimeoutOrNull(ADDON_SEARCH_TIMEOUT_MS) {
-                            try {
-                                addon.search(q, limit = ADDON_SEARCH_LIMIT)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        } ?: emptyList()
-                    }
-                }.map { it.await() }
+            AddonSearch.results(sources, q).collect { songs ->
+                ensureActive()
+                _addonResults.value = UiState.Success(songs)
             }
             ensureActive()
-            val merged = buildList {
-                val longest = perAddon.maxOfOrNull { it.size } ?: 0
-                for (i in 0 until longest) perAddon.forEach { rows -> rows.getOrNull(i)?.let(::add) }
+            if (_addonResults.value is UiState.Loading) {
+                _addonResults.value = UiState.Error(text(R.string.search_addons_failed))
             }
-            _addonResults.value = UiState.Success(merged)
         }
     }
 
@@ -2507,10 +2488,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** Today's Top Picks row, kept so the next launch paints it before any request. */
         private const val TOP_PICKS_FILE = "top_picks_v4.json"
-
-        /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
-        private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
-        private const val ADDON_SEARCH_LIMIT = 20
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
