@@ -93,22 +93,17 @@ internal fun lrcRows(lrc: String, isLead: (String) -> Boolean): List<LrcRow> {
     return rows
 }
 
-/**
- * Attaches [bodies] from `[bg:…]` rows as this line's [LyricLine.background],
- * merging multiple rows into one backing line.
- */
-internal fun LyricLine.withBackgroundRows(bodies: List<String>): LyricLine =
-    bodies.fold(this) { line, body ->
-        val backing = LrcLib.backgroundLine(body, line.timeMs) ?: return@fold line
-        val merged = line.background?.let { earlier ->
-            LyricLine(
-                timeMs = minOf(earlier.timeMs, backing.timeMs),
-                text = earlier.text + " " + backing.text,
-                words = if (earlier.isWordSynced && backing.isWordSynced) earlier.words + backing.words else emptyList(),
-            )
-        } ?: backing
-        line.copy(background = merged)
-    }
+/** Parse and merge the backing rows once, even for a repeated lead. */
+internal fun LrcRow.backingLine(leadMs: Long): LyricLine? {
+    if (backgrounds.isEmpty()) return null
+    val lines = backgrounds.mapNotNull { LrcLib.backgroundLine(it, leadMs) }
+    if (lines.size <= 1) return lines.firstOrNull()
+    return LyricLine(
+        timeMs = lines.minOf { it.timeMs },
+        text = lines.joinToString(" ") { it.text },
+        words = if (lines.all { it.isWordSynced }) lines.flatMap { it.words } else emptyList(),
+    )
+}
 
 private val BACKGROUND_TAG = Regex("""^\s*\[bg:(.*)]\s*$""", RegexOption.IGNORE_CASE)
 

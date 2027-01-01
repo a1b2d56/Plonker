@@ -20,6 +20,35 @@ import org.junit.Test
 class ProviderLyricsTest {
 
     @Test
+    fun mixedPrecisionKeepsPlainLinesAndTimesTheLastSyllableUntilTheNextLine() {
+        val raw = "[00:01]first\n[00:02.00]<00:02.00>second <00:02.3>th<00:02.55>ird\n[00:03]fourth"
+        val lines = ProviderLyrics.parse(raw)!!.filterNot { it.isGap }
+        assertEquals(listOf("first", "second third", "fourth"), lines.map { it.text })
+        assertEquals(3000L, lines[1].words.last().endMs)
+        assertEquals(3000L, lines[1].words.last().syllables.last().endMs)
+    }
+
+    @Test
+    fun enhancedRepeatsMoveWordsAndKeepTimedBackingOnItsOwnOccurrence() {
+        val raw = "[00:01.00][00:11.00]<00:01.10>first <00:01.4>second<00:01.8>\n[bg:<00:11.5>echo<00:11.9>]"
+        val lines = EnhancedLrc.parse(raw).filterNot { it.isGap }
+        assertEquals(listOf(1000L, 11000L), lines.map { it.timeMs })
+        assertEquals(listOf(null, "echo"), lines.map { it.background?.text })
+        assertEquals(11100L, lines.last().words.first().startMs)
+        assertEquals(11800L, lines.last().words.last().endMs)
+    }
+
+    @Test
+    fun untimedBackgroundRowsFollowEachRepeat() {
+        val raw = "[00:01][00:12]<00:01.1>line<00:01.5>\n[bg:one]\n[bg:two]"
+        for (parsed in listOf(EnhancedLrc.parse(raw), LrcLib.parseLrc(raw))) {
+            val backing = parsed.filterNot { it.isGap }.map { it.background }
+            assertEquals(listOf("one two", "one two"), backing.map { it?.text })
+            assertEquals(listOf(1000L, 12000L), backing.map { it?.timeMs })
+        }
+    }
+
+    @Test
     fun `the imported providers are exposed`() {
         assertTrue(LyricsSource.offered.containsAll(listOf(
             LyricsSource.LASTWAVE,

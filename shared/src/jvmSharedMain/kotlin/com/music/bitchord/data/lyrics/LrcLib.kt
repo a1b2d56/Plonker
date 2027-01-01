@@ -81,15 +81,9 @@ object LrcLib {
         }
     }
 
-    /**
-     * `[mm:ss.xx] words`. Metadata tags carry no timestamp and fall out on
-     * their own. A stamp with no words marks an instrumental break; those are
-     * kept, but only where the silence is long enough to be worth showing —
-     * otherwise the line would blink out between two sung phrases. A stamp
-     * with nothing after it closes the final line, so it always survives.
-     */
-    fun parseLrc(lrc: String): List<LyricLine> {
-        val all = lrcRows(lrc) { STAMP.containsMatchIn(it) }.asSequence().flatMap { row ->
+    /** Both LRC readers need the original times before applying offsets or inferring gaps. */
+    internal fun timedRows(lrc: String): List<LyricLine> =
+        lrcRows(lrc) { STAMP.containsMatchIn(it) }.asSequence().flatMap { row ->
             val line = row.line
             // Expand repeated-chorus lines carrying multiple leading stamps.
             val stamps = generateSequence(STAMP.find(line)) { previous ->
@@ -117,21 +111,20 @@ object LrcLib {
                 words = if (stamps.size.toLong() * text.length <= 1_000_000L) parseWordRuns(text) else emptyList(),
                 alignment = alignment,
             )
-            val sung = stamps.map { match ->
-                singer to lyric.shiftedBy(msOf(match) - lyric.timeMs)
+            val backing = row.backingLine(lyric.timeMs)
+            // A timed reply belongs to just one repeat. Untimed replies move with the lead.
+            val owner = backing?.takeIf { it.isWordSynced }?.let { timed ->
+                stamps.indexOfLast { msOf(it) <= timed.timeMs }.coerceAtLeast(0)
             }
-            if (row.backgrounds.isEmpty()) return@flatMap sung.asSequence()
-            val backed = sung.map { (voice, lyric) -> voice to lyric.withBackgroundRows(row.backgrounds) }
-            // A timed backing vocal attaches to the last repeated stamp before it; untimed goes on each.
-            val backing = backed.first().second.background
-            val owner = if (backing?.isWordSynced == true) {
-                backed.indexOfLast { it.second.timeMs <= backing.timeMs }.coerceAtLeast(0)
-            } else {
-                -1
+            stamps.asSequence().mapIndexed { index, match ->
+                val lead = lyric.shiftedBy(msOf(match) - lyric.timeMs)
+                singer to when {
+                    backing == null -> lead
+                    owner == null -> lead.copy(background = backing.copy(timeMs = lead.timeMs))
+                    owner == index -> lead.copy(background = backing)
+                    else -> lead
+                }
             }
-            backed.mapIndexed { index, pair ->
-                if (owner < 0 || index == owner) pair else sung[index]
-            }.asSequence()
         }.sortedBy { it.second.timeMs }.toList()
             .let { voiced ->
                 if (voiced.none { it.first != null }) return@let voiced.map { it.second }
@@ -140,7 +133,9 @@ object LrcLib {
                 voiced.mapIndexed { i, (voice, line) -> if (voice == null) line else line.copy(alignment = sides[i]) }
             }
 
-        val timed = all.applyLrcOffset(lrc)
+    /** Preserve explicit breaks long enough to display, including the closing timestamp. */
+    fun parseLrc(lrc: String): List<LyricLine> {
+        val timed = timedRows(lrc).applyLrcOffset(lrc)
         val kept = timed.filterIndexed { index, line ->
             if (!line.isGap) return@filterIndexed true
             // A trailing stamp closes off the last line — that's the outro.
