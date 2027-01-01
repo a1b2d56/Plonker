@@ -2787,6 +2787,7 @@ private fun BitChordApp(
                 overlays = overlays,
                 actions = RouteActions(
                     playFrom = { songs, index, source -> playFrom(songs, index, source) },
+                    playShuffled = queueController::playShuffled,
                     openSongMenu = openSongMenu,
                     openSongMenuFromHistory = { song ->
                         menuFromHistory = true

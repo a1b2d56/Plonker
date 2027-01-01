@@ -97,6 +97,7 @@ class AppOverlayState {
 /** What the pushed pages reach that lives with the app: playback, menus, Replay. */
 class RouteActions(
     val playFrom: (List<Song>, Int, QueueSource) -> Unit,
+    val playShuffled: (List<Song>, QueueSource) -> Unit,
     val openSongMenu: (Song) -> Unit,
     /** The track menu, marked as opened from History so it offers "Remove from history". */
     val openSongMenuFromHistory: (Song) -> Unit,
@@ -177,6 +178,7 @@ fun RoutePage(
                     currentSong = player.song,
                     isPlaying = player.isPlaying,
                     onSongClick = { songs, index -> playFrom(songs, index, source) },
+                    onShuffle = { songs -> playShuffled(songs, source) },
                     onSongLongPress = openSongMenuFromHistory,
                     onSongSwipe = onSongSwipe,
                     onRetry = if (signedIn) viewModel::loadHistory else null,
