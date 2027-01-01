@@ -1,6 +1,7 @@
 package com.music.bitchord.data.sources
 
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.model.MusicSearchIndex
 import com.music.bitchord.data.model.Song
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
@@ -66,8 +67,15 @@ class HiresDirectSource(
             TrackLog.d(TAG, "  ✗ hires direct search failed: ${e.message}")
             emptyList()
         }
+        // Only interactive searches can match an artist, album or mixed query.
+        // Playback is looking for one recording and still requires its title.
+        val metadataHits = if (request == null) {
+            MusicSearchIndex(answer) { track ->
+                "${track.title} ${track.resolvedArtists.joinToString(" ")} ${track.album.orEmpty()}"
+            }.matching(q).mapTo(HashSet()) { it.id }
+        } else emptySet()
         val rows = answer
-            .filter { HiResMonochromeBackend.isPlayableMatch(q, it.title) }
+            .filter { HiResMonochromeBackend.isPlayableMatch(q, it.title, it.id in metadataHits) }
             .distinctBy { it.id }
         if (rows.isNotEmpty()) TrackLog.d(TAG, "  ✓ hires direct ${rows.size} rows")
         // Other releases come from the whole answer, not only the rows shown:
@@ -77,20 +85,18 @@ class HiresDirectSource(
 
     private fun HiResMonochromeBackend.MonoTrack.toSong(alternates: List<String>): Song {
         val packed = HiResMonochromeBackend.packId(id)
-        val durationSec = HiResMonochromeBackend.normalizeDurationMs(durationMs)
-            ?.div(1000)?.toInt()
+        val duration = HiResMonochromeBackend.normalizeDurationMs(durationMs)
         HiResMonochromeBackend.memoizeOrigin(
             packed,
-            HiResMonochromeBackend.Origin(id, HiResMonochromeBackend.normalizeDurationMs(durationMs), alternates),
+            HiResMonochromeBackend.Origin(id, duration, alternates),
         )
-        val duration = durationSec?.let { s -> "%d:%02d".format(Locale.ROOT, s / 60, s % 60) }
         return Song(
             videoId = SourceRegistry.trackKey(config.id, packed),
             title = title.ifBlank { "Unknown title" },
             artist = credits,
             albumName = album,
             thumbnailUrl = artwork?.takeIf { it.isNotBlank() },
-            durationText = duration,
+            durationText = duration?.div(1000)?.let { s -> "%d:%02d".format(Locale.ROOT, s / 60, s % 60) },
             sourceQuality = "LOSSLESS",
             isExplicit = explicit,
         )

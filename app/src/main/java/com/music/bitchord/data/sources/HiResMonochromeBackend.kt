@@ -2,6 +2,7 @@ package com.music.bitchord.data.sources
 
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.model.normalizedArtistName
 import java.io.IOException
 import java.net.URI
 import java.util.Collections
@@ -972,31 +973,17 @@ object HiResMonochromeBackend {
         RegexOption.IGNORE_CASE
     )
 
-    fun normalizeTitle(title: String): String {
-        var t = title.replace(Regex("[áàäâã]"), "a")
-            .replace(Regex("[éèëê]"), "e")
-            .replace(Regex("[íìïî]"), "i")
-            .replace(Regex("[óòöôõ]"), "o")
-            .replace(Regex("[úùüû]"), "u")
-            .replace("ñ", "n").replace("Ñ", "N")
-            .trim()
-        t = t.substringBefore("(").trim()
-        t = t.substringBefore("[").trim()
-        t = t.substringBefore(" - ").trim()
-        val lower = t.lowercase()
-        t = t.substringBefore(" feat", t).trim().let {
-            if (lower.contains(" feat")) it.substring(0, lower.indexOf(" feat")).trim() else it
-        }
-        val lower2 = t.lowercase()
-        t = if (" ft." in lower2) t.substring(0, lower2.indexOf(" ft.")).trim() else t
-        val lower3 = t.lowercase()
-        t = if ("remaster" in lower3) t.substring(0, lower3.indexOf("remaster")).trim() else t
-        return t
+    private val TITLE_SUFFIX = Regex("""[(\[]| - | (?:feat(?:uring)?\.? |ft\. |remaster(?:ed)?\b)""")
+
+    private fun normalizeTitle(title: String): String {
+        val normalized = normalizedArtistName(title)
+        val suffix = TITLE_SUFFIX.find(normalized) ?: return normalized
+        return normalized.take(suffix.range.first).trimEnd()
     }
 
     fun titlesMatch(search: String, result: String): Boolean {
-        val s = normalizeTitle(search).lowercase()
-        val r = normalizeTitle(result).lowercase()
+        val s = normalizeTitle(search)
+        val r = normalizeTitle(result)
         if (s.isEmpty() || r.isEmpty()) return false
         return r.contains(s) || s.contains(r)
     }
@@ -1005,9 +992,9 @@ object HiResMonochromeBackend {
         return MODIFIER_REGEX.containsMatchIn(title)
     }
 
-    /** A result is playable for a request when titles match and it adds no new modifier. */
-    fun isPlayableMatch(request: String, result: String): Boolean {
-        if (!titlesMatch(request, result)) return false
+    /** A metadata hit still must not silently add an unrequested mix. */
+    fun isPlayableMatch(request: String, result: String, metadataHit: Boolean = false): Boolean {
+        if (result.isBlank() || (!metadataHit && !titlesMatch(request, result))) return false
         return !(hasModifier(result) && !hasModifier(request))
     }
 

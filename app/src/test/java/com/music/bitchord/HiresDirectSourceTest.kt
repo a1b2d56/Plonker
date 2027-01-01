@@ -113,6 +113,25 @@ class HiresDirectSourceTest {
     }
 
     @Test
+    fun artistAndAlbumQueriesAreForBrowsingOnly() = runBlocking {
+        route("/search/tracks", catalogueJson())
+        val src = source()
+        for (query in listOf("Metro Boomin", "Villains heroes", "Metro Creepin")) {
+            assertEquals("Creepin", src.search(query).single().title)
+        }
+        assertTrue(src.search("Metro Boomin", request = StreamRequest.Lossless).isEmpty())
+        assertTrue(src.search("Unrelated").isEmpty())
+        assertEquals("Creepin Karaoke", src.search("Metro karaoke").single().title)
+    }
+
+    @Test
+    fun accentedTitlesKeepTheirLastLetterBeforeFeaturedCredits() {
+        assertTrue(HiResMonochromeBackend.titlesMatch("cafe", "CAFÉ feat. Singer"))
+        assertTrue(HiResMonochromeBackend.titlesMatch("I", "İ feat. Singer"))
+        assertTrue(HiResMonochromeBackend.titlesMatch("You", "You  feat. Singer"))
+    }
+
+    @Test
     fun `title matching ignores featured and remaster noise`() {
         assertTrue(HiResMonochromeBackend.titlesMatch("Blinding Lights", "Blinding Lights (Remastered)"))
         assertTrue(HiResMonochromeBackend.titlesMatch("Song feat. Someone", "Song"))
