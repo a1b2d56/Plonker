@@ -10,6 +10,45 @@ import kotlin.test.assertTrue
 class QueueWindowTest {
 
     @Test
+    fun movingTracksToPlayNextSkipsOnlyThoseOccurrences() {
+        val window = QueueWindow(6).startAt(1)
+        window.markPromoted(listOf(QueueWindowEntry(2, 0), QueueWindowEntry(4, 0)))
+        assertEquals(listOf(3, 5), window.upcoming().map { it.canonicalIndex })
+        assertEquals(3, window.advanceAutomatically()?.canonicalIndex)
+        assertEquals(5, window.next()?.canonicalIndex)
+        val cycle = window.upcoming(6, repeatAll = true)
+        assertEquals((0..5).toList(), cycle.map { it.canonicalIndex })
+        assertTrue(window.commit(cycle.first()))
+        assertTrue(window.snapshot().promoted.isEmpty())
+    }
+
+    @Test
+    fun shuffleRestoreAndContinuationKeepPromotedEntriesOutOfRefills() {
+        val window = QueueWindow(50).startAt(0)
+        val moved = window.upcoming().take(8)
+        window.markPromoted(moved)
+        window.setShuffle(true)
+        assertTrue(window.upcoming().none { it in moved })
+        val restored = QueueWindow.restore(window.snapshot())
+        restored.setShuffle(false).extendTo(55)
+        assertEquals((9..33).toList(), restored.upcoming().map { it.canonicalIndex })
+        restored.startAt(0)
+        assertEquals(1, restored.upcoming().first().canonicalIndex)
+    }
+
+    @Test
+    fun promotingAWholeRepeatDoesNotTrapTheCursorInAnEmptyCycle() {
+        val window = QueueWindow(2).startAt(1)
+        window.markPromoted(window.upcoming(2, repeatAll = true))
+        val restored = QueueWindow.restore(window.snapshot())
+        val expected = QueueWindowEntry(0, 2L)
+        assertEquals(expected, restored.upcoming(1, repeatAll = true).single())
+        assertTrue(restored.commit(expected))
+        assertEquals(expected, window.advanceAutomatically(repeatAll = true))
+        assertEquals(QueueWindowEntry(1, 2L), restored.next())
+    }
+
+    @Test
     fun canonicalStartPinsCurrentAndKeepsCanonicalOrder() {
         val window = QueueWindow(6).startAt(2, shuffle = false)
 

@@ -10,6 +10,21 @@ import org.junit.Test
 class BoundedQueuePlannerTest {
 
     @Test
+    fun movingContextRowsKeepsTheRestOfTheWindowInOrderAndRefillable() {
+        val window = QueueWindow(60).startAt(4)
+        val moved = window.upcoming().filter { it.canonicalIndex % 3 == 0 }
+        val remaining = window.upcoming() - moved.toSet()
+        window.markPromoted(moved)
+        assertEquals(remaining, window.upcoming().take(remaining.size))
+        assertTrue(window.commit(remaining[10]))
+        val live = remaining.drop(11)
+        val additions = BoundedQueuePlanner.topUpEntries(window, live, repeatAll = false)
+        assertTrue(additions.isNotEmpty())
+        assertEquals(window.upcoming(), live + additions)
+        assertTrue(additions.none { it in moved })
+    }
+
+    @Test
     fun `a list of the physical limit fits the window whatever the start`() {
         val context = songs(BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT, "context-")
         for (selected in listOf(0, MAX_QUEUE_HISTORY, context.lastIndex)) {

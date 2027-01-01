@@ -352,6 +352,7 @@ object BoundedContextPersistence {
         val consumedThisCycle: List<Int>,
         val lastCycleFinalCanonicalIndex: Int?,
         val plannedCycles: List<StoredCycle> = emptyList(),
+        val promoted: Map<Long, Set<Int>> = emptyMap(),
     ) {
         fun toSnapshot(): QueueWindowSnapshot? {
             if (canonicalSize < 0 || order.size != canonicalSize) return null
@@ -365,6 +366,7 @@ object BoundedContextPersistence {
                 shuffleSeed = shuffleSeed,
                 cycleId = cycleId,
                 consumedThisCycle = consumedThisCycle,
+                promoted = promoted,
                 lastCycleFinalCanonicalIndex = lastCycleFinalCanonicalIndex,
                 plannedCycles = plannedCycles.map {
                     QueueWindowCycleSnapshot(it.cycleId, it.order)
@@ -382,6 +384,7 @@ object BoundedContextPersistence {
                 shuffleSeed = snapshot.shuffleSeed,
                 cycleId = snapshot.cycleId,
                 consumedThisCycle = snapshot.consumedThisCycle,
+                promoted = snapshot.promoted,
                 lastCycleFinalCanonicalIndex = snapshot.lastCycleFinalCanonicalIndex,
                 plannedCycles = snapshot.plannedCycles.map(StoredCycle::from),
             )

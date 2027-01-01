@@ -134,11 +134,10 @@ object BoundedQueuePlanner {
         if (active.size >= count || !shouldMaterializeNextCycle(window, repeatAll)) {
             return active
         }
-        val nextCycle = window.cycleId.takeIf { it < Long.MAX_VALUE }?.plus(1L)
-            ?: return active
+        if (window.cycleId == Long.MAX_VALUE) return active
         val next = window.upcoming(count - active.size, repeatAll = true)
-            .filter { it.cycleId == nextCycle }
-        return active + next
+        val cycle = next.firstOrNull()?.cycleId ?: return active
+        return active + next.takeWhile { it.cycleId == cycle }
     }
 
     private fun historyBefore(canonical: List<Song>, window: QueueWindow): List<Song> {

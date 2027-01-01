@@ -42,6 +42,7 @@ data class QueueWindowSnapshot(
     val consumedThisCycle: List<Int>,
     val lastCycleFinalCanonicalIndex: Int?,
     val plannedCycles: List<QueueWindowCycleSnapshot> = emptyList(),
+    val promoted: Map<Long, Set<Int>> = emptyMap(),
 )
 
 /**
@@ -80,6 +81,7 @@ class QueueWindow(
     private var shuffled: Boolean = false
     private var activeCycleId: Long = 0L
     private val consumed = LinkedHashSet<Int>()
+    private val promoted = mutableMapOf<Long, MutableSet<Int>>()
     private var lastCycleFinal: Int? = null
     private val plannedCycles = LinkedHashMap<Long, IntArray>()
 
@@ -148,6 +150,7 @@ class QueueWindow(
         activeCycleId = 0L
         currentIndex = canonicalIndex
         consumed.clear()
+        promoted.clear()
         lastCycleFinal = null
         plannedCycles.clear()
         logicalOrder = if (shuffle) {
@@ -194,6 +197,11 @@ class QueueWindow(
             restored.activeCycleId = snapshot.cycleId
             restored.lastCycleFinal = snapshot.lastCycleFinalCanonicalIndex
             restored.consumed += snapshot.consumedThisCycle
+            for ((cycle, indices) in snapshot.promoted) {
+                require(cycle >= snapshot.cycleId && snapshot.currentCanonicalIndex != null)
+                require(indices.isNotEmpty() && indices.all { it in 0 until snapshot.canonicalSize })
+                restored.promoted[cycle] = indices.toMutableSet()
+            }
 
             require((restored.logicalCursor == -1) == (restored.currentIndex == null)) {
                 "snapshot cursor and current item disagree"
@@ -302,12 +310,26 @@ class QueueWindow(
         return result
     }
 
+    /** Play next takes ownership of these occurrences without changing the source playlist. */
+    fun markPromoted(entries: List<QueueWindowEntry>) {
+        if (currentIndex == null || entries.isEmpty()) return
+        val previousFinal = boundaryFinal()
+        for (entry in entries) {
+            if (entry.canonicalIndex !in 0 until canonicalCount) continue
+            if (entry.cycleId != activeCycleId && entry.cycleId !in plannedCycles) continue
+            promoted.getOrPut(entry.cycleId) { mutableSetOf() }.add(entry.canonicalIndex)
+        }
+        if (boundaryFinal() != previousFinal) plannedCycles.clear()
+    }
+
+    private fun isPromoted(index: Int, cycle: Long = activeCycleId) = promoted[cycle]?.contains(index) == true
+
     /**
      * Upcoming logical entries, excluding the current item and bounded to [WINDOW_AHEAD].
      *
      * In shuffle mode consumed entries are skipped even if a manual jump placed the cursor before
      * them.  This is what keeps an explicit Previous/Next from silently re-inserting old shuffled
-     * tracks into automatic playback.  In canonical mode the order is intentionally unfiltered.
+     * tracks into automatic playback. Both modes skip entries moved into the manual queue.
      */
     fun upcoming(
         count: Int = WINDOW_AHEAD,
@@ -324,13 +346,13 @@ class QueueWindow(
         while (result.size < boundedCount && orderForCycle.isNotEmpty()) {
             while (position < orderForCycle.size && result.size < boundedCount) {
                 val canonical = orderForCycle[position]
-                if (cycle != activeCycleId || !shuffled || canonical !in consumed) {
+                if (!isPromoted(canonical, cycle) && (cycle != activeCycleId || !shuffled || canonical !in consumed)) {
                     result += QueueWindowEntry(canonical, cycle)
                 }
                 position += 1
             }
 
-            if (result.size >= boundedCount || !repeatAll) break
+            if (result.size >= boundedCount || !repeatAll || cycle == Long.MAX_VALUE) break
 
             cycle = followingCycleId(cycle)
             orderForCycle = plannedOrder(cycle)
@@ -357,15 +379,9 @@ class QueueWindow(
         currentIndex ?: return null
         if (logicalOrder.isEmpty()) return null
 
-        if (shuffled) {
-            for (position in (logicalCursor + 1) until logicalOrder.size) {
-                val candidate = logicalOrder[position]
-                if (candidate !in consumed) {
-                    return moveWithinCycle(position)
-                }
-            }
-        } else if (logicalCursor + 1 < logicalOrder.size) {
-            return moveWithinCycle(logicalCursor + 1)
+        for (position in (logicalCursor + 1) until logicalOrder.size) {
+            val candidate = logicalOrder[position]
+            if (!isPromoted(candidate) && (!shuffled || candidate !in consumed)) return moveWithinCycle(position)
         }
 
         if (!repeatAll) return null
@@ -384,8 +400,9 @@ class QueueWindow(
      */
     fun next(repeatAll: Boolean = false): QueueWindowEntry? {
         if (currentIndex == null || logicalOrder.isEmpty()) return null
-        val nextPosition = logicalCursor + 1
-        if (nextPosition < logicalOrder.size) return moveWithinCycle(nextPosition)
+        for (position in logicalCursor + 1 until logicalOrder.size) {
+            if (!isPromoted(logicalOrder[position])) return moveWithinCycle(position)
+        }
         if (!repeatAll) return null
         return transitionToNextCycle()
     }
@@ -464,7 +481,7 @@ class QueueWindow(
             return true
         }
 
-        if (activeCycleId == Long.MAX_VALUE || entry.cycleId != activeCycleId + 1L) return false
+        if (entry.cycleId <= activeCycleId || entry.cycleId != nextPlayableCycle()) return false
         val nextOrder = plannedOrder(entry.cycleId)
         val position = nextOrder.indexOf(entry.canonicalIndex)
         if (position < 0) return false
@@ -482,6 +499,7 @@ class QueueWindow(
         shuffleSeed = seed,
         cycleId = activeCycleId,
         consumedThisCycle = consumed.toList(),
+        promoted = promoted.mapValues { it.value.toSet() },
         lastCycleFinalCanonicalIndex = lastCycleFinal,
         plannedCycles = plannedCycles.map { (cycle, permutation) ->
             QueueWindowCycleSnapshot(cycle, permutation.toList())
@@ -503,10 +521,21 @@ class QueueWindow(
         return QueueWindowEntry(logicalOrder[position], activeCycleId)
     }
 
-    private fun transitionToNextCycle(): QueueWindowEntry {
-        val nextCycle = followingCycleId(activeCycleId)
+    /** Selecting an entire upcoming repeat can leave a cycle with no context rows. */
+    private fun nextPlayableCycle(): Long? {
+        var cycle = activeCycleId
+        while (cycle < Long.MAX_VALUE) {
+            cycle++
+            if (promoted[cycle]?.size != canonicalCount) return cycle
+            plannedOrder(cycle)
+        }
+        return null
+    }
+
+    private fun transitionToNextCycle(): QueueWindowEntry? {
+        val nextCycle = nextPlayableCycle() ?: return null
         val nextOrder = plannedOrder(nextCycle)
-        selectPlannedCycle(nextCycle, nextOrder, 0)
+        selectPlannedCycle(nextCycle, nextOrder, nextOrder.indexOfFirst { !isPromoted(it, nextCycle) })
         return current!!
     }
 
@@ -514,7 +543,8 @@ class QueueWindow(
         lastCycleFinal = currentIndex
         activeCycleId = cycle
         logicalOrder = permutation
-        plannedCycles.remove(cycle)
+        plannedCycles.keys.removeAll { it <= cycle }
+        promoted.keys.removeAll { it < cycle }
         rebuildInverse()
         logicalCursor = position
         currentIndex = logicalOrder[position]
@@ -536,7 +566,7 @@ class QueueWindow(
     private fun boundaryFinal(): Int? {
         for (position in logicalOrder.lastIndex downTo (logicalCursor + 1)) {
             val canonical = logicalOrder[position]
-            if (!shuffled || canonical !in consumed) return canonical
+            if (!isPromoted(canonical) && (!shuffled || canonical !in consumed)) return canonical
         }
         return currentIndex
     }

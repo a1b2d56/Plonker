@@ -50,6 +50,7 @@ class BoundedContextPersistenceTest {
             )
         }
         val window = QueueWindow(4, shuffleSeed = 1234L).startAt(2, shuffle = true)
+        window.markPromoted(listOf(QueueWindowEntry(1, 0)))
         window.upcoming(25, repeatAll = true) // materialise a planned cycle
         val active = window.snapshot()
         val entries = listOf(
