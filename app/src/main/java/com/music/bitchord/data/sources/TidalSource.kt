@@ -5,6 +5,8 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.tidal.TidalApi
 import com.music.bitchord.data.tidal.TidalInstances
 import java.util.Locale
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val TAG = "BitChord"
 
@@ -50,6 +52,7 @@ class TidalSource(
                 }
             }
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             SourceHealth.Unreachable(e.message ?: "No answer")
         }
     }
@@ -61,11 +64,13 @@ class TidalSource(
         request: StreamRequest?,
     ): List<Song> {
         for (endpoint in TidalInstances.endpoints(TidalInstances.primary(config))) {
+            coroutineContext.ensureActive()
             val memo = TidalApi.knownProtocol(endpoint)
             if (memo != TidalApi.Protocol.HIFI) {
                 val tracks = try {
                     TidalApi.searchTracks(endpoint, query, limit)
                 } catch (e: Exception) {
+                    coroutineContext.ensureActive()
                     TrackLog.d(TAG, "  ✗ tidal tracks search failed: ${e.message}")
                     null
                 }
@@ -80,6 +85,7 @@ class TidalSource(
                 val hifi = try {
                     TidalApi.search(endpoint, query, limit)
                 } catch (e: Exception) {
+                    coroutineContext.ensureActive()
                     TrackLog.d(TAG, "  ✗ tidal hifi search failed: ${e.message}")
                     TidalApi.forgetProtocol(endpoint)
                     continue
@@ -168,6 +174,7 @@ class TidalSource(
             val answer = try {
                 TidalApi.streamUrl(endpoint, id, tiers)
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 TrackLog.d(TAG, "  ✗ tidal stream failed: ${e.message}")
                 continue
             } ?: continue
