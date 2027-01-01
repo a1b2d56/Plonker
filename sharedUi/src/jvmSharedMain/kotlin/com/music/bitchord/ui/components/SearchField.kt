@@ -25,13 +25,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
@@ -45,6 +51,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
  * rather than its own 46dp.
  */
 val LocalSearchFieldOnSurface = staticCompositionLocalOf { false }
+
+/** Keep the IME's selection during typing. Inserted history and suggestions start at the end. */
+internal fun TextFieldValue.withSearchQuery(query: String): TextFieldValue =
+    if (text == query) this else TextFieldValue(query, TextRange(query.length))
 
 /**
  * The pill-shaped search field used at the top of the search page — a
@@ -66,6 +76,9 @@ fun SearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    var editor by remember { mutableStateOf(TextFieldValue()) }
+    val fieldValue = editor.withSearchQuery(query)
+    SideEffect { editor = fieldValue }
     // Both ways of saying "search this" do the same two things, so they're
     // written once here rather than twice.
     val submit = {
@@ -121,8 +134,11 @@ fun SearchField(
                 )
             }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
+                value = fieldValue,
+                onValueChange = { next ->
+                    editor = next
+                    if (next.text != query) onQueryChange(next.text)
+                },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onBackground,

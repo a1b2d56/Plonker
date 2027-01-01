@@ -121,6 +121,7 @@ class TabActions(
     val onLibraryItemClick: (ShelfItem) -> Unit,
     val onBrowseLongPress: (ShelfItem) -> Unit,
     val searchFocusHandled: () -> Unit,
+    val requestSearchFocus: () -> Unit,
     /** The YouTube playlist picker, for [Song]. */
     val pickPlaylistFor: (Song) -> Unit,
     val createPlaylist: () -> Unit,
@@ -610,6 +611,7 @@ fun SearchTab(
             scrollResetTrigger = searchScrollReset,
             focusRequested = searchFocusRequested,
             onFocusHandled = searchFocusHandled,
+            onRequestFieldFocus = requestSearchFocus,
             onOpenRecognition = onOpenRecognition,
             onOpenRecognitionHistory = { showRecognitionHistory = true },
             // Search hits are alternatives to each other, not a running

@@ -165,7 +165,7 @@ fun SearchScreen(
      */
     isBlocked: (Song) -> Boolean = { false },
     onBlockedSongClick: (Song) -> Unit = {},
-    /** Words searched in the Addons tab before, newest first; shown while the field is empty. */
+    /** Words searched in the Addons tab before, newest first. */
     addonHistory: List<String> = emptyList(),
     onAddonHistoryClick: (String) -> Unit = {},
     onAddonHistoryRemove: (String) -> Unit = {},
@@ -180,10 +180,20 @@ fun SearchScreen(
      * about the results, and the switcher would just push them down.
      */
     sourceSwitcher: (@Composable () -> Unit)? = null,
+    onRequestFieldFocus: () -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val fillQuery: (String) -> Unit = { term ->
+        onQueryChange(term)
+        if (showField) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        } else {
+            onRequestFieldFocus()
+        }
+    }
     // Tapping the search tab from the nav bar sets focusRequested;
     // respond by focusing the field and opening the keyboard.
     LaunchedEffect(focusRequested) {
@@ -296,7 +306,15 @@ fun SearchScreen(
                     results = if (searchingAddons) addonResults else libraryResults,
                     addons = searchingAddons,
                     addonHistory = addonHistory,
-                    onAddonHistoryClick = onAddonHistoryClick,
+                    onAddonHistoryClick = { term ->
+                        onAddonHistoryClick(term)
+                        focusManager.clearFocus()
+                    },
+                    onFill = fillQuery,
+                    onSubmit = {
+                        onSubmit()
+                        focusManager.clearFocus()
+                    },
                     onAddonHistoryRemove = onAddonHistoryRemove,
                     onAddonHistoryClear = onAddonHistoryClear,
                     currentSong = currentSong,
@@ -316,7 +334,7 @@ fun SearchScreen(
                             onSuggestionClick(term)
                             focusManager.clearFocus()
                         },
-                        onFill = onQueryChange,
+                        onFill = fillQuery,
                     )
                     if (showTypeahead) {
                         searchTypeaheadDropdown(
@@ -491,6 +509,8 @@ private fun LazyListScope.librarySearchResults(
     addons: Boolean,
     addonHistory: List<String>,
     onAddonHistoryClick: (String) -> Unit,
+    onFill: (String) -> Unit,
+    onSubmit: () -> Unit,
     onAddonHistoryRemove: (String) -> Unit,
     onAddonHistoryClear: () -> Unit,
     currentSong: Song?,
@@ -502,15 +522,31 @@ private fun LazyListScope.librarySearchResults(
     onBlockedSongClick: (Song) -> Unit,
 ) {
     when (results) {
-        null -> if (addons && query.isEmpty() && addonHistory.isNotEmpty()) {
-            recentAddonSearches(addonHistory, onAddonHistoryClick, onAddonHistoryRemove, onAddonHistoryClear)
+        null -> if (addons && query.isNotEmpty()) {
+            // Only a submit sends the query to servers. Completions come from the device.
+            item(key = "addon:submit") {
+                SuggestionRow(query, isQueryAction = true, onFill = null, onClick = onSubmit)
+            }
+            items(addonCompletions(query, addonHistory), key = { "addon:fill:$it" }) { term ->
+                SuggestionRow(term, isQueryAction = false, onFill = { onFill(term) }) {
+                    onAddonHistoryClick(term)
+                }
+            }
+        } else if (addons && addonHistory.isNotEmpty()) {
+            recentAddonSearches(addonHistory, onAddonHistoryClick, onFill, onAddonHistoryRemove, onAddonHistoryClear)
         } else item(key = "library:empty") {
             MessageState(
                 stringResource(if (addons) Res.string.search_addons_empty else Res.string.search_library_empty),
             )
         }
         UiState.Loading -> songListSkeleton(keyPrefix = "skeleton:search:library")
-        is UiState.Error -> item(key = "library:error") { MessageState(results.message) }
+        is UiState.Error -> item(key = "library:error") {
+            if (addons && query.isNotEmpty()) {
+                MessageState(results.message, actionLabel = stringResource(Res.string.retry), onAction = onSubmit)
+            } else {
+                MessageState(results.message)
+            }
+        }
         is UiState.Success -> if (results.data.isEmpty()) {
             item(key = "library:no-match") {
                 MessageState(
@@ -716,20 +752,7 @@ private fun SuggestionRow(
             modifier = Modifier.weight(1f),
         )
         if (onFill != null) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onFill),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.NorthWest,
-                    contentDescription = stringResource(Res.string.recent_search_edit, term),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            EditSearchButton(term, onFill)
         } else {
             // Match the arrow button's full touch target, not only its width.
             // A width-only spacer made the first row shorter than the ones
@@ -909,10 +932,39 @@ private fun LazyListScope.recentSearches(
     }
 }
 
+internal fun addonCompletions(query: String, history: List<String>): List<String> {
+    val term = query.trim()
+    if (term.isEmpty()) return emptyList()
+    val words = term.split(' ').filter { it.isNotEmpty() }
+    return history.asSequence()
+        .filter { recent ->
+            !recent.equals(term, ignoreCase = true) && words.all { recent.contains(it, ignoreCase = true) }
+        }
+        .distinctBy { it.lowercase() }
+        .take(5)
+        .toList()
+}
+
+@Composable
+private fun EditSearchButton(term: String, onFill: () -> Unit) {
+    Box(
+        modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onFill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.NorthWest,
+            contentDescription = stringResource(Res.string.recent_search_edit, term),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
 /** The Addons tab's recents: just the words that were searched, no song behind them. */
 private fun LazyListScope.recentAddonSearches(
     history: List<String>,
     onClick: (String) -> Unit,
+    onFill: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
 ) {
@@ -940,7 +992,7 @@ private fun LazyListScope.recentAddonSearches(
             )
         }
     }
-    items(history, key = { "addon-recent:$it" }) { term ->
+    items(history, key = { "addon-recent:term:$it" }) { term ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -963,6 +1015,7 @@ private fun LazyListScope.recentAddonSearches(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            EditSearchButton(term) { onFill(term) }
             Box(
                 modifier = Modifier
                     .size(40.dp)

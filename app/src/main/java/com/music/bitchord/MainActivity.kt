@@ -2642,6 +2642,7 @@ private fun BitChordApp(
         onLibraryItemClick = onLibraryItemClick,
         onBrowseLongPress = onBrowseLongPress,
         searchFocusHandled = { searchFocusRequested = false },
+        requestSearchFocus = { searchFocusRequested = true },
         pickPlaylistFor = ::choosePlaylistFor,
         createPlaylist = { playlistTarget = PlaylistSelection.create(device = false) },
         importSpotifyPlaylist = { showSpotifyImportDialog = true },
