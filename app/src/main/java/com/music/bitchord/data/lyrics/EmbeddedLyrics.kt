@@ -24,7 +24,7 @@ import java.io.InputStream
 import java.io.PushbackInputStream
 
 /**
- * Prefer a matching local LRC, then the word-timed or standard tag in the
+ * Prefer a matching timed lyrics file, then the word-timed or standard tag in the
  * audio file. HLS and DASH packages keep their own lyrics.lrc beside the
  * playlist. Missing or unreadable lyrics leave online fallback to the caller.
  */
@@ -47,10 +47,14 @@ object EmbeddedLyrics {
                 "content" -> localPath.takeIf { uri.authority == MediaStore.AUTHORITY }
                 else -> return@withContext null
             }
+            val documents by lazy(LazyThreadSafetyMode.NONE) {
+                attempt { musicFolderFiles(context, path) }.orEmpty()
+            }
             readLines(
                 path,
-                openLrc = { file ->
-                    openFile(file) ?: openInMusicFolder(context, file)
+                openSidecar = { file ->
+                    ensureActive()
+                    openFile(file) ?: documents[file.name]?.let { context.contentResolver.openInputStream(it) }
                 },
                 openAudio = {
                     ensureActive()
@@ -61,12 +65,10 @@ object EmbeddedLyrics {
 
     internal fun readLines(
         path: String?,
-        openLrc: (File) -> InputStream? = ::openFile,
+        openSidecar: (File) -> InputStream? = ::openFile,
         openAudio: () -> InputStream?,
     ): List<LyricLine>? {
-        val local = attempt {
-            sidecar(path, openLrc)?.let(LrcLib::parseLrc)?.takeIf { lines -> lines.any { !it.isGap } }
-        }
+        val local = readSidecar(path, openSidecar)?.lines
         val lines = local ?: attempt { openAudio()?.use { readTags(it).lines } }
         return lines?.withBackgroundVocals()
     }
@@ -105,36 +107,71 @@ object EmbeddedLyrics {
         else file.inputStream()
     }
 
-    private fun openInMusicFolder(context: Context, file: File): InputStream? {
-        val folder = AppSettings.localMusicFolderUri.value.takeIf { it.isNotBlank() } ?: return null
+    /** Ask the selected folder once instead of opening every possible missing filename. */
+    private fun musicFolderFiles(context: Context, path: String?): Map<String, Uri> {
+        val folder = AppSettings.localMusicFolderUri.value.takeIf { it.isNotBlank() } ?: return emptyMap()
         val tree = Uri.parse(folder)
-        if (tree.authority != "com.android.externalstorage.documents") return null
-        val id = LocalMediaRepository.childDocumentId(DocumentsContract.getTreeDocumentId(tree), file.path)
-            ?: return null
-        return context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))
+        if (tree.authority != "com.android.externalstorage.documents") return emptyMap()
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val files = sidecarFiles(path).mapNotNull { file ->
+            LocalMediaRepository.childDocumentId(root, file.path)?.let { it to file.name }
+        }.toMap()
+        val first = files.keys.firstOrNull() ?: return emptyMap()
+        fun document(id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+        val parent = first.substringBeforeLast('/', root)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
+        val column = DocumentsContract.Document.COLUMN_DOCUMENT_ID
+        val found = attempt {
+            context.contentResolver.query(children, arrayOf(column), null, null, null)?.use { cursor ->
+                buildMap<String, Uri> {
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getString(0) ?: continue
+                        val name = files[id] ?: continue
+                        put(name, document(id))
+                    }
+                }
+            }
+        }
+        // Some providers grant direct access to a known file but cannot enumerate the folder.
+        return found ?: files.entries.associate { (id, name) -> name to document(id) }
     }
 
-    internal fun sidecar(path: String?, openLrc: (File) -> InputStream? = ::openFile): String? {
-        val audio = path?.let(::File)?.takeIf { it.isAbsolute } ?: return null
-        val parent = audio.parentFile ?: return null
-        val names = if (audio.extension.equals("m3u8", ignoreCase = true)) {
-            listOf("lyrics.lrc")
-        } else {
-            val stem = LocalMediaRepository.audioStem(audio.name) ?: return null
-            listOf("$stem.lrc", "$stem.LRC")
-        }
-        return names.firstNotNullOfOrNull { name ->
-            attempt {
-                val bytes = openLrc(File(parent, name))?.use { it.readAtMost(MAX_LRC_BYTES + 1) }
-                    ?: return@attempt null
-                if (bytes.size > MAX_LRC_BYTES) return@attempt null
-                val text = if (bytes.startsWith(utf16LeBom) || bytes.startsWith(utf16BeBom)) {
-                    bytes.toString(Charsets.UTF_16)
-                } else bytes.decodeToString(throwOnInvalidSequence = true)
-                text.removePrefix("\uFEFF").takeIf { it.isNotBlank() }
+    private fun sidecarFiles(path: String?): List<File> {
+        val audio = path?.let(::File)?.takeIf { it.isAbsolute } ?: return emptyList()
+        val parent = audio.parentFile ?: return emptyList()
+        if (audio.extension.equals("m3u8", ignoreCase = true)) return listOf(File(parent, "lyrics.lrc"))
+        val stem = LocalMediaRepository.audioStem(audio.name) ?: return emptyList()
+        return buildList {
+            for (extension in listOf("lrc", "ttml", "yrc", "qrc", "vtt", "srt")) {
+                add(File(parent, "$stem.$extension"))
+                add(File(parent, "$stem.${extension.uppercase()}"))
             }
         }
     }
+
+    private class Sidecar(val text: String, val lines: List<LyricLine>)
+
+    internal fun sidecar(path: String?, openLrc: (File) -> InputStream? = ::openFile): String? =
+        readSidecar(path, openLrc)?.text
+
+    private fun readSidecar(path: String?, open: (File) -> InputStream?): Sidecar? =
+        sidecarFiles(path).firstNotNullOfOrNull { file ->
+            attempt {
+                val bytes = open(file)?.use { it.readAtMost(MAX_LRC_BYTES + 1) } ?: return@attempt null
+                if (bytes.size > MAX_LRC_BYTES) return@attempt null
+                val text = if (bytes.startsWith(utf16LeBom) || bytes.startsWith(utf16BeBom)) {
+                    bytes.toString(Charsets.UTF_16)
+                } else bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+                if (text.isBlank()) return@attempt null
+                val lines = when (file.extension.lowercase()) {
+                    "ttml" -> TtmlLyrics.parse(text)
+                    "yrc", "qrc" -> KaraokeLrc.parse(text)
+                    "srt", "vtt" -> SubtitleLyrics.parse(text)
+                    else -> LrcLib.parseLrc(text)
+                }
+                if (lines.any { !it.isGap }) Sidecar(text, lines) else null
+            }
+        }
 
     /**
      * The raw LRC text in [head].

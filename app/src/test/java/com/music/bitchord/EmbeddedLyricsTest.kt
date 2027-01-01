@@ -68,6 +68,65 @@ class EmbeddedLyricsTest {
     }
 
     @Test
+    fun readsMatchingTimedCaptionsAndKaraokeFilesWithoutOpeningTheSong() {
+        val cases = mapOf(
+            "TTML" to """<tt><body><p begin="1.005s" dur=".5s">first</p></body></tt>""",
+            "SRT" to "1\n00:00:01,005 --> 00:00:01,505\nfirst",
+            "vtt" to "WEBVTT\n\n00:01.005 --> 00:01.505\nfirst",
+            "yrc" to "[1005,500](1005,500,0)first",
+            "qrc" to """<LyricInfo LyricContent="[1005,500]first(1005,500)"/>""",
+        )
+        for ((extension, content) in cases) {
+            val dir = packageDir("01.Test.$extension" to content)
+            val file = File(dir, "01.Test.FLAC")
+            var audioOpened = false
+            val line = EmbeddedLyrics.readLines(file.path) {
+                audioOpened = true
+                null
+            }?.single()
+            assertEquals(extension, "first", line?.text)
+            assertEquals(extension, 1005L, line?.timeMs)
+            assertEquals(extension, 1505L, line?.endMs)
+            assertEquals(extension, false, audioOpened)
+        }
+    }
+
+    @Test
+    fun firstUsableFileWinsWithoutBorrowingAnUnrelatedCaption() {
+        val dir = packageDir(
+            "song.lrc" to "[ar:metadata]",
+            "song.ttml" to "<tt><body><p>no timing</p></body></tt>",
+            "song.vtt" to "WEBVTT\n\n00:01.000 --> 00:02.000\ncaption",
+            "song.srt" to "1\n00:00:01,000 --> 00:00:02,000\nsubtitle",
+            "lyrics.lrc" to "[00:01]package",
+        )
+        val audio = File(dir, "song.mp3")
+        assertEquals("caption", EmbeddedLyrics.readLines(audio.path) { null }?.single()?.text)
+        File(dir, "song.lrc").writeText("[00:01]preferred")
+        assertEquals("preferred", EmbeddedLyrics.readLines(audio.path) { null }?.single()?.text)
+        assertNull(EmbeddedLyrics.readLines(File(dir, "song-extra.mp3").path) { null })
+        assertEquals("package", EmbeddedLyrics.readLines(File(dir, "song.m3u8").path) { null }?.single()?.text)
+    }
+
+    @Test
+    fun oversizedInvalidAndInaccessibleFilesLeaveLaterFormatsAvailable() {
+        val audio = File(packageDir(), "item.flac")
+        val checked = mutableListOf<String>()
+        val result = EmbeddedLyrics.readLines(audio.path, { file ->
+            checked += file.name
+            when (file.name) {
+                "item.lrc" -> byteArrayOf(0xff.toByte()).inputStream()
+                "item.LRC" -> throw SecurityException()
+                "item.ttml" -> ByteArray(512 * 1024 + 1).inputStream()
+                "item.yrc" -> "[2000,500](2000,500,0)next".toByteArray(Charsets.UTF_16).inputStream()
+                else -> null
+            }
+        }) { null }
+        assertEquals("next", result?.single()?.text)
+        assertEquals("item.yrc", checked.last())
+    }
+
+    @Test
     fun unsupportedAudioStopsAfterTheFirstBuffer() {
         val bytes = ByteArray(1024 * 1024)
         val stream = bytes.inputStream()
