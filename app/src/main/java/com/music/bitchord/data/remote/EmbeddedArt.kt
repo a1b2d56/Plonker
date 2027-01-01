@@ -52,6 +52,7 @@ object EmbeddedArt {
     // ── Buffered cursor ───────────────────────────────────────────────────
 
     private class Cursor(private val reader: Reader) {
+        private var budget = MAX_WALK_BYTES.toLong()
         private var windowStart = 0L
         private var window = ByteArray(0)
         var position = 0L
@@ -63,9 +64,11 @@ object EmbeddedArt {
 
         fun bytes(length: Int): ByteArray {
             require(length >= 0)
-            if (position < windowStart || position + length > windowStart + window.size) {
+            if (position < windowStart || position > windowStart + window.size - length) {
                 val fetch = maxOf(length.toLong(), 64L * 1024)
                     .coerceAtMost((reader.size - position).coerceAtLeast(0L))
+                    .coerceAtMost(budget)
+                budget -= fetch
                 windowStart = position
                 window = if (fetch > 0) reader.read(position, fetch.toInt()) else ByteArray(0)
             }
@@ -247,73 +250,55 @@ object EmbeddedArt {
 
     private fun mp4(reader: Reader): Picture? {
         val cursor = Cursor(reader)
-        return findBox(cursor, 0, reader.size, setOf("moov"), 0)?.let { moov ->
-            findBox(cursor, moov.start, moov.end, setOf("udta"), 1)?.let { udta ->
-                findBox(cursor, udta.start, udta.end, setOf("meta"), 2)?.let { meta ->
-                    // meta is a full box: 4 version/flags bytes before its children.
-                    findBox(cursor, meta.start + 4, meta.end, setOf("ilst"), 3)?.let { ilst ->
-                        covrData(cursor, ilst.start, ilst.end)
-                    }
-                }
-            }
+        val moov = cursor.findBox(Box(0, reader.size), "moov") ?: return null
+        val udta = cursor.findBox(moov, "udta") ?: return null
+        val meta = cursor.findBox(udta, "meta") ?: return null
+        // A full meta box starts with four version/flag bytes.
+        if (meta.end - meta.start < 4) return null
+        val ilst = cursor.findBox(Box(meta.start + 4, meta.end), "ilst") ?: return null
+        val cover = cursor.findBox(ilst, "covr") ?: return null
+        val data = cursor.findBox(cover, "data") ?: return null
+        val length = data.end - data.start - 8
+        if (length !in 1L..MAX_PICTURE_BYTES.toLong()) return null
+        cursor.seek(data.start)
+        val head = cursor.bytes(8)
+        if (head.size < 8) return null
+        val mime = when (u32(head, 0)) {
+            13 -> "image/jpeg"
+            14 -> "image/png"
+            27 -> "image/bmp"
+            else -> null
         }
+        val bytes = cursor.bytes(length.toInt())
+        if (bytes.size != length.toInt()) return null
+        return picture(bytes, mime)
     }
 
     private data class Box(val start: Long, val end: Long)
 
-    private fun boxHeader(cursor: Cursor, at: Long): Triple<String, Long, Long>? {
-        cursor.seek(at)
-        val head = cursor.bytes(8)
-        if (head.size < 8) return null
-        var size = u32(head, 0).toLong()
-        val type = head.decodeToString(4, 8)
-        var headerLen = 8L
-        if (size == 1L) {
-            val ext = cursor.bytes(8)
-            if (ext.size < 8) return null
-            size = u64(ext, 0)
-            headerLen = 16L
-            if (size < headerLen) return null
-        } else if (size == 0L) {
-            // To the end of the file — bounded like any other walk.
-            size = MAX_WALK_BYTES.toLong()
-        }
-        if (size < headerLen || size > MAX_WALK_BYTES * 4) return null
-        return Triple(type, at + headerLen, at + size)
-    }
-
-    private fun findBox(cursor: Cursor, from: Long, until: Long, want: Set<String>, depth: Int): Box? {
-        if (depth > 8 || from >= until) return null
-        var at = from
-        var walked = 0L
-        while (at + 8 <= until && walked < MAX_WALK_BYTES) {
-            val (type, payloadStart, payloadEnd) = boxHeader(cursor, at) ?: return null
-            if (type in want) return Box(payloadStart, payloadEnd)
-            walked += payloadEnd - at
-            at = payloadEnd
-        }
-        return null
-    }
-
-    private fun covrData(cursor: Cursor, from: Long, until: Long): Picture? {
-        findBox(cursor, from, until, setOf("covr"), 4)?.let { covr ->
-            findBox(cursor, covr.start, covr.end, setOf("data"), 5)?.let { data ->
-                cursor.seek(data.start)
-                val head = cursor.bytes(8)
-                if (head.size < 8) return null
-                val kind = u32(head, 0)
-                val mime = when (kind) {
-                    13 -> "image/jpeg"
-                    14 -> "image/png"
-                    27 -> "image/bmp"
-                    else -> null
+    private fun Cursor.findBox(parent: Box, want: String): Box? {
+        // Skip even very large mdat payloads by offset. Limit the number of
+        // headers inspected and the bytes actually fetched by the cursor.
+        var at = parent.start
+        repeat(1024) {
+            val remaining = parent.end - at
+            if (remaining < 8) return null
+            seek(at)
+            val header = bytes(8)
+            if (header.size != 8) return null
+            var headerSize = 8L
+            val size = when (val declared = unsigned32(header, 0)) {
+                0L -> remaining
+                1L -> {
+                    if (remaining < 16) return null
+                    headerSize = 16L
+                    u64(bytes(8), 0)
                 }
-                val length = (data.end - data.start - 8).toInt()
-                if (length <= 0 || length > MAX_PICTURE_BYTES) return null
-                val bytes = cursor.bytes(length)
-                if (bytes.size != length) return null
-                return picture(bytes, mime)
+                else -> declared
             }
+            if (size < headerSize || size > remaining) return null
+            if (header.decodeToString(4, 8) == want) return Box(at + headerSize, at + size)
+            at += size
         }
         return null
     }
@@ -417,13 +402,15 @@ object EmbeddedArt {
      * index or a length out of it, and a value past 2GB fails every range
      * check below rather than overflowing into one that passes.
      */
-    private fun u32(bytes: ByteArray, at: Int): Int {
+    private fun u32(bytes: ByteArray, at: Int): Int =
+        unsigned32(bytes, at).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+    private fun unsigned32(bytes: ByteArray, at: Int): Long {
         if (at + 4 > bytes.size) return -1
-        val v = ((bytes[at].toLong() and 0xFF) shl 24) or
+        return ((bytes[at].toLong() and 0xFF) shl 24) or
             ((bytes[at + 1].toLong() and 0xFF) shl 16) or
             ((bytes[at + 2].toLong() and 0xFF) shl 8) or
             (bytes[at + 3].toLong() and 0xFF)
-        return v.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
     private fun u24(bytes: ByteArray, at: Int): Int {

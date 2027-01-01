@@ -192,6 +192,47 @@ class EmbeddedArtTest {
     }
 
     @Test
+    fun mp4SkipsLargeMediaByOffsetToFindTrailingCover() {
+        val ftyp = box("ftyp", "isom".toByteArray())
+        val data = box("data", u32be(14), u32be(0), png)
+        val meta = box("meta", ByteArray(4), box("ilst", box("covr", data)))
+        val tail = box("moov", box("udta", meta))
+        for (length in listOf(24L shl 20, 3L shl 30, 5L shl 30)) {
+            val media = if (length <= 0xffff_ffffL) {
+                u32be(length.toInt()) + "mdat".toByteArray()
+            } else {
+                u32be(1) + "mdat".toByteArray() + u32be((length ushr 32).toInt()) + u32be(length.toInt())
+            }
+            val header = ftyp + media
+            val tailAt = ftyp.size + length
+            val file = object : EmbeddedArt.Reader {
+                override val size = tailAt + tail.size
+                var requested = 0L
+                override fun read(offset: Long, length: Int): ByteArray {
+                    requested += length
+                    if (requested > 160 * 1024) return byteArrayOf()
+                    return when (offset) {
+                        0L -> header.copyOf(length)
+                        tailAt -> tail.copyOf(minOf(length, tail.size))
+                        else -> byteArrayOf()
+                    }
+                }
+            }
+            assertTrue("media length $length", EmbeddedArt.extract(file)?.bytes?.contentEquals(png) == true)
+            assertTrue(file.requested <= 160 * 1024)
+        }
+    }
+
+    @Test
+    fun mp4RejectsArtworkThatExtendsOutsideItsContainer() {
+        val data = box("data", u32be(13), u32be(0), jpeg)
+        val cutOff = u32be(8 + data.size - 1) + "covr".toByteArray() + data
+        val meta = box("meta", ByteArray(4), box("ilst", cutOff))
+        val file = box("ftyp", "isom".toByteArray()) + box("moov", box("udta", meta))
+        assertNull(EmbeddedArt.extract(MemReader(file)))
+    }
+
+    @Test
     fun `mp4 without covr returns null`() {
         val file = box("ftyp", "isom".toByteArray()) + box("moov", box("mvhd", ByteArray(16)))
         assertNull(EmbeddedArt.extract(MemReader(file)))
