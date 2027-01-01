@@ -4,15 +4,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
@@ -23,7 +26,6 @@ import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPickMood
-import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.playback.PlayerState
@@ -143,8 +145,6 @@ fun RoutePage(
     overlays: AppOverlayState,
     actions: RouteActions,
     player: PlayerState,
-    historyState: UiState<List<Song>>,
-    historyListState: LazyListState,
     libraryShowAllGridState: LazyGridState,
     moodsGridState: LazyGridState,
     replay: ReplayState,
@@ -159,7 +159,6 @@ fun RoutePage(
     listPadding: PaddingValues,
 ) {
     val context = LocalContext.current
-    val historyLabel = stringResource(R.string.history)
     val replayLabel = stringResource(R.string.replay)
     // Inside these, the page callbacks below read exactly as they did when
     // they were written inline in the activity: `showSmbEditor = true` is the
@@ -167,21 +166,23 @@ fun RoutePage(
     // app's.
     with(alerts) { with(overlays) { with(actions) {
         if (pageRoute == AppRoute.History) {
-            HistoryScreen(
-                state = historyState,
-                listState = historyListState,
-                currentSong = player.song,
-                isPlaying = player.isPlaying,
-                onSongClick = { songs, index ->
-                    playFrom(songs, index, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
-                },
-                onSongLongPress = { song ->
-                    openSongMenuFromHistory(song)
-                },
-                onSongSwipe = onSongSwipe,
-                onRetry = viewModel::loadHistory,
-                contentPadding = listPadding,
-            )
+            val accountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
+            val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+            val history by viewModel.history.collectAsStateWithLifecycle()
+            val source = QueueSource(stringResource(R.string.history), PlaybackSourceType.HISTORY)
+            key(accountId, profileId) {
+                HistoryScreen(
+                    state = history,
+                    listState = rememberLazyListState(),
+                    currentSong = player.song,
+                    isPlaying = player.isPlaying,
+                    onSongClick = { songs, index -> playFrom(songs, index, source) },
+                    onSongLongPress = openSongMenuFromHistory,
+                    onSongSwipe = onSongSwipe,
+                    onRetry = if (signedIn) viewModel::loadHistory else null,
+                    contentPadding = listPadding,
+                )
+            }
         } else if (pageRoute is AppRoute.LibraryShowAll) {
             pageRoute.shelf.let { shelf ->
                 LibraryFastScrollerBox(

@@ -176,10 +176,7 @@ fun TopBarActions(
         // as that tab's business rather than every tab's.
         if (route == null && detail == null && selectedTab == TAB_LIBRARY) {
             IconButton(
-                onClick = {
-                    navigator.push(AppRoute.History)
-                    viewModel.loadHistory()
-                },
+                onClick = { navigator.push(AppRoute.History) },
                 modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
             ) {
                 Icon(

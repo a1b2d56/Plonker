@@ -980,7 +980,12 @@ private fun BitChordApp(
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
-    val historyState by viewModel.history.collectAsStateWithLifecycle()
+    // A widget, a playback source and Library can all push History. Follow
+    // the entry so previewing it during a back gesture never starts a fetch.
+    val historyEntry = navigator.entries.lastOrNull { it.route == AppRoute.History }
+    LaunchedEffect(historyEntry?.id, signedIn, activeAccountId, activeProfileId) {
+        if (historyEntry != null) viewModel.loadHistory()
+    }
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
@@ -1235,7 +1240,6 @@ private fun BitChordApp(
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
-    val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
     val moodsGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
@@ -2551,10 +2555,7 @@ private fun BitChordApp(
                         viewModel.closeMoodGenre()
                         selectedTab = TAB_SEARCH
                     }
-                    PlaybackSourceType.HISTORY -> {
-                        navigator.push(AppRoute.History)
-                        viewModel.loadHistory()
-                    }
+                    PlaybackSourceType.HISTORY -> navigator.push(AppRoute.History)
                     PlaybackSourceType.REPLAY -> {
                         replayLandingPage = ReplayStoryPage.INTRO
                         navigator.push(AppRoute.Replay)
@@ -2817,8 +2818,6 @@ private fun BitChordApp(
                     },
                 ),
                 player = player,
-                historyState = historyState,
-                historyListState = historyListState,
                 libraryShowAllGridState = libraryShowAllGridState,
                 moodsGridState = moodsGridState,
                 replay = replay,
