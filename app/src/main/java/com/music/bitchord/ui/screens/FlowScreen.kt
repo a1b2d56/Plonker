@@ -166,7 +166,7 @@ fun FlowPage(
         onPlay = { onPlay(false) },
         onShuffle = { onPlay(true) },
         onNewMix = viewModel::newFlowMix,
-        currentLiked = if (currentFromFlow) likeStatuses[current?.videoId] == LikeStatus.LIKE else null,
+        currentLiked = if (currentFromFlow) likeStatuses[current.videoId] == LikeStatus.LIKE else null,
         onToggleLike = { current?.let { viewModel.toggleLike(it.videoId) } },
         onSave = { saving = true },
         onApply = viewModel::applyFlowConfig,

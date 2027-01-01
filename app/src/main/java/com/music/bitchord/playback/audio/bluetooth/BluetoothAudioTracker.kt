@@ -399,12 +399,9 @@ class BluetoothAudioTracker(private val context: Context) {
     /** The selectable codecs off a pre-API-33 status, which hands back an array. */
     private fun reflectiveSelectable(codecStatus: Any): List<String> = runCatching {
         val raw = codecStatus.javaClass.getMethod("getCodecsSelectableCapabilities").invoke(codecStatus)
-        val configs: List<Any?> = when (raw) {
-            is Array<*> -> raw.toList()
-            is Collection<*> -> raw.toList()
-            else -> emptyList()
-        }
-        configs.filterNotNull().map { config ->
+        val configs = if (raw is Array<*>) raw.asList() else raw as? Collection<*> ?: return@runCatching emptyList()
+        configs.mapNotNull { config ->
+            if (config == null) return@mapNotNull null
             reflectiveCodecName(config) ?: mapCodecType(
                 runCatching { config.javaClass.getMethod("getCodecType").invoke(config) as? Int }.getOrNull() ?: -1,
             )
