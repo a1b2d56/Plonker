@@ -2,6 +2,7 @@ package com.music.bitchord.playback
 
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import com.music.bitchord.data.model.QueueTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -16,6 +17,7 @@ class QueueRowRemovalTest {
     /** Just enough of a player: a list, a playing index that follows edits before it, and a lock. */
     private class FakeQueue(ids: List<String>, var current: Int, private val locked: () -> Boolean = { false }) {
         val items: MutableList<MediaItem> = ids.mapTo(ArrayList()) { MediaItem.Builder().setMediaId(it).build() }
+        var replacements = 0
 
         @Suppress("UNCHECKED_CAST")
         val player: Player = Proxy.newProxyInstance(
@@ -26,6 +28,17 @@ class QueueRowRemovalTest {
                 "getCurrentMediaItemIndex" -> current
                 "getMediaItemCount" -> items.size
                 "getMediaItemAt" -> items[args[0] as Int]
+                "replaceMediaItems" -> {
+                    val start = args[0] as Int
+                    val end = args[1] as Int
+                    val target = args[2] as List<MediaItem>
+                    check(start > current && end - start == target.size)
+                    if (!locked()) {
+                        replacements++
+                        target.forEachIndexed { i, item -> items[start + i] = item }
+                    }
+                    null
+                }
                 "removeMediaItems" -> {
                     if (!locked()) {
                         val from = args[0] as Int
@@ -49,6 +62,52 @@ class QueueRowRemovalTest {
         } as Player
 
         val ids: List<String> get() = items.map { it.mediaId }
+    }
+
+    @Test
+    fun playNextMovesPickedRowsOnceAndPreservesThePlayheadAndOtherRows() {
+        val queue = FakeQueue(listOf("old", "now", "queued", "one", "two", "radio", "tail"), 1)
+        queue.items[2] = QueueShuffle.withQueueMetadata(queue.items[2], newTier = QueueTier.USER_QUEUE)
+        queue.items[3] = QueueShuffle.withQueueMetadata(queue.items[3], "one-id", 8, QueueTier.CONTEXT, 2L)
+        queue.items[5] = QueueShuffle.withQueueMetadata(queue.items[5], "radio-id", newTier = QueueTier.AUTOPLAY)
+        val before = queue.items.toList()
+        var promoted = emptyList<MediaItem>()
+        assertTrue(queue.player.playQueueRowsNext(
+            listOf(5, 3), listOf("radio", "one"), listOf("radio-id", "one-id"),
+        ) { promoted = it })
+        assertEquals(listOf("old", "now", "one", "radio", "queued", "two", "tail"), queue.ids)
+        assertEquals(1, queue.replacements)
+        assertSame(before[0], queue.items[0])
+        assertSame(before[1], queue.items[1])
+        assertSame(before[2], queue.items[4])
+        assertSame(before.last(), queue.items.last())
+        assertEquals(listOf("one-id", "radio-id"), queue.items.subList(2, 4).map { it.queueEntryId })
+        assertTrue(queue.items.subList(2, 5).all { it.queueTier == QueueTier.USER_QUEUE })
+        assertSame(before[3], promoted.single())
+    }
+
+    @Test
+    fun playNextRejectsStaleOrMixedHistorySelectionsAsOneEdit() {
+        val queue = FakeQueue(listOf("history", "current", "alpha", "beta"), 1)
+        val before = queue.items.toList()
+        val unexpected: (List<MediaItem>) -> Unit = { error("rejected edit changed context") }
+        assertFalse(queue.player.playQueueRowsNext(listOf(0, 3), listOf("history", "beta"), listOf("", ""), unexpected))
+        assertFalse(queue.player.playQueueRowsNext(listOf(1), listOf("current"), listOf(""), unexpected))
+        assertFalse(queue.player.playQueueRowsNext(listOf(3, 3), listOf("beta", "beta"), listOf("", ""), unexpected))
+        assertFalse(queue.player.playQueueRowsNext(listOf(3), listOf("beta"), listOf("stale-entry"), unexpected))
+        assertFalse(queue.player.playQueueRowsNext(listOf(3), listOf("beta"), emptyList(), unexpected))
+        assertFalse(queue.player.playQueueRowsNext(listOf(3), listOf("changed"), listOf(""), unexpected))
+        assertEquals(0, queue.replacements)
+        assertEquals(before, queue.items)
+    }
+
+    @Test
+    fun playNextDoesNotReportSuccessWhenThePlayerRefusesTheEdit() {
+        val queue = FakeQueue(listOf("playing", "first", "second"), 0) { true }
+        assertFalse(queue.player.playQueueRowsNext(listOf(2), listOf("second"), listOf("")) {
+            error("refused edit changed context")
+        })
+        assertEquals(listOf("playing", "first", "second"), queue.ids)
     }
 
     @Test

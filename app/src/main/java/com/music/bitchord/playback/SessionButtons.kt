@@ -32,6 +32,7 @@ object SessionCommands {
     val queueDrag = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
     val queueReplayHistory = SessionCommand(ACTION_QUEUE_REPLAY_HISTORY, Bundle.EMPTY)
     val queueRemoveRows = SessionCommand(ACTION_QUEUE_REMOVE_ROWS, Bundle.EMPTY)
+    val queuePlayNext = SessionCommand(ACTION_QUEUE_PLAY_NEXT, Bundle.EMPTY)
     val queueUndoRemove = SessionCommand(ACTION_QUEUE_UNDO_REMOVE, Bundle.EMPTY)
     val dismissPlayback = SessionCommand(ACTION_DISMISS_PLAYBACK, Bundle.EMPTY)
 
@@ -56,6 +57,7 @@ object SessionCommands {
             .add(queueDrag)
             .add(queueReplayHistory)
             .add(queueRemoveRows)
+            .add(queuePlayNext)
             .add(queueUndoRemove)
             .add(dismissPlayback)
             .build()

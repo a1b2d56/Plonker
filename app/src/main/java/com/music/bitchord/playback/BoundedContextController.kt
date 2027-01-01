@@ -367,6 +367,21 @@ class BoundedContextController(
         }
     }
 
+    fun onRowsPromoted(items: List<MediaItem>) {
+        if (ListenTogether.state.value.inParty) return
+        val window = boundedContextWindow ?: return
+        val entries = items.mapNotNull { item ->
+            val index = item.canonicalIndex ?: return@mapNotNull null
+            val cycle = item.contextCycleId ?: return@mapNotNull null
+            QueueWindowEntry(index, cycle)
+        }
+        if (entries.isEmpty()) return
+        window.markPromoted(entries)
+        // The timeline callback can run synchronously before the logical edit.
+        player()?.let { saveBoundedContextSnapshot(it) }
+        scheduleBoundedContextTopUp()
+    }
+
     fun scheduleBoundedContextTopUp() {
         if (boundedContextWindow == null || boundedContextToken == null) return
         boundedEditState = BoundedQueueEdits.requestTopUp(boundedEditState)

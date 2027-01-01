@@ -144,6 +144,26 @@ class BoundedContextPersistenceTest {
     }
 
     @Test
+    fun restoringAQueueWithPlayNextDoesNotRecreateTheMovedTrack() {
+        val source = QueueSource("Release", PlaybackSourceType.BROWSE, "release-1")
+        val canonical = List(5) { song("track-$it") }
+        val window = QueueWindow(5).startAt(1)
+        window.markPromoted(listOf(QueueWindowEntry(3, 0L)))
+        val moved = canonical[3].copy(queueTier = QueueTier.USER_QUEUE, queueEntryId = "moved")
+        val saved = state(
+            canonical, source, window.snapshot(),
+            listOf(entry("playing", QueueTier.CONTEXT, 1, 0L), BoundedContextPersistence.Entry(moved)),
+            currentIndex = 0, sourceSnapshot = context(canonical, source),
+        )
+        val raw = requireNotNull(BoundedContextPersistence.encode(saved))
+        val decoded = requireNotNull(BoundedContextPersistence.decode(raw))
+        val projected = requireNotNull(BoundedContextPersistence.restoreProjection(decoded))
+        assertEquals(listOf("track-1", "track-3", "track-2", "track-4"), projected.entries.map { it.song.videoId })
+        assertEquals(QueueTier.USER_QUEUE, projected.entries[1].song.queueTier)
+        assertEquals("moved", projected.entries[1].song.queueEntryId)
+    }
+
+    @Test
     fun `repeat-all restore does not expose next cycle before active cycle ends`() {
         val source = QueueSource("Release", PlaybackSourceType.BROWSE, "release-1")
         val canonical = List(4) { song("track-$it") }

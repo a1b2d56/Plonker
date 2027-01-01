@@ -153,6 +153,8 @@ const val EXTRA_QUEUE_MOVE_MEDIA = "bitchord.queueMove.media"
  * timeline indices and media ids, which must still match. See [QueueRowRemoval].
  */
 const val ACTION_QUEUE_REMOVE_ROWS = "com.music.bitchord.action.QUEUE_REMOVE_ROWS"
+const val ACTION_QUEUE_PLAY_NEXT = "com.music.bitchord.action.QUEUE_PLAY_NEXT"
+const val EXTRA_QUEUE_MOVE_ENTRY = "bitchord.queueMove.entry"
 
 /** Puts back what the last [ACTION_QUEUE_REMOVE_ROWS] took, while the queue is as it left it. */
 const val ACTION_QUEUE_UNDO_REMOVE = "com.music.bitchord.action.QUEUE_UNDO_REMOVE"
@@ -2535,11 +2537,20 @@ class PlaybackService : MediaLibraryService() {
                 val mediaId = args.getString(EXTRA_QUEUE_MOVE_MEDIA)
                 replayFromHistory(session, index, mediaId)
             }
-            ACTION_QUEUE_REMOVE_ROWS -> {
+            ACTION_QUEUE_REMOVE_ROWS, ACTION_QUEUE_PLAY_NEXT -> {
                 if (ListenTogether.state.value.controlsLocked) return false
                 val indices = args.getIntArray(EXTRA_QUEUE_ROW_INDICES) ?: return false
                 val mediaIds = args.getStringArrayList(EXTRA_QUEUE_ROW_MEDIA) ?: return false
                 val entryIds = args.getStringArrayList(EXTRA_QUEUE_ROW_ENTRIES)
+                if (action == ACTION_QUEUE_PLAY_NEXT) {
+                    if (entryIds == null || crossfade?.isTransitioning() == true) return false
+                    val current = session.player.currentMediaItem ?: return false
+                    if (session.player.currentMediaItemIndex != args.getInt(EXTRA_QUEUE_MOVE_INDEX, -1) ||
+                        current.mediaId != args.getString(EXTRA_QUEUE_MOVE_MEDIA) ||
+                        current.queueEntryId.orEmpty() != args.getString(EXTRA_QUEUE_MOVE_ENTRY)
+                    ) return false
+                    return session.player.playQueueRowsNext(indices.toList(), mediaIds, entryIds, bounded::onRowsPromoted)
+                }
                 val removed = queueRowRemoval.remove(session.player, indices.toList(), mediaIds, entryIds)
                 result.putInt(EXTRA_QUEUE_ROWS_REMOVED, removed)
                 return removed > 0

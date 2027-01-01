@@ -35,20 +35,7 @@ internal class QueueRowRemoval {
      * @return how many rows were removed.
      */
     fun remove(player: Player, indices: List<Int>, mediaIds: List<String>, entryIds: List<String>? = null): Int {
-        if (indices.size != mediaIds.size || (entryIds != null && indices.size != entryIds.size)) return 0
-        val count = player.mediaItemCount
-        val current = player.currentMediaItemIndex
-        val rows = indices.indices
-            .filter { i ->
-                val index = indices[i]
-                if (index !in 0 until count || index == current) return@filter false
-                val item = player.getMediaItemAt(index)
-                val entryId = entryIds?.get(i)
-                item.mediaId == mediaIds[i] && (entryId.isNullOrEmpty() || item.queueEntryId == entryId)
-            }
-            .map { indices[it] }
-            .distinct()
-            .sorted()
+        val rows = player.matchingQueueRows(indices, mediaIds, entryIds)
         if (rows.isEmpty()) return 0
         // Commands can be refused between runs. Only offer to restore items
         // that actually left the timeline, in their original index order.

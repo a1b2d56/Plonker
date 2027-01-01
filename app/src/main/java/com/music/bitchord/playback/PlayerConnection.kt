@@ -322,26 +322,35 @@ suspend fun MediaController.replayFromHistory(index: Int, song: Song): Boolean =
         false
     }
 
-/**
- * Carry the identities seen when selecting rows, even if the live queue
- * changes before the command arrives. Return the count the service removed.
- */
 suspend fun MediaController.removeQueueRows(rows: List<IndexedValue<Song>>): Int =
+    editQueueRows(ACTION_QUEUE_REMOVE_ROWS, rows)?.getInt(EXTRA_QUEUE_ROWS_REMOVED) ?: 0
+
+suspend fun MediaController.playQueueRowsNext(rows: List<IndexedValue<Song>>, current: IndexedValue<Song>): Boolean =
+    editQueueRows(ACTION_QUEUE_PLAY_NEXT, rows, current) != null
+
+/** Send the identities from the selection, even if playback advances before delivery. */
+private suspend fun MediaController.editQueueRows(
+    action: String,
+    rows: List<IndexedValue<Song>>,
+    current: IndexedValue<Song>? = null,
+): Bundle? =
     try {
         val bundle = Bundle().apply {
+            if (current != null) {
+                putInt(EXTRA_QUEUE_MOVE_INDEX, current.index)
+                putString(EXTRA_QUEUE_MOVE_MEDIA, current.value.videoId)
+                putString(EXTRA_QUEUE_MOVE_ENTRY, current.value.queueEntryId.orEmpty())
+            }
             putIntArray(EXTRA_QUEUE_ROW_INDICES, IntArray(rows.size) { rows[it].index })
             putStringArrayList(EXTRA_QUEUE_ROW_MEDIA, rows.mapTo(ArrayList()) { it.value.videoId })
             putStringArrayList(EXTRA_QUEUE_ROW_ENTRIES, rows.mapTo(ArrayList()) { it.value.queueEntryId.orEmpty() })
         }
-        val result = sendCustomCommand(
-            SessionCommand(ACTION_QUEUE_REMOVE_ROWS, Bundle.EMPTY),
-            bundle,
-        ).await()
-        if (result.resultCode == SessionResult.RESULT_SUCCESS) result.extras.getInt(EXTRA_QUEUE_ROWS_REMOVED) else 0
+        val result = sendCustomCommand(SessionCommand(action, Bundle.EMPTY), bundle).await()
+        result.extras.takeIf { result.resultCode == SessionResult.RESULT_SUCCESS }
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        0
+        null
     }
 
 /** Puts back the rows the last [removeQueueRows] took. False when the queue had moved on. */
