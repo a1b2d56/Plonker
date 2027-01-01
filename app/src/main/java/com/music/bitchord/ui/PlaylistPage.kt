@@ -145,8 +145,8 @@ internal data class PlaylistAdditions(val songs: List<Song>, val failed: Boolean
 
 /** Count each track once across destinations, without retaining every destination's rows. */
 internal class PlaylistAddSummary {
-    private val videoIds = HashSet<String>()
-    val tracks: Int get() = videoIds.size
+    private val trackIds = HashSet<String>()
+    val tracks: Int get() = trackIds.size
     var playlists = 0
         private set
     var alreadyThere = 0
@@ -154,11 +154,11 @@ internal class PlaylistAddSummary {
     var failed = 0
         private set
 
-    fun record(result: PlaylistAdditions) {
+    fun record(result: PlaylistAdditions, device: Boolean = false) {
         if (result.failed) failed++
         if (result.songs.isNotEmpty()) {
             playlists++
-            result.songs.mapTo(videoIds) { it.videoId }
+            result.songs.mapTo(trackIds) { if (device) it.localUri ?: it.videoId else it.videoId }
         } else if (!result.failed) {
             alreadyThere++
         }

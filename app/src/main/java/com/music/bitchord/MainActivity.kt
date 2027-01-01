@@ -145,7 +145,7 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.UserPlaylist
+import com.music.bitchord.ui.PlaylistSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -218,7 +218,7 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.ArtistPickerDialog
 import com.music.bitchord.ui.components.BrowseTarget
-import com.music.bitchord.ui.components.PlaylistPickerSheet
+import com.music.bitchord.ui.navigation.PlaylistPickerHost
 import com.music.bitchord.ui.components.PlaylistTagsSheet
 import com.music.bitchord.ui.components.PlaylistTagsTarget
 import com.music.bitchord.ui.components.LongPressOrigin
@@ -790,19 +790,10 @@ private fun BitChordApp(
     // Which track the playlist picker is adding, or null when it's closed.
     // Separate from [songActions] so the menu can close behind it — the picker
     // is the next step, not a second sheet stacked on the first.
-    var playlistTarget by remember { mutableStateOf<List<Song>?>(null) }
-    var playlistTargetTitle by remember { mutableStateOf<String?>(null) }
-    var playlistTargetArtwork by remember { mutableStateOf<String?>(null) }
+    var playlistTarget by remember { mutableStateOf<PlaylistSelection?>(null) }
     // The collaboration whose credited artists are being offered, or null.
     // Kept apart from [songActions] like [playlistTarget], for the same reason.
     var artistPickerTarget by remember { mutableStateOf<Song?>(null) }
-    // The picker opened from the Library tab, where there is no track and
-    // creating the playlist is the whole errand.
-    var creatingPlaylist by remember { mutableStateOf(false) }
-    // The same two, over the device's own playlists — for a track that is a
-    // file on it, and for "New playlist" on Local Music's Playlists tab.
-    var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
-    var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
@@ -1053,7 +1044,6 @@ private fun BitChordApp(
     val pinnedToOriginal by OriginalVersion.pinned.collectAsStateWithLifecycle()
     val qualityUpgradesInFlight by NerdStats.racingLossless.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    val playlistsLoading by viewModel.playlistsLoading.collectAsStateWithLifecycle()
 
     // The Downloads page is a snapshot of the folder, taken when it was opened.
     // Saving a track or deleting one while it is on screen changes what belongs
@@ -1574,16 +1564,12 @@ private fun BitChordApp(
             }
         }
     }
-    fun choosePlaylistFor(song: Song) {
-        if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
-            offlinePlaylistTarget = song
-        } else {
-            viewModel.loadPlaylists()
-            playlistTarget = listOf(song)
-            playlistTargetTitle = null
-            playlistTargetArtwork = null
-        }
+    fun choosePlaylists(songs: List<Song>, title: String? = null, artwork: String? = null) {
+        val selection = PlaylistSelection.from(songs, title, artwork, offlineActive)
+        if (selection == null) showQueueNotice(context.getString(R.string.auto_unavailable_title))
+        else playlistTarget = selection
     }
+    fun choosePlaylistFor(song: Song) = choosePlaylists(listOf(song))
 
     val onSongSwipe: (Song, SongSwipeAction) -> Unit = { song, action ->
         when (action) {
@@ -2627,23 +2613,7 @@ private fun BitChordApp(
                     }
                 }
             },
-            onAddQueueRowsToPlaylist = { songs ->
-                // Files on this device have no place in an online playlist.
-                val online = songs.filterNot { song ->
-                    song.localUri != null &&
-                        (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))
-                }
-                if (online.isNotEmpty()) {
-                    viewModel.loadPlaylists()
-                    playlistTarget = online
-                    playlistTargetTitle = null
-                    playlistTargetArtwork = null
-                } else if (songs.size == 1) {
-                    // One file on this device, swiped or picked on its own,
-                    // goes to the device's own playlists, as from its menu.
-                    offlinePlaylistTarget = songs.first()
-                }
-            },
+            onAddQueueRowsToPlaylist = { choosePlaylists(it) },
             onDownloadQueueRows = { songs -> startDownload(songs, null) },
             queueUndo = queueUndo,
         )
@@ -2672,12 +2642,8 @@ private fun BitChordApp(
         onLibraryItemClick = onLibraryItemClick,
         onBrowseLongPress = onBrowseLongPress,
         searchFocusHandled = { searchFocusRequested = false },
-        pickPlaylistFor = { song ->
-            playlistTarget = listOf(song)
-            playlistTargetTitle = null
-            playlistTargetArtwork = null
-        },
-        createPlaylist = { creatingPlaylist = true },
+        pickPlaylistFor = ::choosePlaylistFor,
+        createPlaylist = { playlistTarget = PlaylistSelection.create(device = false) },
         importSpotifyPlaylist = { showSpotifyImportDialog = true },
         importPlaylistFile = {
             try {
@@ -2822,7 +2788,7 @@ private fun BitChordApp(
                         replayLandingPage = ReplayStoryPage.INTRO
                         navigator.push(AppRoute.Replay)
                     },
-                    createPlaylist = { creatingPlaylist = true },
+                    createPlaylist = { playlistTarget = PlaylistSelection.create(device = false) },
                     inviteHandled = {
                         activeJamInviteCode = null
                         activeJamInviteServer = null
@@ -2927,7 +2893,7 @@ private fun BitChordApp(
                                     uploadToWebDav = ::uploadToWebDav,
                                     downloadFromCache = downloadFromCache,
                                     removeFromCache = removeFromCache,
-                                    createOfflinePlaylist = { creatingOfflinePlaylist = true },
+                                    createOfflinePlaylist = { playlistTarget = PlaylistSelection.create(device = true) },
                                     showQueueNotice = showQueueNotice,
                                     setSearching = { detailSearching = it },
                                 ),
@@ -3599,111 +3565,13 @@ private fun BitChordApp(
             )
         }
 
-        // ---- Add to playlist / new playlist ----
-        // One sheet for both, because they are one decision: the list of
-        // playlists with a way to make another. `creatingPlaylist` opens it
-        // straight onto the form, which is what the Library tile means.
-        if (playlistTarget != null || creatingPlaylist) {
-            val target = playlistTarget.orEmpty()
-            val dismiss = {
-                playlistTarget = null
-                playlistTargetTitle = null
-                playlistTargetArtwork = null
-                creatingPlaylist = false
-            }
-            PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
-                tracks = target,
-                collectionTitle = playlistTargetTitle,
-                collectionThumbnailUrl = playlistTargetArtwork,
-                startCreating = target.isEmpty(),
-                onDismiss = dismiss,
-                onAdd = { picked ->
-                    viewModel.addSongsToPlaylists(picked, target) { result ->
-                        val added = result.playlists
-                        val tracks = result.tracks
-                        showQueueNotice(
-                            when {
-                                result.failed > 0 && added == 0 -> context.getString(R.string.failed)
-                                result.failed > 0 && target.size == 1 -> context.resources.getQuantityString(
-                                    R.plurals.playlist_targets_partial, added, added,
-                                )
-                                result.failed > 0 -> context.resources.getQuantityString(
-                                    R.plurals.playlist_add_partial, tracks, tracks,
-                                )
-                                tracks > 1 -> context.resources.getQuantityString(
-                                    R.plurals.added_tracks_to_playlists_notice, added, tracks, added,
-                                )
-                                added > 1 -> context.resources.getQuantityString(
-                                    R.plurals.added_to_playlists_notice, added, added,
-                                )
-                                added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                else -> context.getString(R.string.song_already_in_playlist)
-                            },
-                        )
-                    }
-                },
-                onCreate = { title, privacy ->
-                    when (target.size) {
-                        1 -> viewModel.createPlaylist(title, privacy, target.first())
-                        else -> viewModel.createPlaylistFromSongs(title, privacy, target)
-                    }
-                },
-            )
-        }
-
-        // ---- Add to a device playlist / new device playlist ----
-        // The sheet above over the offline player's own playlists, for a track
-        // that is a file on this device. Nothing here waits on a network, so
-        // there is no loading state and the outcome is known on the tap.
-        if (offlinePlaylistTarget != null || creatingOfflinePlaylist) {
-            val target = offlinePlaylistTarget
-            val dismiss = {
-                offlinePlaylistTarget = null
-                creatingOfflinePlaylist = false
-            }
-            val choices = remember(offlinePlaylists) {
-                offlinePlaylists.map { playlist ->
-                    UserPlaylist(
-                        playlistId = playlist.id,
-                        title = playlist.title,
-                        subtitle = context.resources.getQuantityString(
-                            R.plurals.song_count_plural,
-                            playlist.songs.size,
-                            playlist.songs.size,
-                        ),
-                        thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
-                            .takeUnless { playlist.isLiked },
-                    )
-                }
-            }
-            PlaylistPickerSheet(
-                playlists = choices,
-                loading = false,
-                song = target,
-                startCreating = target == null,
-                offline = true,
-                onDismiss = dismiss,
-                onAdd = { picked ->
-                    target?.let { song ->
-                        val result = OfflinePlaylists.add(picked.mapTo(HashSet()) { it.playlistId }, listOf(song))
-                        showQueueNotice(
-                            when {
-                                result.added > 1 -> context.resources.getQuantityString(
-                                    R.plurals.added_to_playlists_notice, result.added, result.added,
-                                )
-                                result.added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                result.alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
-                                else -> context.getString(R.string.failed)
-                            },
-                        )
-                    }
-                },
-                onCreate = { title, _ ->
-                    OfflinePlaylists.create(title, listOfNotNull(target))
-                    if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
-                },
+        playlistTarget?.let { selection ->
+            PlaylistPickerHost(
+                selection = selection,
+                accountEnabled = signedIn && !offlineActive,
+                viewModel = viewModel,
+                onNotice = showQueueNotice,
+                onDismiss = { playlistTarget = null },
             )
         }
 
@@ -3765,10 +3633,7 @@ private fun BitChordApp(
                 play = play,
                 startDownload = startDownload,
                 addToPlaylist = { songs, target ->
-                    viewModel.loadPlaylists()
-                    playlistTarget = songs
-                    playlistTargetTitle = target.title
-                    playlistTargetArtwork = target.thumbnailUrl
+                    choosePlaylists(songs, target.title, target.thumbnailUrl)
                 },
                 reorder = { p ->
                     // Rearranged on the playlist's own page: open it first

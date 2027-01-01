@@ -284,7 +284,7 @@ private fun BrowseMenuBody(
         onAddToPlaylist = act { songs ->
             actions.addToPlaylist(songs, target)
         }.takeIf {
-            signedIn && remote &&
+            (remote || imported != null || OfflinePlaylists.isOfflinePlaylist(target.browseId)) &&
                 (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST)
         },
         onDownloadAll = act { songs ->

@@ -82,7 +82,9 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.Song
+import com.music.bitchord.ui.PlaylistDestination
+import com.music.bitchord.ui.PlaylistSelection
+import com.music.bitchord.ui.PlaylistStore
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.thumbnailBorder
@@ -90,55 +92,38 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-/**
- * Where a track goes: one of the account's playlists, or a new one.
- *
- * Two panels in one sheet rather than a sheet that opens a dialog. Creating a
- * playlist here is nearly always in service of adding the track that opened
- * this — so the form comes back to the same place, and the create request
- * carries the track with it instead of leaving a new empty playlist behind
- * for the user to add to a second time. The sheet is full height from the
- * start, so swapping panels never moves the window.
- *
- * [song] is null when the flow started from the Library tab rather than from a
- * track, which is the one case where the header has no track to draw and
- * "New playlist" is the whole point of the sheet.
- *
- * Playlists are ticked rather than picked: one track often belongs in more
- * than one list, and a sheet that closed on the first tap meant opening it
- * again for each. [onAdd] gets every ticked playlist at once.
- *
- * [offline] is the same sheet over the device's own playlists, for a track
- * that is a file on it: nothing is saved to the account, so the new-playlist
- * form says where it goes instead and has no visibility to pick.
- */
+/** Keep ticks across search and both sides of a mixed queue. Only live, eligible rows can be saved. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaylistPickerSheet(
-    playlists: List<UserPlaylist>,
+internal fun PlaylistPickerSheet(
+    selection: PlaylistSelection,
+    destinations: List<PlaylistDestination>,
     loading: Boolean,
-    onAdd: (List<UserPlaylist>) -> Unit,
-    onCreate: (String, PlaylistPrivacy) -> Unit,
+    accountEnabled: Boolean,
+    onAdd: (List<PlaylistDestination>) -> Unit,
+    onCreate: (String, PlaylistPrivacy, PlaylistStore) -> Unit,
     onDismiss: () -> Unit,
-    song: Song? = null,
-    tracks: List<Song> = if (song != null) listOf(song) else emptyList(),
-    collectionTitle: String? = null,
-    collectionThumbnailUrl: String? = null,
-    startCreating: Boolean = false,
-    offline: Boolean = false,
 ) {
+    var device by remember { mutableStateOf(selection.startOnDevice) }
+    val startCreating = selection.creating
     var creating by remember { mutableStateOf(startCreating) }
-    // By id rather than by value: the list is re-fetched under an open sheet,
-    // and a refreshed row must stay ticked.
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    // Find a playlist: narrows the list as it's typed. Ticks on playlists it
-    // hides are kept, so a search can't quietly drop one already chosen.
     var query by remember { mutableStateOf("") }
+    val tracks = selection.tracks(device)
+    val playlists = remember(destinations, device) { destinations.filter { it.device == device } }
+    val picked = remember(destinations, selected) {
+        destinations.filter { it.key in selected && selection.canAddTo(it) }
+    }
+    val store = when {
+        device -> PlaylistStore.FILES
+        accountEnabled -> PlaylistStore.ACCOUNT
+        else -> PlaylistStore.IMPORTED
+    }
     // A keyed list holds on to the row it was showing, so narrowing or clearing
     // the search left the list wherever that row now sits — mid-way down the
     // full list after a clear. Each new query starts the list from its top.
     val listState = rememberLazyListState()
-    LaunchedEffect(query) { listState.scrollToItem(0) }
+    LaunchedEffect(query, device) { listState.scrollToItem(0) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -209,109 +194,122 @@ fun PlaylistPickerSheet(
                         // the form, so that bar closes it instead.
                         onBack = if (startCreating) null else ({ creating = false }),
                         onClose = { closeAfter {} },
-                        onCreate = { name, privacy -> closeAfter { onCreate(name, privacy) } },
-                        offline = offline,
+                        onCreate = { name, privacy -> closeAfter { onCreate(name, privacy, store) } },
+                        offline = store != PlaylistStore.ACCOUNT,
                     )
                 } else {
+                    val count = (if (picked.any { it.device }) selection.files.size else 0) +
+                        (if (picked.any { !it.device }) selection.library.size else 0)
                     Column(Modifier.fillMaxSize()) {
                         SheetTopBar(
-                    leadingIcon = SfIcons.Close,
-                    leadingDescription = stringResource(R.string.close),
-                    onLeading = { closeAfter {} },
-                    confirmDescription = when {
-                        selected.isEmpty() -> stringResource(R.string.add_to_playlist)
-                        tracks.size > 1 -> pluralStringResource(
-                            R.plurals.add_tracks_to_playlists_count,
-                            selected.size,
-                            tracks.size,
-                            selected.size,
+                            leadingIcon = SfIcons.Close,
+                            leadingDescription = stringResource(R.string.close),
+                            onLeading = { closeAfter {} },
+                            confirmDescription = when {
+                                picked.isEmpty() -> stringResource(R.string.add_to_playlist)
+                                count > 1 -> pluralStringResource(
+                                    R.plurals.add_tracks_to_playlists_count, picked.size, count, picked.size,
+                                )
+                                else -> pluralStringResource(R.plurals.add_to_playlists_count, picked.size, picked.size)
+                            },
+                            confirmEnabled = picked.isNotEmpty(),
+                            onConfirm = { closeAfter { onAdd(picked) } },
                         )
-                        else -> pluralStringResource(
-                            R.plurals.add_to_playlists_count,
-                            selected.size,
-                            selected.size,
+                        if (selection.mixed) {
+                            PillSegmentedControl(
+                                options = listOf(
+                                    stringResource(R.string.library) + " · " + selection.library.size,
+                                    stringResource(R.string.local_music) + " · " + selection.files.size,
+                                ),
+                                selectedIndex = if (device) 1 else 0,
+                                onSelect = {
+                                    device = it == 1
+                                    query = ""
+                                },
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                            )
+                        }
+                        when {
+                            tracks.size == 1 -> {
+                                SheetTrackHeader(tracks.first())
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                            }
+                            tracks.size > 1 -> {
+                                SheetCollectionHeader(
+                                    title = selection.title ?: stringResource(R.string.add_to_playlist),
+                                    count = tracks.size,
+                                    thumbnailUrl = selection.artwork ?: tracks.firstNotNullOfOrNull { it.thumbnailUrl },
+                                )
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                        ActionRow(
+                            icon = BitChordIcons.Plus,
+                            label = stringResource(R.string.new_playlist),
+                            onClick = { creating = true },
                         )
-                    },
-                    confirmEnabled = selected.isNotEmpty(),
-                    onConfirm = { closeAfter { onAdd(playlists.filter { it.playlistId in selected }) } },
-                )
-                when {
-                    tracks.size == 1 -> {
-                        SheetTrackHeader(tracks.first())
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-                    }
-                    tracks.size > 1 -> {
-                        SheetCollectionHeader(
-                            title = collectionTitle ?: stringResource(R.string.add_to_playlist),
-                            count = tracks.size,
-                            thumbnailUrl = collectionThumbnailUrl,
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-                    }
-                }
-                SheetHeading(
-                    stringResource(if (tracks.isNotEmpty()) R.string.add_to_playlist else R.string.your_playlists)
-                        .uppercase(Locale.getDefault()),
-                )
 
-                ActionRow(
-                    icon = BitChordIcons.Plus,
-                    label = stringResource(R.string.new_playlist),
-                    onClick = { creating = true },
-                )
+                        when {
+                            // Only while there is nothing to show: re-fetching under a
+                            // list that is already up would replace it with a spinner
+                            // for no gain.
+                            !device && loading && playlists.isEmpty() -> Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
 
-                when {
-                    // Only while there is nothing to show: re-fetching under a
-                    // list that is already up would replace it with a spinner
-                    // for no gain.
-                    loading && playlists.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-
-                    playlists.isEmpty() -> Text(
-                        text = stringResource(R.string.no_playlists_yet),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
-                    )
-
-                    else -> {
-                        PlaylistSearchField(query = query, onQueryChange = { query = it })
-                        val shown = remember(playlists, query) { filterPlaylists(playlists, query) { it.title } }
-                        if (shown.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.no_playlists_match, query.trim()),
+                            playlists.isEmpty() -> Text(
+                                text = stringResource(R.string.no_playlists_yet),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
                             )
-                        }
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
-                        ) {
-                            items(shown, key = { it.playlistId }) { playlist ->
-                                val ticked = playlist.playlistId in selected
-                                PlaylistRow(
-                                    playlist = playlist,
-                                    selected = ticked,
-                                    onClick = {
-                                        selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
-                                    },
-                                )
+
+                            else -> {
+                                PlaylistSearchField(query = query, onQueryChange = { query = it })
+                                val shown = remember(playlists, query) { filterPlaylists(playlists, query) { it.playlist.title } }
+                                if (shown.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.no_playlists_match, query.trim()),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                                    )
+                                }
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+                                ) {
+                                    items(shown, key = { it.key }) { choice ->
+                                        val ticked = choice.key in selected
+                                        val enabled = selection.canAddTo(choice)
+                                        val membership = when {
+                                            choice.present == 0 -> choice.playlist.subtitle
+                                            !enabled -> stringResource(R.string.song_already_in_playlist)
+                                            else -> stringResource(R.string.song_already_in_playlist) +
+                                                " · ${choice.present}/${tracks.size}"
+                                        }
+                                        PlaylistRow(
+                                            playlist = choice.playlist,
+                                            subtitle = membership,
+                                            selected = ticked || !enabled,
+                                            enabled = enabled,
+                                            onClick = {
+                                                selected = if (ticked) selected - choice.key else selected + choice.key
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
-                }
                     }
                 }
             }
@@ -412,11 +410,17 @@ private fun SheetTopBar(
 }
 
 @Composable
-private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -> Unit) {
+private fun PlaylistRow(
+    playlist: UserPlaylist,
+    subtitle: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -438,9 +442,9 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (playlist.subtitle.isNotBlank()) {
+            if (subtitle.isNotBlank()) {
                 Text(
-                    text = playlist.subtitle,
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -452,7 +456,7 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
         Icon(
             imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (selected && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp),
         )
     }

@@ -116,17 +116,6 @@ object OfflinePlaylists {
         return playlist
     }
 
-    class AddResult(val added: Int, val alreadyThere: Int)
-
-    /**
-     * Adds [songs] to every playlist in [ids], each at most once per playlist.
-     * [AddResult.added] counts the playlists that took at least one of them.
-     */
-    fun add(ids: Collection<String>, songs: List<Song>): AddResult {
-        val updates = addSongs(ids.toSet(), songs)
-        return AddResult(updates.values.count { it.isNotEmpty() }, updates.values.count { it.isEmpty() })
-    }
-
     private fun storedFiles(songs: List<Song>) =
         songs.filterNot { it.localUri.isNullOrBlank() }.distinctBy { it.localUri }.map { it.stored() }
 

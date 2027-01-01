@@ -637,7 +637,6 @@ fun SearchTab(
                     artworkUrl = song.thumbnailUrl,
                     entityType = EntityType.TRACK,
                 ))
-                viewModel.loadPlaylists()
                 pickPlaylistFor(song)
             },
             onBrowseClick = { item ->
