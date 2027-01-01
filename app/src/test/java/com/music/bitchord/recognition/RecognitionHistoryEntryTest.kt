@@ -50,7 +50,28 @@ class RecognitionHistoryEntryTest {
     @Test
     fun `the small cover stands in when there is no large one`() {
         assertEquals("https://img/low.jpg", RecognitionHistoryEntry.from(result(coverHq = null), 0).artworkUrl)
+        assertEquals("https://img/low.jpg", RecognitionHistoryEntry.from(result(coverHq = " "), 0).artworkUrl)
         assertNull(RecognitionHistoryEntry.from(result(cover = null, coverHq = null), 0).artworkUrl)
+    }
+
+    @Test
+    fun restoreKeepsTheNewestCopyAndPreservesOrderForEqualTimestamps() {
+        val newest = RecognitionHistoryEntry.from(result(), 50).copy(id = 129)
+        val tied = newest.copy(trackKey = "second", id = 128)
+        val older = newest.copy(title = "Older metadata", recognizedAt = 30, id = 17)
+        val rows = RecognitionHistory.restoreRows(listOf(older, newest, tied))
+        assertEquals(listOf(tied.copy(id = 0), newest.copy(id = 0)), rows)
+    }
+
+    @Test
+    fun restoreCapsUniqueSongsRatherThanCountingRepeatedBackupRows() {
+        val song = RecognitionHistoryEntry.from(result(), 1)
+        val repeated = List(RecognitionHistory.MAX_ENTRIES) { song.copy(recognizedAt = 1000L + it) }
+        val rest = List(RecognitionHistory.MAX_ENTRIES) { song.copy(trackKey = "track:$it", recognizedAt = it.toLong()) }
+        val restored = RecognitionHistory.restoreRows(repeated + rest)
+        assertEquals(RecognitionHistory.MAX_ENTRIES, restored.size)
+        assertEquals("track:1", restored.first().trackKey)
+        assertEquals(repeated.last(), restored.last())
     }
 
     @Test

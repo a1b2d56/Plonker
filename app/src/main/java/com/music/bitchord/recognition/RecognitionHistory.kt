@@ -55,7 +55,8 @@ data class RecognitionHistoryEntry(
                 title = result.title,
                 artist = result.artist,
                 album = result.album?.takeIf { it.isNotBlank() },
-                artworkUrl = (result.coverArtHqUrl ?: result.coverArtUrl)?.takeIf { it.isNotBlank() },
+                artworkUrl = result.coverArtHqUrl?.takeIf { it.isNotBlank() }
+                    ?: result.coverArtUrl?.takeIf { it.isNotBlank() },
                 videoId = result.youtubeVideoId?.takeIf { it.isNotBlank() },
                 recognizedAt = nowMs,
             )
@@ -128,20 +129,27 @@ object RecognitionHistory {
 
     private fun dao(context: Context): RecognitionHistoryDao = database(context).history()
 
-    /** Every entry, newest first, for a backup. */
-    suspend fun exportAll(context: Context): List<RecognitionHistoryEntry> =
-        runCatching { dao(context).all() }.getOrDefault(emptyList())
+    /** A read failure must not become a successful backup containing an empty history. */
+    suspend fun exportAll(context: Context): List<RecognitionHistoryEntry> = dao(context).all()
+
+    // Keep the newest copy before applying the cap. Insert oldest first so
+    // Room's descending row-id tie breaker restores the original order.
+    internal fun restoreRows(entries: List<RecognitionHistoryEntry>): List<RecognitionHistoryEntry> =
+        entries.sortedByDescending { it.recognizedAt }
+            .asSequence()
+            .distinctBy { it.trackKey }
+            .take(MAX_ENTRIES)
+            .map { it.copy(id = 0) }
+            .toList()
+            .asReversed()
 
     /** Replaces the whole list with [entries], for a restore: all of it or none of it. */
     suspend fun replaceAll(context: Context, entries: List<RecognitionHistoryEntry>) {
         val db = database(context)
+        val rows = restoreRows(entries)
         db.withTransaction {
             db.history().clear()
-            // Row ids belong to the device that wrote them; the track key is
-            // what identifies a song.
-            db.history().insertAll(
-                entries.sortedByDescending { it.recognizedAt }.take(MAX_ENTRIES).map { it.copy(id = 0) },
-            )
+            db.history().insertAll(rows)
         }
     }
 
@@ -152,9 +160,11 @@ object RecognitionHistory {
         val appContext = context.applicationContext
         scope.launch {
             runCatching {
-                val dao = dao(appContext)
-                dao.insert(RecognitionHistoryEntry.from(result, nowMs))
-                dao.trimTo(MAX_ENTRIES)
+                val db = database(appContext)
+                db.withTransaction {
+                    db.history().insert(RecognitionHistoryEntry.from(result, nowMs))
+                    db.history().trimTo(MAX_ENTRIES)
+                }
             }
         }
     }
