@@ -24,6 +24,14 @@ class QueueControllerRulesTest {
     // ---- PlayFromRules.playable ----
 
     @Test
+    fun anEmptyQueueOrAnOutdatedTapWithNoPlayableRowsDoesNotReplacePlayback() {
+        assertNull(PlayFromRules.playable(emptyList(), 0))
+        val pending = listOf(song(SPOTIFY_PENDING_PREFIX + "x"), song(TIDAL_MISSING_PREFIX + "y"))
+        assertNull(PlayFromRules.playable(pending, 3))
+        assertNull(PlayFromRules.playable(pending, -1))
+    }
+
+    @Test
     fun tidalPlaceholdersAreUnplayableAndDoNotShiftTheSelectedSong() {
         val pending = song(TIDAL_PENDING_PREFIX + "42")
         val missing = song(TIDAL_MISSING_PREFIX + "43")

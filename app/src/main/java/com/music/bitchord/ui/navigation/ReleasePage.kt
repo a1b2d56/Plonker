@@ -31,7 +31,7 @@ import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.isDeviceFolder
-import com.music.bitchord.playback.QueueShuffle
+import com.music.bitchord.playback.shuffleStartIndex
 import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.ui.MainViewModel
@@ -69,8 +69,7 @@ class ReleasePageActions(
     val openBrowseMenu: (BrowseTarget) -> Unit,
     val onShelfLongPress: (ShelfItem) -> Unit,
     val onSongSwipe: (Song, SongSwipeAction) -> Unit,
-    /** All songs, the index to start at, where they came from, bounded context, continuation. */
-    val playFrom: (List<Song>, Int, QueueSource, Boolean, String?) -> Unit,
+    val playFrom: (songs: List<Song>, index: Int, source: QueueSource, bounded: Boolean, continuation: String?, shuffle: Boolean) -> Unit,
     val playRadio: (Song, QueueSource) -> Unit,
     val shelfSong: (ShelfItem) -> Song?,
     /** True (and says why) when a party's host has the controls. */
@@ -197,7 +196,7 @@ fun ReleasePage(
             song
         }
     }
-    fun playDetailSongs(songs: List<Song>, index: Int, order: DetailPlaybackOrder) {
+    fun playDetailSongs(songs: List<Song>, index: Int, order: DetailPlaybackOrder, shuffle: Boolean = false) {
         if (ListenTogether.state.value.controlsLocked) {
             actions.refusedByHost()
             return
@@ -216,6 +215,7 @@ fun ReleasePage(
             source,
             playback.bounded,
             playback.continuation,
+            shuffle,
         )
     }
     // This page's songs being rearranged, drawn in place of its list.
@@ -232,16 +232,12 @@ fun ReleasePage(
         },
         // Album/playlist playback hands the page snapshot to
         // the service, which then owns continuation loading.
-        onSongClick = ::playDetailSongs,
+        onSongClick = { songs, index, order -> playDetailSongs(songs, index, order) },
         onSongLongPress = { actions.openSongMenu(withAlbum(it)) },
         onSongSwipe = { song, action -> actions.onSongSwipe(withAlbum(song), action) },
         onShuffle = { songs, order ->
-            if (songs.isNotEmpty()) {
-                // Shuffle goes on first so the queue is built shuffled
-                // as it is set — the random pick here only decides
-                // which track leads it.
-                QueueShuffle.enableForNextQueue()
-                playDetailSongs(songs, songs.indices.random(), order)
+            shuffleStartIndex(songs)?.let { start ->
+                playDetailSongs(songs, start, order, shuffle = true)
             }
         },
         onSectionItemClick = { item ->

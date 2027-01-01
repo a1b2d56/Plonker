@@ -18,6 +18,7 @@ import com.music.bitchord.data.model.isUnresolvedMatch
 import com.music.bitchord.playback.cast.CastController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /**
  * Which play request is the latest, and the station label shown for a radio
@@ -59,6 +60,13 @@ class PlayRequests {
     }
 }
 
+/** Choose a playable row uniformly. Most queues need just one random lookup. */
+internal fun shuffleStartIndex(songs: List<Song>, random: Random = Random.Default): Int? {
+    val candidate = songs.indices.randomOrNull(random) ?: return null
+    if (!songs[candidate].isUnresolvedMatch) return candidate
+    return songs.indices.filter { !songs[it].isUnresolvedMatch }.randomOrNull(random)
+}
+
 /** The pure decisions [QueueController.playFrom] makes before touching the player. */
 object PlayFromRules {
     /**
@@ -69,7 +77,7 @@ object PlayFromRules {
      * Drop these placeholders and keep the other rows in order.
      */
     fun playable(allSongs: List<Song>, allIndex: Int): Pair<List<Song>, Int>? {
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedMatch == true) return null
+        if (allSongs.isEmpty() || allSongs.getOrNull(allIndex)?.isUnresolvedMatch == true) return null
         val index = if (allIndex in allSongs.indices) allIndex else 0
         if (allSongs.none { it.isUnresolvedMatch }) return allSongs to index
         // Equal rows can occupy different slots. Only skipped rows before the tap shift it.
@@ -79,6 +87,7 @@ object PlayFromRules {
             if (missing && i < index) skipped++
             !missing
         }
+        if (playable.isEmpty()) return null
         return playable to (index - skipped)
     }
 
@@ -122,12 +131,18 @@ class QueueController(
         currentQueue.takeIf { it.size == c.mediaItemCount }
             ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
 
+    fun playShuffled(songs: List<Song>, source: QueueSource) {
+        val start = shuffleStartIndex(songs) ?: return
+        playFrom(songs, start, source, shuffle = true)
+    }
+
     fun playFrom(
         allSongs: List<Song>,
         allIndex: Int,
         source: QueueSource,
         boundedContext: Boolean = false,
         continuationToken: String? = null,
+        shuffle: Boolean = false,
     ) {
         val (songs, index) = PlayFromRules.playable(allSongs, allIndex) ?: return
         requests.beginReplacing()
@@ -138,9 +153,12 @@ class QueueController(
             val currentTimeline = timelineOf(c)
             val currentIndex = c.currentMediaItemIndex
 
-            if (ListenTogether.state.value.inParty) {
+            // Never change the current queue's shuffle setting for a rejected
+            // tap, a disconnected player or a single shared-party selection.
+            val party = ListenTogether.state.value
+            if (shuffle && !party.inParty) QueueShuffle.enableForNextQueue()
+            if (party.inParty) {
                 val selectedSong = songs.getOrNull(index) ?: return@launch
-                val party = ListenTogether.state.value
                 val partyQueue = party.queue.items
                 val partyIndex = partyQueueIndexOf(party.queue, party.playback, party.playback.track?.videoId)
                 val upcomingPartyTracks = if (partyIndex >= 0) {
@@ -294,14 +312,7 @@ class QueueController(
                 return@launch
             }
             val source = QueueSource(FlowRules.FLOW_RADIO_NAME, PlaybackSourceType.HOME, FlowRules.FLOW_BROWSE_ID)
-            if (shuffled) {
-                // Shuffle goes on first, so the queue is built shuffled; the
-                // random pick only decides which track leads it.
-                QueueShuffle.enableForNextQueue()
-                playFrom(mix, mix.indices.random(), source)
-            } else {
-                playFrom(mix, 0, source)
-            }
+            if (shuffled) playShuffled(mix, source) else playFrom(mix, 0, source)
         }
     }
 

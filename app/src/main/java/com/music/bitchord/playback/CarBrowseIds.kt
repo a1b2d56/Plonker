@@ -1,7 +1,5 @@
 package com.music.bitchord.playback
 
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.isUnresolvedMatch
 import java.util.Locale
 
 /*
@@ -71,10 +69,6 @@ internal fun parseMoodMediaId(id: String): Pair<String, String?>? {
     if (browseId.isEmpty()) return null
     return browseId to id.substringAfter('|').ifEmpty { null }
 }
-
-/** Where a shuffled list starts: any row that plays, at random; null when none does. */
-internal fun shuffleStartIndex(songs: List<Song>, random: kotlin.random.Random = kotlin.random.Random): Int? =
-    songs.indices.filter { !songs[it].isUnresolvedMatch }.randomOrNull(random)
 
 /**
  * Whether an offline song answers a spoken or typed [query]: every word of it

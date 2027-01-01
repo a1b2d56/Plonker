@@ -2902,9 +2902,7 @@ private fun BitChordApp(
                                     openBrowseMenu = openBrowseMenu,
                                     onShelfLongPress = onShelfLongPress,
                                     onSongSwipe = onSongSwipe,
-                                    playFrom = { songs, index, source, bounded, continuation ->
-                                        playFrom(songs, index, source, boundedContext = bounded, continuationToken = continuation)
-                                    },
+                                    playFrom = queueController::playFrom,
                                     playRadio = playRadio,
                                     shelfSong = shelfSong,
                                     refusedByHost = refusedByHost,
