@@ -6,6 +6,9 @@ import java.io.StringReader
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.helpers.DefaultHandler
+import kotlin.math.roundToLong
 
 /**
  * Apple Music's word-timed lyric format.
@@ -44,6 +47,8 @@ object TtmlLyrics {
     private const val BACKGROUND_ROLE = "x-bg"
 
     fun parse(ttml: String): List<LyricLine> = runCatching {
+        // Android XML parsers do not all implement the optional feature flags below.
+        if ("<!DOCTYPE" in ttml || "<!ENTITY" in ttml) return emptyList()
         val factory = DocumentBuilderFactory.newInstance().apply {
             // The document declares four namespaces and we address attributes
             // by their qualified names (ttm:agent), so leave prefixes intact.
@@ -63,7 +68,11 @@ object TtmlLyrics {
             harden(XMLConstants.FEATURE_SECURE_PROCESSING)
             runCatching { isExpandEntityReferences = false }
         }
-        val document = factory.newDocumentBuilder().parse(InputSource(StringReader(ttml)))
+        val builder = factory.newDocumentBuilder().apply {
+            setEntityResolver { _, _ -> throw SAXException("External references are disabled") }
+            setErrorHandler(DefaultHandler())
+        }
+        val document = builder.parse(InputSource(StringReader(ttml)))
         val paragraphs = document.getElementsByTagName("p")
 
         // The line and the voice that sang it, kept together: which side of the
@@ -141,6 +150,7 @@ object TtmlLyrics {
     }
 
     private fun lineFrom(paragraph: Element): LyricLine? {
+        if (paragraph.qualified("ttm:role") in SKIPPED_ROLES) return null
         val pieces = mutableListOf<Piece>()
         val backingPieces = mutableListOf<Piece>()
         collect(paragraph, pieces, backingPieces)
@@ -154,17 +164,13 @@ object TtmlLyrics {
         }
 
         if (words.isEmpty()) {
-            // Line-synced TTML: a <p> with a stamp and bare text, no spans.
-            // textContent is the whole paragraph, backing vocal included, so
-            // there is nothing here to hang underneath — the bracket in the
-            // text is all the separation the document gave.
-            val text = paragraph.textContent?.trim().orEmpty()
+            // Reuse the filtered pieces so translations do not leak into the lead.
+            val text = pieces.joinToString("") { it.text }.trim()
             val begin = time(paragraph.getAttribute("begin")) ?: return null
             if (text.isEmpty()) return null
             // The paragraph's own end is the only thing that says when the
             // singing stops, so carry it — a break can't be found without it.
-            val end = time(paragraph.getAttribute("end"))?.takeIf { it > begin }
-            return LyricLine(timeMs = begin, text = text, sungUntilMs = end)
+            return LyricLine(timeMs = begin, text = text, sungUntilMs = paragraph.endTime(begin), background = backing)
         }
 
         // Prefer the paragraph's own stamp: Apple sets it a hair before the
@@ -188,7 +194,8 @@ object TtmlLyrics {
      * Spans marked [BACKGROUND_ROLE] and everything under them go to
      * [backing] instead of [out], which is what keeps the two voices apart.
      */
-    private fun collect(node: Node, out: MutableList<Piece>, backing: MutableList<Piece>) {
+    private fun collect(node: Node, out: MutableList<Piece>, backing: MutableList<Piece>, depth: Int = 0) {
+        require(depth <= 64)
         val children = node.childNodes
         for (i in 0 until children.length) {
             when (val child = children.item(i)) {
@@ -199,15 +206,19 @@ object TtmlLyrics {
                     // switches for the whole of that subtree — whether the
                     // span holds its own syllables or is a single timed leaf.
                     val sink = if (role == BACKGROUND_ROLE) backing else out
+                    if (child.tagName == "br") {
+                        sink += Piece.Text(" ")
+                        continue
+                    }
                     val begin = time(child.getAttribute("begin"))
-                    val end = time(child.getAttribute("end"))
-                    if (begin != null && end != null && !hasTimedChild(child)) {
+                    val end = begin?.let { child.endTime(it) }
+                    if (begin != null && end != null && !hasTimedChild(child, depth + 1)) {
                         sink += Piece.Timed(child.textContent.orEmpty(), begin, end)
                     } else {
-                        collect(child, sink, backing)
+                        collect(child, sink, backing, depth + 1)
                     }
                 }
-                else -> if (child.nodeType == Node.TEXT_NODE) {
+                else -> if (child.nodeType == Node.TEXT_NODE || child.nodeType == Node.CDATA_SECTION_NODE) {
                     val text = child.textContent.orEmpty()
                     if (text.isNotEmpty()) out += Piece.Text(text)
                 }
@@ -215,11 +226,12 @@ object TtmlLyrics {
         }
     }
 
-    private fun hasTimedChild(element: Element): Boolean {
+    private fun hasTimedChild(element: Element, depth: Int): Boolean {
+        require(depth <= 64)
         val children = element.childNodes
         for (i in 0 until children.length) {
             val child = children.item(i) as? Element ?: continue
-            if (child.getAttribute("begin").isNotEmpty() || hasTimedChild(child)) return true
+            if (child.getAttribute("begin").isNotEmpty() || hasTimedChild(child, depth + 1)) return true
         }
         return false
     }
@@ -284,25 +296,35 @@ object TtmlLyrics {
      * with a `s`/`ms` unit. Returned in milliseconds.
      */
     fun time(value: String?): Long? {
-        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (raw.endsWith("ms")) return raw.dropLast(2).toDoubleOrNull()?.toLong()
-        val stripped = raw.removeSuffix("s")
-        val parts = stripped.split(':')
-        val seconds = when (parts.size) {
-            1 -> parts[0].toDoubleOrNull()
-            2 -> parts[0].toDoubleOrNull()?.let { m -> parts[1].toDoubleOrNull()?.let { m * 60 + it } }
-            3 -> parts[0].toDoubleOrNull()?.let { h ->
-                parts[1].toDoubleOrNull()?.let { m ->
-                    parts[2].toDoubleOrNull()?.let { h * 3600 + m * 60 + it }
-                }
-            }
-            else -> null
-        } ?: return null
-        return (seconds * 1000).toLong()
+        val raw = value?.trim()?.takeIf { it.length in 1..32 } ?: return null
+        val millis = raw.endsWith("ms")
+        val number = if (millis) raw.dropLast(2) else raw.removeSuffix("s")
+        val parts = number.split(':', limit = 4)
+        if (parts.size > 3 || (millis && parts.size != 1)) return null
+        if (!DECIMAL.matches(parts.last())) return null
+        val seconds = parts.last().toDoubleOrNull() ?: return null
+        if (millis) return seconds.roundToLong()
+        if (parts.size > 1 && seconds >= 60) return null
+        var minutes = 0L
+        for (i in 0 until parts.lastIndex) {
+            val field = parts[i]
+            if (field.isEmpty() || field.length > 6 || !field.all(Char::isDigit)) return null
+            val n = field.toLongOrNull() ?: return null
+            if (i > 0 && n >= 60) return null
+            minutes = minutes * 60 + n
+        }
+        return minutes * 60_000 + (seconds * 1000).roundToLong()
     }
 
+    private val DECIMAL = Regex("""(?:\d{1,12}(?:\.\d{0,9})?|\.\d{1,9})""")
+
+    private fun Element.endTime(begin: Long): Long? =
+        time(getAttribute("end"))?.takeIf { it > begin }
+            ?: time(getAttribute("dur"))?.takeIf { it > 0 }?.let { begin + it }
+
     private sealed interface Piece {
-        data class Text(val text: String) : Piece
-        data class Timed(val text: String, val start: Long, val end: Long) : Piece
+        val text: String
+        data class Text(override val text: String) : Piece
+        data class Timed(override val text: String, val start: Long, val end: Long) : Piece
     }
 }
