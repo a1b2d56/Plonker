@@ -1,6 +1,7 @@
 package com.music.bitchord.data.remote
 
 import com.music.bitchord.data.metadata.Id3Frames
+import com.music.bitchord.data.metadata.VorbisComments
 
 /**
  * Cover pictures embedded in audio files, read through bounded ranged
@@ -255,85 +256,18 @@ object EmbeddedArt {
     // ── Ogg Vorbis / Opus ─────────────────────────────────────────────────
 
     private fun ogg(reader: Reader): Picture? {
-        val cursor = Cursor(reader)
-        val pending = java.io.ByteArrayOutputStream()
-        var packets = 0
-        var pages = 0
-        while (pages++ < 64 && cursor.position < MAX_WALK_BYTES) {
-            val head = cursor.bytes(27)
-            if (head.size < 27) return null
-            if (!(head[0] == 'O'.code.toByte() && head[1] == 'g'.code.toByte() &&
-                    head[2] == 'g'.code.toByte() && head[3] == 'S'.code.toByte())
-            ) {
-                return null
-            }
-            val continued = head[5].toInt() and 0x01 != 0
-            val segCount = head[26].toInt() and 0xFF
-            val table = cursor.bytes(segCount)
-            if (table.size < segCount) return null
-            var bodyLen = 0
-            for (b in table) bodyLen += b.toInt() and 0xFF
-            val body = cursor.bytes(bodyLen)
-            if (body.size < bodyLen) return null
-            if (continued != (pending.size() > 0)) return null
-            // A page can finish one packet and start the next. A 255-byte segment
-            // keeps its packet open, including when it is last on the page.
-            var offset = 0
-            for (segment in table) {
-                val size = segment.toInt() and 0xFF
-                pending.write(body, offset, size)
-                offset += size
-                if (size == 255) continue
-                val packet = pending.toByteArray()
-                pending.reset()
-                if (packet.size >= 7 && packet.decodeToString(0, 7) == "\u0003vorbis") {
-                    return vorbisPicture(packet)
-                }
-                if (packet.size >= 8 && packet.decodeToString(0, 8) == "OpusTags") {
-                    return vorbisPicture(packet, opus = true)
-                }
-                if (++packets >= 4) return null
-            }
+        val comments = VorbisComments.ogg(Cursor(reader)::bytes) ?: return null
+        var best: Picture? = null
+        comments.visit(MAX_WALK_BYTES, { it.equals("METADATA_BLOCK_PICTURE", ignoreCase = true) }) { _, value ->
+            val payload = runCatching { java.util.Base64.getMimeDecoder().decode(value) }
+                .getOrNull() ?: return@visit false
+            val image = readPictureBlock(payload.size) { offset, size ->
+                payload.copyOfRange(offset, offset + size)
+            } ?: return@visit false
+            if (best == null || image.frontCover) best = image
+            image.frontCover
         }
-        return null
-    }
-
-    private fun vorbisPicture(packet: ByteArray, opus: Boolean = false): Picture? {
-        // [type/vorbis-magic][vendor len + vendor][count][len + field]...
-        var pos = if (opus) 8 else 7
-        fun u32le(): Long {
-            if (pos + 4 > packet.size) return -1
-            val v = (packet[pos].toLong() and 0xFF) or
-                ((packet[pos + 1].toLong() and 0xFF) shl 8) or
-                ((packet[pos + 2].toLong() and 0xFF) shl 16) or
-                ((packet[pos + 3].toLong() and 0xFF) shl 24)
-            pos += 4
-            return v
-        }
-        val vendorLen = u32le()
-        if (vendorLen < 0 || pos + vendorLen > packet.size) return null
-        pos += vendorLen.toInt()
-        val count = u32le()
-        if (count < 0 || count > 10_000) return null
-        var fallback: Picture? = null
-        repeat(count.toInt()) {
-            val len = u32le()
-            if (len < 0 || pos + len > packet.size) return fallback
-            val field = packet.decodeToString(pos, (pos + len).toInt())
-            pos += len.toInt()
-            if (field.startsWith("METADATA_BLOCK_PICTURE=", ignoreCase = true)) {
-                val payload = runCatching {
-                    java.util.Base64.getMimeDecoder()
-                        .decode(field.substringAfter('='))
-                }.getOrNull() ?: return@repeat
-                val image = readPictureBlock(payload.size) { offset, size ->
-                    payload.copyOfRange(offset, offset + size)
-                } ?: return@repeat
-                if (image.frontCover) return image
-                if (fallback == null) fallback = image
-            }
-        }
-        return fallback
+        return best
     }
 
     // ── Small byte readers ────────────────────────────────────────────────

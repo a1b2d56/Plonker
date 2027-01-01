@@ -9,8 +9,7 @@ import java.nio.charset.Charset
 internal object Id3Lyrics {
     private val ids = setOf("USLT", "ULT", "SYLT", "SLT", "TXXX", "TXX")
 
-    fun read(input: DataInputStream, limit: Int): String? {
-        val choices = TimedLyricsFields()
+    fun read(input: DataInputStream, limit: Int, choices: TimedLyricsFields) {
         Id3Frames.visit(input.bytes(10), input, limit, ids, EmbeddedLyrics.MAX_LRC_BYTES) { id, body ->
             val fields = TextFields(body)
             when (id) {
@@ -26,7 +25,6 @@ internal object Id3Lyrics {
             }
             choices.complete
         }
-        return choices.text
     }
 
     /** A UTF-16 terminator must start on a code-unit boundary, including after each timestamp. */
@@ -110,31 +108,5 @@ internal object Id3Lyrics {
                 }
             }
         }
-    }
-}
-
-/** Prefer word timing. A blank or untimed field must not hide a usable fallback. */
-internal class TimedLyricsFields {
-    var text: String? = null
-        private set
-    private var rank = 0
-    val complete get() = rank == 4
-
-    private fun priority(name: String) = when (name.trim().uppercase()) {
-        WORD_LYRICS_FIELD -> 4
-        "SYLT" -> 3
-        "SYNCEDLYRICS", "SYNCED LYRICS" -> 2
-        "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS" -> 1
-        else -> 0
-    }
-
-    fun accepts(name: String) = priority(name) > rank
-
-    fun offer(name: String, value: String?) {
-        val level = priority(name)
-        if (level <= rank || value.isNullOrBlank() || value.length > EmbeddedLyrics.MAX_LRC_BYTES) return
-        if (LrcLib.parseLrc(value).none { it.text.isNotBlank() }) return
-        rank = level
-        text = value
     }
 }

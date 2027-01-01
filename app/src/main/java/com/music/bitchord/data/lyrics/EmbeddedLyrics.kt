@@ -6,6 +6,9 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.metadata.VorbisComments
+import com.music.bitchord.data.metadata.bytes
+import com.music.bitchord.data.metadata.skipFully
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
+import java.io.PushbackInputStream
 
 /**
  * Prefer a matching local LRC, then the word-timed or standard tag in the
@@ -25,15 +29,7 @@ object EmbeddedLyrics {
 
     private const val TAG = "BitChord"
 
-    /**
-     * Most bytes worth pulling to find a tag.
-     *
-     * A cap rather than a size: this reads whatever region of the file holds
-     * the metadata, and that region is small in all three containers — but its
-     * length is stated *by the file*, so a corrupt or hostile one could claim
-     * any number at all. `LyricsTag` caps what it writes at 64k, so anything
-     * past this is not a tag this app produced.
-     */
+    /** Bound metadata independently of the file's declared size. */
     private const val MAX_TAG_BYTES = 8 * 1024 * 1024
 
     internal const val MAX_LRC_BYTES = 512 * 1024
@@ -65,26 +61,30 @@ object EmbeddedLyrics {
         openLrc: (File) -> InputStream? = ::openFile,
         openAudio: () -> InputStream?,
     ): List<LyricLine>? {
-        fun parse(raw: String?) = raw?.let {
-            LrcLib.parseLrc(it).takeIf { lines -> lines.any { line -> line.text.isNotBlank() } }
-                ?.withBackgroundVocals()
+        val local = attempt {
+            sidecar(path, openLrc)?.let(LrcLib::parseLrc)?.takeIf { lines -> lines.any { !it.isGap } }
         }
-        val local = attempt { parse(sidecar(path, openLrc)) }
-        if (local != null) return local
-        return attempt {
-            val raw = openAudio()?.buffered()?.use { stream ->
-                stream.mark(16)
-                val head = stream.readAtMost(16)
-                stream.reset()
-                when {
-                    head.startsWith(ID3_MAGIC) -> Id3Lyrics.read(DataInputStream(stream), MAX_TAG_BYTES)
-                    head.startsWith(FLAC_MAGIC) || head.startsWith(MATROSKA_MAGIC) || head.isMp4() ->
-                        fromBytes(stream.readAtMost(MAX_TAG_BYTES))
-                    else -> null
-                }
+        val lines = local ?: attempt { openAudio()?.buffered()?.use { readTags(it).lines } }
+        return lines?.withBackgroundVocals()
+    }
+
+    private fun readTags(stream: InputStream): TimedLyricsFields {
+        val choices = TimedLyricsFields()
+        // An active BufferedInputStream mark forces a refill on the first large
+        // skip. Replay only the signature so skipping artwork can seek directly.
+        val head = stream.readAtMost(16)
+        val input = DataInputStream(PushbackInputStream(stream, 16).apply { unread(head) })
+        when {
+            head.startsWith(ID3_MAGIC) -> Id3Lyrics.read(input, MAX_TAG_BYTES, choices)
+            head.startsWith(FLAC_MAGIC) -> {
+                input.skipFully(FLAC_MAGIC.size)
+                flacComments(input)?.readLyrics(choices)
             }
-            parse(raw)
+            head.startsWith(OGG_MAGIC) -> VorbisComments.ogg(input::bytes)?.readLyrics(choices)
+            head.startsWith(MATROSKA_MAGIC) -> choices.offer("LYRICS", matroska(input.readAtMost(MAX_TAG_BYTES)))
+            head.isMp4() -> choices.offer("LYRICS", mp4(input.readAtMost(MAX_TAG_BYTES)))
         }
+        return choices
     }
 
     private inline fun <T> attempt(block: () -> T?): T? = try {
@@ -139,16 +139,7 @@ object EmbeddedLyrics {
      * just produced, without a device or a `Context` in the way — the round
      * trip is the only thing that proves a reader and a writer agree.
      */
-    internal fun fromBytes(head: ByteArray): String? {
-        val found = when {
-            head.startsWith(ID3_MAGIC) -> attempt { Id3Lyrics.read(DataInputStream(head.inputStream()), MAX_TAG_BYTES) }
-            head.startsWith(FLAC_MAGIC) -> flac(head)
-            head.startsWith(MATROSKA_MAGIC) -> matroska(head)
-            head.isMp4() -> mp4(head)
-            else -> null
-        }
-        return found?.takeIf { it.isNotBlank() }
-    }
+    internal fun fromBytes(head: ByteArray): String? = attempt { readTags(head.inputStream()).text }
 
     private fun open(context: Context, uri: Uri): InputStream? =
         if (uri.scheme == "file") {
@@ -244,58 +235,28 @@ object EmbeddedLyrics {
         return String(bytes, dataAt + 12, start + size - (dataAt + 12), Charsets.UTF_8)
     }
 
-    // ---- FLAC ---------------------------------------------------------------
-
-    /**
-     * The `LYRICS` (or [WORD_LYRICS_FIELD]) comment out of the `VORBIS_COMMENT` block.
-     *
-     * Every length in the block is **little-endian** — it reuses Ogg Vorbis'
-     * layout, which is the one part of FLAC that isn't big-endian.
-     */
-    private fun flac(bytes: ByteArray): String? {
-        var pos = FLAC_MAGIC.size
-        while (pos + 4 <= bytes.size) {
-            val flags = bytes[pos].toInt() and 0xFF
-            val length = ((bytes[pos + 1].toInt() and 0xFF) shl 16) or
-                ((bytes[pos + 2].toInt() and 0xFF) shl 8) or
-                (bytes[pos + 3].toInt() and 0xFF)
-            val start = pos + 4
-            if (start + length > bytes.size) return null
-            if (flags and 0x7F == FLAC_VORBIS_COMMENT) {
-                return vorbisComment(bytes, start, start + length)
-            }
-            if (flags and 0x80 != 0) return null
-            pos = start + length
+    /** Skip picture and padding blocks without allocating a copy of their payload. */
+    private fun flacComments(input: DataInputStream): VorbisComments? {
+        var left = MAX_TAG_BYTES - FLAC_MAGIC.size
+        repeat(1024) {
+            if (left < 4) return null
+            val header = input.readInt()
+            val size = header and 0xffffff
+            left -= 4
+            if (size > left) return null
+            if ((header ushr 24) and 0x7f == FLAC_VORBIS_COMMENT) return VorbisComments(input, size)
+            if (header < 0) return null // Last metadata block.
+            input.skipFully(size)
+            left -= size
         }
         return null
     }
 
-    private fun vorbisComment(bytes: ByteArray, start: Int, end: Int): String? {
-        var pos = start
-        fun u32(): Int? {
-            if (pos + 4 > end) return null
-            val v = (bytes[pos].toInt() and 0xFF) or ((bytes[pos + 1].toInt() and 0xFF) shl 8) or
-                ((bytes[pos + 2].toInt() and 0xFF) shl 16) or ((bytes[pos + 3].toInt() and 0xFF) shl 24)
-            pos += 4
-            return v
+    private fun VorbisComments.readLyrics(choices: TimedLyricsFields) {
+        visit(MAX_LRC_BYTES, choices::accepts) { name, value ->
+            choices.offer(name, value)
+            choices.complete
         }
-        val vendor = u32() ?: return null
-        pos += vendor
-        val count = u32() ?: return null
-        var plain: String? = null
-        repeat(count.coerceAtMost(4_096)) {
-            val length = u32() ?: return plain
-            if (length < 0 || pos + length > end) return plain
-            val entry = String(bytes, pos, length, Charsets.UTF_8)
-            pos += length
-            val name = entry.substringBefore('=').uppercase()
-            val value = entry.substringAfter('=', "")
-            // This app's own field wins outright; the standard one is held in
-            // case it turns out to be the only one there.
-            if (name == WORD_LYRICS_FIELD && value.isNotBlank()) return value
-            if (name == "LYRICS" && plain == null && value.isNotBlank()) plain = value
-        }
-        return plain
     }
 
     // ---- Matroska / WebM ----------------------------------------------------
@@ -411,6 +372,7 @@ object EmbeddedLyrics {
 
     private const val FLAC_VORBIS_COMMENT = 4
     private val ID3_MAGIC = "ID3".toByteArray()
+    private val OGG_MAGIC = "OggS".toByteArray()
     private val FLAC_MAGIC = "fLaC".toByteArray(Charsets.US_ASCII)
     private val MATROSKA_MAGIC = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
     private val DATA_ATOM = "data".toByteArray(Charsets.ISO_8859_1)
