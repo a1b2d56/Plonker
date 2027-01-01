@@ -14,18 +14,20 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.lang.reflect.Method
 
 /**
  * Realtime telemetry model capturing actual negotiated Bluetooth A2DP codec and transport state.
@@ -57,7 +59,21 @@ data class BluetoothTelemetry(
      * string as if it were a negotiated codec.
      */
     val hasNamedCodec: Boolean
-        get() = isAuthoritative && codecName.isNotBlank() && codecName != "Unknown"
+        get() = isConnected && isAuthoritative && codecName.isNotBlank() &&
+            codecName != "Unknown" && codecName != "System Managed"
+
+    /** A route name alone cannot confirm the previous device's negotiated codec. */
+    internal fun withoutCodec(output: String?, nowMs: Long): BluetoothTelemetry {
+        if (output == null) return BluetoothTelemetry()
+        val name = output.trim().ifEmpty { "Bluetooth Device" }
+        val next = BluetoothTelemetry(
+            isConnected = true,
+            deviceName = name,
+            codecName = "System Managed",
+            lastUpdatedMs = lastUpdatedMs,
+        )
+        return if (next == this) this else next.copy(lastUpdatedMs = nowMs)
+    }
 
     fun formattedSummary(): String = buildString {
         if (!isConnected) {
@@ -92,6 +108,8 @@ class BluetoothAudioTracker(private val context: Context) {
     val telemetry: StateFlow<BluetoothTelemetry> = _telemetry.asStateFlow()
 
     private var a2dpProfile: BluetoothA2dp? = null
+    private var profileListener: BluetoothProfile.ServiceListener? = null
+    private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private var isReceiverRegistered: Boolean = false
 
     private fun hasBluetoothConnectPermission(): Boolean {
@@ -105,16 +123,20 @@ class BluetoothAudioTracker(private val context: Context) {
         }
     }
 
-    private val profileListener = object : BluetoothProfile.ServiceListener {
+    private fun createProfileListener() = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-            if (profile == BluetoothProfile.A2DP) {
-                a2dpProfile = proxy as? BluetoothA2dp
-                refreshCurrentDevice()
+            if (profile != BluetoothProfile.A2DP) return
+            // The service can finish binding after stop(), or after a restart.
+            if (profileListener !== this) {
+                if (proxy !== a2dpProfile) closeProxy(proxy)
+                return
             }
+            a2dpProfile = proxy as? BluetoothA2dp
+            refreshCurrentDevice()
         }
 
         override fun onServiceDisconnected(profile: Int) {
-            if (profile == BluetoothProfile.A2DP) {
+            if (profile == BluetoothProfile.A2DP && profileListener === this) {
                 a2dpProfile = null
                 _telemetry.value = BluetoothTelemetry()
             }
@@ -174,16 +196,25 @@ class BluetoothAudioTracker(private val context: Context) {
             }
         }
 
+        refreshCurrentDevice()
+    }
+
+    private fun bindProfile() {
+        if (profileListener != null) return
+        val listener = createProfileListener()
+        profileListener = listener
         try {
-            val adapter = BluetoothAdapter.getDefaultAdapter()
-            adapter?.getProfileProxy(context, profileListener, BluetoothProfile.A2DP)
-        } catch (e: Throwable) {
+            if (adapter?.getProfileProxy(context, listener, BluetoothProfile.A2DP) != true) {
+                profileListener = null
+            }
+        } catch (e: Exception) {
+            profileListener = null
             Log.w(TAG, "Failed to bind A2DP profile proxy", e)
         }
+    }
 
-        if (a2dpProfile != null) {
-            refreshCurrentDevice()
-        }
+    private fun closeProxy(proxy: BluetoothProfile) {
+        runCatching { adapter?.closeProfileProxy(BluetoothProfile.A2DP, proxy) }
     }
 
     /**
@@ -197,45 +228,35 @@ class BluetoothAudioTracker(private val context: Context) {
             }
             isReceiverRegistered = false
         }
-        val proxy = a2dpProfile
-        if (proxy != null) {
-            try {
-                BluetoothAdapter.getDefaultAdapter()?.closeProfileProxy(BluetoothProfile.A2DP, proxy)
-            } catch (_: Throwable) {
-            }
-            a2dpProfile = null
-        }
+        profileListener = null
+        a2dpProfile?.let(::closeProxy)
+        a2dpProfile = null
         _telemetry.value = BluetoothTelemetry()
     }
 
-    /**
-     * Asynchronously queries the active A2DP device's codec status.
-     * Uses BLUETOOTH_CONNECT permission when granted; falls back safely to AudioManager if not.
-     */
-    fun refreshCurrentDevice() {
-        val a2dp = a2dpProfile ?: return
+    private fun refreshOutputName() {
+        val output = runCatching {
+            context.getSystemService(AudioManager::class.java)
+                ?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                ?.firstOrNull { it.isSink && it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+        }.getOrNull()
+        _telemetry.value = _telemetry.value.withoutCodec(
+            output?.let { it.productName?.toString().orEmpty() },
+            SystemClock.elapsedRealtime(),
+        )
+    }
 
+    /** Fall back to the current output while the profile or permission is unavailable. */
+    fun refreshCurrentDevice() {
         if (!hasBluetoothConnectPermission()) {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
-            val btDevice = audioManager?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull {
-                it.isSink && it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-            }
-            if (btDevice != null) {
-                val name = btDevice.productName?.toString()?.trim().takeIf { !it.isNullOrBlank() } ?: "Bluetooth Device"
-                val current = _telemetry.value
-                if (!current.isConnected) {
-                    _telemetry.value = BluetoothTelemetry(
-                        isConnected = true,
-                        deviceName = name,
-                        codecName = "System Managed",
-                        bitrateLabel = "Not exposed by Android",
-                        isAuthoritative = false,
-                        lastUpdatedMs = SystemClock.elapsedRealtime(),
-                    )
-                }
-            } else {
-                _telemetry.value = BluetoothTelemetry()
-            }
+            refreshOutputName()
+            return
+        }
+        // A refresh after granting Nearby devices can be the first chance to bind.
+        if (isReceiverRegistered && a2dpProfile == null) bindProfile()
+        val a2dp = a2dpProfile
+        if (a2dp == null) {
+            refreshOutputName()
             return
         }
 
@@ -255,63 +276,42 @@ class BluetoothAudioTracker(private val context: Context) {
                 "Bluetooth Device"
             }
 
-            // Query codec status via A2DP profile proxy
-            val method: Method? = try {
+            val codecStatus = runCatching {
                 a2dp.javaClass.getMethod("getCodecStatus", BluetoothDevice::class.java)
-            } catch (_: Throwable) {
-                null
-            }
-
-            val codecStatus = method?.invoke(a2dp, activeDevice)
-            if (codecStatus != null) {
-                val parsed = parseCodecStatusObject(codecStatus, deviceName)
-                if (parsed != null) {
-                    _telemetry.value = parsed
-                    return
-                }
-            }
-
-            _telemetry.value = BluetoothTelemetry(
-                isConnected = true,
-                deviceName = deviceName,
-                codecName = "System Managed",
-                bitrateLabel = "Not exposed by Android",
-                isAuthoritative = false,
-                lastUpdatedMs = SystemClock.elapsedRealtime(),
-            )
-        } catch (e: Throwable) {
+                    .invoke(a2dp, activeDevice)
+            }.getOrNull()
+            _telemetry.value = codecStatus?.let { parseCodecStatusObject(it, deviceName) }
+                ?: _telemetry.value.withoutCodec(deviceName, SystemClock.elapsedRealtime())
+        } catch (e: Exception) {
             Log.d(TAG, "Error refreshing A2DP device status: ${e.message}")
+            refreshOutputName()
         }
     }
 
     private fun parseCodecStatusIntent(intent: Intent) {
-        val deviceName = if (hasBluetoothConnectPermission()) {
+        if (!hasBluetoothConnectPermission()) {
+            refreshOutputName()
+            return
+        }
+        val deviceName = runCatching {
             val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
             } else {
                 @Suppress("DEPRECATION")
-                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
             }
-            try {
-                @SuppressLint("MissingPermission")
-                device?.name ?: device?.alias ?: _telemetry.value.deviceName ?: "Bluetooth Device"
-            } catch (_: Throwable) {
-                _telemetry.value.deviceName ?: "Bluetooth Device"
-            }
-        } else {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
-            val btDevice = audioManager?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull {
-                it.isSink && it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-            }
-            btDevice?.productName?.toString()?.trim() ?: _telemetry.value.deviceName ?: "Bluetooth Device"
-        }
+            @SuppressLint("MissingPermission")
+            device?.name ?: device?.alias
+        }.getOrNull() ?: _telemetry.value.deviceName ?: "Bluetooth Device"
 
-        val codecStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(EXTRA_CODEC_STATUS, android.bluetooth.BluetoothCodecStatus::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_CODEC_STATUS)
-        } ?: intent.extras?.get(EXTRA_CODEC_STATUS)
+        val codecStatus = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(EXTRA_CODEC_STATUS, android.bluetooth.BluetoothCodecStatus::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra<android.os.Parcelable>(EXTRA_CODEC_STATUS)
+            }
+        }.getOrNull()
 
         if (codecStatus != null) {
             val parsed = parseCodecStatusObject(codecStatus, deviceName)
@@ -348,7 +348,6 @@ class BluetoothAudioTracker(private val context: Context) {
         deviceName: String,
         selectableCodecs: List<String> = emptyList(),
     ): BluetoothTelemetry {
-        val codecType = codecConfig.codecType
         val sampleRateMask = codecConfig.sampleRate
         val bitsMask = codecConfig.bitsPerSample
         val codecSpecific1 = codecConfig.codecSpecific1
@@ -356,10 +355,7 @@ class BluetoothAudioTracker(private val context: Context) {
 
         val sampleRateHz = mapSampleRate(sampleRateMask)
         val bitDepth = mapBitDepth(bitsMask)
-        val mode = when (codecType) {
-            SOURCE_CODEC_TYPE_LDAC -> parseLdacQualityMode(codecSpecific1)
-            else -> null
-        }
+        val mode = if (legacyCodecId(codecConfig) == SOURCE_CODEC_TYPE_LDAC) parseLdacQualityMode(codecSpecific1) else null
 
         return BluetoothTelemetry(
             isConnected = true,
@@ -387,8 +383,13 @@ class BluetoothAudioTracker(private val context: Context) {
         } else {
             null
         }
-        return extendedName ?: reflectiveCodecName(codecConfig) ?: mapCodecType(codecConfig.codecType)
+        return extendedName ?: reflectiveCodecName(codecConfig) ?: mapCodecType(legacyCodecId(codecConfig))
     }
+
+    // Needed for the LDAC vendor bits and for devices that only expose a numeric ID.
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    @Suppress("DEPRECATION")
+    private fun legacyCodecId(config: android.bluetooth.BluetoothCodecConfig) = config.codecType
 
     private fun reflectiveCodecName(codecConfig: Any): String? = try {
         (codecConfig.javaClass.getMethod("getCodecName").invoke(codecConfig) as? String)?.takeIf { it.isNotBlank() }

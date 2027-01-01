@@ -19,6 +19,44 @@ import org.junit.Test
 class BluetoothAudioTrackerTest {
 
     @Test
+    fun switchingOutputOrLosingPermissionClearsNegotiatedValues() {
+        val old = BluetoothTelemetry(
+            isConnected = true,
+            deviceName = "Headphones",
+            codecName = "LDAC",
+            sampleRateHz = 96000,
+            bitDepth = 24,
+            mode = "High Quality",
+            isAuthoritative = true,
+            selectableCodecs = listOf("LDAC", "AAC"),
+        )
+        for (device in listOf("Headphones", "Speaker")) {
+            val fallback = old.withoutCodec(" $device ", 91L)
+            assertEquals(device, fallback.deviceName)
+            assertEquals("System Managed", fallback.codecName)
+            assertEquals(91L, fallback.lastUpdatedMs)
+            assertFalse(fallback.hasNamedCodec)
+            assertFalse(fallback.isHighRes)
+            assertNull(fallback.mode)
+            assertTrue(fallback.selectableCodecs.isEmpty())
+            assertEquals(fallback, fallback.withoutCodec(device, 100L))
+        }
+        assertEquals(BluetoothTelemetry(), old.withoutCodec(null, 102L))
+        assertEquals("Bluetooth Device", old.withoutCodec(" ", 103L).deviceName)
+    }
+
+    @Test
+    fun onlyConnectedReportedCodecsCanInfluencePlayback() {
+        val active = BluetoothTelemetry(isConnected = true, codecName = "AAC", isAuthoritative = true)
+        assertTrue(active.hasNamedCodec)
+        assertFalse(active.copy(isConnected = false).hasNamedCodec)
+        assertFalse(active.copy(isAuthoritative = false).hasNamedCodec)
+        for (placeholder in listOf("Unknown", "System Managed", " ")) {
+            assertFalse(active.copy(codecName = placeholder).hasNamedCodec)
+        }
+    }
+
+    @Test
     fun mapCodecTypeHandlesAllStandardAndVendorTypes() {
         assertEquals("SBC", BluetoothAudioTracker.mapCodecType(BluetoothAudioTracker.SOURCE_CODEC_TYPE_SBC))
         assertEquals("AAC", BluetoothAudioTracker.mapCodecType(BluetoothAudioTracker.SOURCE_CODEC_TYPE_AAC))
