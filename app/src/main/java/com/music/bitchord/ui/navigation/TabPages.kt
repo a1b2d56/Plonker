@@ -3,6 +3,7 @@
 package com.music.bitchord.ui.navigation
 
 import com.music.bitchord.data.settings.SongSwipeAction
+import com.music.bitchord.ui.components.MornyeDialogOverlay
 import com.music.bitchord.ui.components.RecognitionHistorySheet
 import com.music.bitchord.ui.components.RecognitionSheet
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +112,7 @@ import kotlinx.coroutines.withContext
 class TabActions(
     val shelfSong: (ShelfItem) -> Song?,
     val playRecognition: (RecognitionHistoryEntry) -> Unit,
+    val queueRecognition: (RecognitionHistoryEntry) -> Unit,
     val playRadio: (Song, QueueSource) -> Unit,
     val playFrom: (List<Song>, Int, QueueSource) -> Unit,
     val onShelfLongPress: (ShelfItem) -> Unit,
@@ -576,10 +578,11 @@ fun SearchTab(
     val context = LocalContext.current
     val searchLabel = stringResource(R.string.search)
     var showRecognitionHistory by rememberSaveable { mutableStateOf(false) }
-    if (showRecognitionHistory) {
+    MornyeDialogOverlay(visible = showRecognitionHistory, onDismiss = { showRecognitionHistory = false }) {
         RecognitionHistorySheet(
             onDismiss = { showRecognitionHistory = false },
             onPlay = actions.playRecognition,
+            onQueue = actions.queueRecognition,
         )
     }
 

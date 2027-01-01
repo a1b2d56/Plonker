@@ -2674,6 +2674,7 @@ private fun BitChordApp(
     val tabActions = TabActions(
         shelfSong = shelfSong,
         playRecognition = { useRecognition(it, queueOnly = false) },
+        queueRecognition = { useRecognition(it, queueOnly = true) },
         playRadio = playRadio,
         playFrom = { songs, index, source -> playFrom(songs, index, source) },
         onShelfLongPress = onShelfLongPress,

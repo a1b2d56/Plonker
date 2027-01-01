@@ -1625,6 +1625,7 @@
     <string translatable="false" name="recognition_open_settings">Open settings</string>
     <string translatable="false" name="recognition_history">Recognition History</string>
     <string translatable="false" name="recognition_history_clear">Clear</string>
+    <string name="recognition_history_clear_prompt">Clear all identified songs?</string>
     <string translatable="false" name="recognition_history_empty">Songs you identify will appear here.</string>
     <string translatable="false" name="recognition_history_remove">Remove from history</string>
     <string translatable="false" name="recognition_history_source">Recognition History</string>
