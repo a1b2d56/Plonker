@@ -77,9 +77,7 @@ object WebDavConfig {
      * artist — and the parent folder names the album when there is one.
      */
     fun songFor(fileUrl: String, albumName: String? = null): Song {
-        val decoded = runCatching {
-            java.net.URLDecoder.decode(fileUrl.substringAfterLast('/'), "UTF-8")
-        }.getOrDefault(fileUrl.substringAfterLast('/'))
+        val decoded = com.music.bitchord.data.remote.RemoteArtwork.webFileName(fileUrl)
         return com.music.bitchord.data.remote.RemoteSong.build(
             videoId = idFor(fileUrl),
             streamUrl = fileUrl,

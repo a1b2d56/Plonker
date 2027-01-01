@@ -1,10 +1,10 @@
 package com.music.bitchord.data.webdav
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.remote.RemoteArtwork
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.URLDecoder
 
 /**
  * WebDAV library as [Song] rows, shaped like the on-device library so the
@@ -27,10 +27,8 @@ object WebDavRepository {
             username = AppSettings.webdavUsername.value,
             password = AppSettings.webdavPassword.value,
         ).getOrNull() ?: return@withContext emptyList()
-        val artByDir = listing.images.groupBy { dirKey(it.url) }
-        listing.audio.map { entry ->
-            entry.toSong(artworkFor(entry.url, artByDir[dirKey(entry.url)].orEmpty()))
-        }
+        val art = RemoteArtwork.byTrack(listing.audio.map { it.url }, listing.images.map { it.url })
+        listing.audio.map { it.toSong(art[it.url]) }
     }
 
     suspend fun testConnection(
@@ -41,13 +39,13 @@ object WebDavRepository {
 
     fun WebDavClient.Entry.toSong(artworkUrl: String? = null): Song {
         val album = parentFolderName(url)
-        return WebDavConfig.songFor(url, albumName = album).copy(
+        val song = WebDavConfig.songFor(url, albumName = album)
+        val (artist, title) = splitTitle(displayName.substringBeforeLast('.'))
+        return song.copy(
             // Prefer the server's display name over the URL-decoded guess when
             // it carries one.
-            title = displayName.substringBeforeLast('.').takeIf { it.isNotBlank() }
-                ?.let { splitTitle(it).second } ?: WebDavConfig.songFor(url).title,
-            artist = splitTitle(displayName.substringBeforeLast('.')).first
-                ?: WebDavConfig.songFor(url, album).artist,
+            title = title.ifBlank { song.title },
+            artist = artist ?: song.artist,
             thumbnailUrl = artworkUrl,
         )
     }
@@ -58,25 +56,20 @@ object WebDavRepository {
      * track at list time. See [RemoteArtwork][com.music.bitchord.data.remote.RemoteArtwork].
      */
     fun artworkFor(fileUrl: String, siblings: List<WebDavClient.Entry>): String? =
-        com.music.bitchord.data.remote.RemoteArtwork.pick(siblings.map { it.url })
+        RemoteArtwork.byTrack(listOf(fileUrl), siblings.map { it.url })[fileUrl]
 
-    private fun dirKey(fileUrl: String): String = runCatching {
-        val uri = java.net.URI(fileUrl)
-        "${uri.host.orEmpty()}${uri.path.orEmpty().trimEnd('/').substringBeforeLast('/', "")}"
-    }.getOrDefault(fileUrl.substringBeforeLast('/'))
-
-    private fun splitTitle(base: String): Pair<String?, String?> {
+    private fun splitTitle(base: String): Pair<String?, String> {
         return if (" - " in base) {
             val parts = base.split(" - ", limit = 2)
-            parts[0].trim().takeIf { it.isNotBlank() } to parts[1].trim().takeIf { it.isNotBlank() }
+            parts[0].trim().takeIf { it.isNotBlank() } to parts[1].trim()
         } else {
-            null to base.trim().takeIf { it.isNotBlank() }
+            null to base.trim()
         }
     }
 
     internal fun parentFolderName(fileUrl: String): String? = runCatching {
-        val path = java.net.URI(fileUrl).path.orEmpty().trimEnd('/')
+        val path = java.net.URI(fileUrl).rawPath.orEmpty().trimEnd('/')
         val parent = path.substringBeforeLast('/', "").substringAfterLast('/').trim()
-        URLDecoder.decode(parent, "UTF-8").takeIf { it.isNotBlank() }
+        RemoteArtwork.decodeSegment(parent).trim().takeIf { it.isNotBlank() }
     }.getOrNull()
 }

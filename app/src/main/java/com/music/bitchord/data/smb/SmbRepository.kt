@@ -25,9 +25,9 @@ object SmbRepository {
         val host = SmbAuth.host
         val share = SmbAuth.share
         val listing = SmbClient.listLibrary().getOrThrow()
-        val artByDir = listing.images.groupBy { dirKey(it.path) }
+        val art = RemoteArtwork.byTrack(listing.audio.map { it.path }, listing.images.map { it.path })
         listing.audio.map { entry ->
-            toSong(host, share, entry, artByDir[dirKey(entry.path)].orEmpty())
+            toSong(host, share, entry, art[entry.path])
         }
     }
 
@@ -43,22 +43,18 @@ object SmbRepository {
         host: String,
         share: String,
         entry: SmbClient.Entry,
-        siblings: List<SmbClient.Entry>,
+        cover: String?,
     ): Song {
         // Entry paths accumulate from the base folder down, so they are
         // already share-rooted.
         val fullPath = entry.path
         val album = fullPath.substringBeforeLast('/', "").substringAfterLast('/').trim()
             .takeIf { it.isNotBlank() }
-        val coverUrls = siblings.map { streamUrl(host, share, it.path) }
         return SmbConfig.songFor(host, share, fullPath, albumName = album).copy(
-            thumbnailUrl = RemoteArtwork.pick(coverUrls),
+            thumbnailUrl = cover?.let { streamUrl(host, share, it) },
         )
     }
 
     private fun streamUrl(host: String, share: String, path: String): String =
         "smb://${SmbConfig.normalizeHost(host)}/${share.trim().trim('/')}/${path.trim('/')}"
-
-    private fun dirKey(path: String): String =
-        path.trim('/').substringBeforeLast('/', "").lowercase(java.util.Locale.ROOT)
 }

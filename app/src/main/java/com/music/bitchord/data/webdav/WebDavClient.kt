@@ -15,7 +15,6 @@ import okio.source
 import org.w3c.dom.Element
 import java.io.IOException
 import java.io.InputStream
-import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 import javax.xml.XMLConstants
@@ -324,9 +323,8 @@ object WebDavClient {
         return norm(a) == norm(b)
     }
 
-    private fun decodedName(url: String): String = runCatching {
-        URLDecoder.decode(url.trimEnd('/').substringAfterLast('/'), "UTF-8")
-    }.getOrDefault(url.trimEnd('/').substringAfterLast('/'))
+    private fun decodedName(url: String): String =
+        com.music.bitchord.data.remote.RemoteArtwork.webFileName(url.trimEnd('/'))
 
     /**
      * `root/<segment>`, with the segment percent-encoded. `URLEncoder` is a
