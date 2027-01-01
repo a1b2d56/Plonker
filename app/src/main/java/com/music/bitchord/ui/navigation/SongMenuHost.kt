@@ -261,14 +261,14 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
         } else {
             null
         },
-        onRemoveFromHistory = song.feedbackToken?.takeIf { env.fromHistory }?.let { token ->
+        onRemoveFromHistory = if (env.fromHistory && !song.feedbackToken.isNullOrBlank()) {
             {
                 env.close()
-                viewModel.removeFromHistory(token, onFailure = {
+                viewModel.removeFromHistory(song) {
                     Toast.makeText(context, R.string.remove_from_history_failed, Toast.LENGTH_SHORT).show()
-                })
+                }
             }
-        },
+        } else null,
         onOpenAlbum = { id ->
             openPage(
                 id,

@@ -70,6 +70,35 @@ class HomeFeedCacheTest {
     }
 
     @Test
+    fun removingHistoryOnlyChangesThatListenersRecentsAndPreservesExpiry() {
+        val folder = tempFolder.root
+        val track = snapshot.shelves.first().items.first()
+        val recents = HomeShelf("Recents", listOf(track, track.copy(videoId = "v2")))
+        val cached = HomeFeedCache.Snapshot(listOf(recents) + snapshot.shelves)
+        HomeFeedCache.save(folder, "YOUTUBE", "personal", cached, now)
+        HomeFeedCache.removeRecent(folder, "YOUTUBE", "brand", "v1", now + 1)
+        assertEquals(cached, HomeFeedCache.load(folder, "YOUTUBE", "personal", now + 2))
+
+        HomeFeedCache.removeRecent(folder, "YOUTUBE", "personal", "v1", now + 3)
+        val shelves = HomeFeedCache.load(folder, "YOUTUBE", "personal", now + 4)!!.shelves
+        assertEquals(listOf("v2"), shelves.first().items.map { it.videoId })
+        assertEquals(snapshot.shelves, shelves.drop(1))
+        HomeFeedCache.removeRecent(folder, "YOUTUBE", "personal", "v2", now + 5)
+        assertEquals(snapshot, HomeFeedCache.load(folder, "YOUTUBE", "personal", now + 6))
+        assertNull(HomeFeedCache.load(folder, "YOUTUBE", "personal", now + HomeFeedCache.MAX_AGE_MS))
+    }
+
+    @Test
+    fun removingTheOnlyRecentLeavesNoStalePageToRestore() {
+        val folder = tempFolder.root
+        val track = snapshot.shelves.first().items.first()
+        val only = HomeFeedCache.Snapshot(listOf(HomeShelf("Recents", listOf(track))))
+        HomeFeedCache.save(folder, "YOUTUBE", "personal", only, now)
+        HomeFeedCache.removeRecent(folder, "YOUTUBE", "personal", "v1", now + 1)
+        assertNull(HomeFeedCache.load(folder, "YOUTUBE", "personal", now + 2))
+    }
+
+    @Test
     fun savesAndLoadsPerCatalogue() {
         val folder = tempFolder.root
         HomeFeedCache.save(folder, "YOUTUBE", null, snapshot, now)

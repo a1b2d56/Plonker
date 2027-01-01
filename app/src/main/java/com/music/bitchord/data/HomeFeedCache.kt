@@ -10,6 +10,13 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
+/** A removal from History must leave recommendations for the same song alone. */
+internal fun List<HomeShelf>.withoutRecent(videoId: String): List<HomeShelf> = mapNotNull { shelf ->
+    if (!shelf.title.trim().equals(YtMusicRepository.RECENT_TITLE, ignoreCase = true)) return@mapNotNull shelf
+    val items = shelf.items.filterNot { it.videoId == videoId }
+    if (items.isEmpty()) null else shelf.copy(items = items)
+}
+
 /**
  * The home page as it last stood, kept on disk between launches.
  *
@@ -89,6 +96,24 @@ object HomeFeedCache {
         synchronized(this) { write(baseDir, catalogue, listener, snapshot, now) }
     }
 
+    /** Edit only this listener's shelf without extending the lifetime of the cached page. */
+    @Synchronized
+    internal fun removeRecent(
+        baseDir: File,
+        catalogue: String,
+        listener: String,
+        videoId: String,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        val target = file(baseDir, catalogue)
+        if (!target.isFile) return
+        val root = runCatching { JSONObject(target.readText()) }.getOrNull() ?: return
+        val snapshot = decode(root, listener, now) ?: return
+        val updated = snapshot.shelves.withoutRecent(videoId)
+        if (updated == snapshot.shelves) return
+        write(baseDir, catalogue, listener, Snapshot(updated), root.getLong("savedAt"))
+    }
+
     private fun write(baseDir: File, catalogue: String, listener: String?, snapshot: Snapshot, now: Long) {
         runCatching {
             val target = file(baseDir, catalogue)
@@ -110,8 +135,10 @@ object HomeFeedCache {
             .put("shelves", JSONArray().apply { snapshot.shelves.take(MAX_SHELVES).forEach { put(it.toJson()) } })
             .toString()
 
-    internal fun decode(text: String, listener: String?, now: Long): Snapshot? {
-        val root = JSONObject(text)
+    internal fun decode(text: String, listener: String?, now: Long): Snapshot? =
+        decode(JSONObject(text), listener, now)
+
+    private fun decode(root: JSONObject, listener: String?, now: Long): Snapshot? {
         val savedAt = root.optLong("savedAt", 0L)
         if (now - savedAt !in 0 until MAX_AGE_MS) return null
         if (root.optString("listener") != listenerKey(listener)) return null

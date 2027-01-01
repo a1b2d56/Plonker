@@ -16,6 +16,7 @@ import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.dayMixSkips
 import com.music.bitchord.data.HomeFeedCache
+import com.music.bitchord.data.withoutRecent
 import com.music.bitchord.data.liked.LikedCache
 import com.music.bitchord.data.liked.reconcileLikedRows
 import com.music.bitchord.data.liked.withCachedLikesOnFailure
@@ -185,6 +186,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * than one shelf at a time. See [HomeFeedCache].
      */
     private var homeCachedRaw: List<HomeShelf>? = null
+    // Keep a save queued before a removal from writing the old shelf back afterwards.
+    private val homeCacheIo = Dispatchers.IO.limitedParallelism(1)
+    private var recentRemovalVersion = 0L
 
     /**
      * Whether the page on screen is [homeCachedRaw]. The page's own
@@ -1870,11 +1874,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun restoreHomeCache(identity: String?, generation: Long, cacheOwner: String) {
         val catalogue = homeCatalogue()
+        val beforeRestore = recentRemovalVersion
         viewModelScope.launch {
-            val kept = withContext(Dispatchers.IO) {
+            val kept = withContext(homeCacheIo) {
                 HomeFeedCache.load(getApplication(), catalogue, cacheOwner)
             } ?: return@launch
-            if (!isCurrentHomeLoad(identity, generation)) return@launch
+            if (!isCurrentHomeLoad(identity, generation) || beforeRestore != recentRemovalVersion) return@launch
             if (_home.value is UiState.Success || _homeRaw.value.isNotEmpty()) return@launch
             val shelves = kept.shelves
             if (shelves.isEmpty()) return@launch
@@ -1904,8 +1909,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (homeCachedRaw != null) return
         val shelves = _homeRaw.value.takeIf { it.isNotEmpty() } ?: return
         val catalogue = homeCatalogue()
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(homeCacheIo) {
             HomeFeedCache.save(getApplication(), catalogue, cacheOwner, HomeFeedCache.Snapshot(shelves))
+        }
+    }
+
+    private fun removeHomeRecent(identity: String, videoId: String) {
+        recentRemovalVersion++
+        homeRecentsJob?.cancel()
+        _homeRaw.value = _homeRaw.value.withoutRecent(videoId)
+        homeCachedRaw = homeCachedRaw?.withoutRecent(videoId)?.takeIf { it.isNotEmpty() }
+        _homeShowingCached.value = homeCachedRaw != null
+        if (_home.value is UiState.Success) {
+            _home.value = UiState.Success(homeCachedRaw ?: _homeRaw.value)
+        }
+        val catalogue = homeCatalogue()
+        viewModelScope.launch(homeCacheIo) {
+            HomeFeedCache.removeRecent(getApplication<Application>().filesDir, catalogue, identity, videoId)
         }
     }
 
@@ -2152,22 +2172,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Apply the removal only to the listener who requested it. */
-    fun removeFromHistory(token: String, onSuccess: () -> Unit = {}, onFailure: (Throwable) -> Unit = {}) {
-        if (!_signedIn.value || token.isBlank()) return
-        val identity = listenerKey()
+    fun removeFromHistory(song: Song, onFailure: (Throwable) -> Unit) {
+        val token = song.feedbackToken?.takeIf { it.isNotBlank() } ?: return
+        if (!_signedIn.value) return
+        val identity = listenerKey() ?: return
         viewModelScope.launch {
             val result = YtMusicRepository.removeFromHistory(token)
             if (identity != listenerKey()) return@launch
             result.onSuccess {
                 when (val current = _history.value) {
                     is UiState.Success -> {
-                        val remaining = current.data.filterNot { it.feedbackToken == token }
+                        val remaining = current.data.filterNot { it.videoId == song.videoId }
                         _history.value = UiState.Success(remaining)
                     }
                     is UiState.Loading -> loadHistory()
                     is UiState.Error -> Unit
                 }
-                onSuccess()
+                removeHomeRecent(identity, song.videoId)
             }.onFailure {
                 Log.w("BitChord", "removeFromHistory failed: ${it.message}")
                 onFailure(it)
