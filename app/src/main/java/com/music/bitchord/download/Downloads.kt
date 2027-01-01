@@ -1770,7 +1770,7 @@ object Downloads {
             extension = copy.extension,
             mimeType = copy.mimeType,
             describe = "song cache, ${copy.length} bytes",
-            downloadFormat = if (copy.extension == "flac") "FLAC" else null,
+            downloadFormat = StreamFormat(copy.extension).downloadBadge(),
             write = { sink, onProgress -> AudioCache.copyOut(copy, sink, onProgress) },
         )
     }
@@ -2165,13 +2165,6 @@ internal fun resolvedDownloadDates(
 ): Pair<Long?, Long?> {
     val modifiedSeconds = fileModifiedMillis?.takeIf { it > 0 }?.div(1_000)
     return (persistedAddedSeconds ?: modifiedSeconds) to modifiedSeconds
-}
-
-/** Premium source labels used in BitChord's Downloads list. */
-private fun StreamFormat.downloadBadge(): String? = when {
-    isDolbyAtmos -> "DOLBY"
-    codec.equals("flac", ignoreCase = true) || codec.equals("x-flac", ignoreCase = true) -> "FLAC"
-    else -> null
 }
 
 /**
