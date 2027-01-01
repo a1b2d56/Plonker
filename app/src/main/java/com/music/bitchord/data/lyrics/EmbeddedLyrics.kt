@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 
@@ -35,7 +36,7 @@ object EmbeddedLyrics {
      */
     private const val MAX_TAG_BYTES = 8 * 1024 * 1024
 
-    private const val MAX_LRC_BYTES = 512 * 1024
+    internal const val MAX_LRC_BYTES = 512 * 1024
     private val utf16LeBom = byteArrayOf(0xFF.toByte(), 0xFE.toByte())
     private val utf16BeBom = byteArrayOf(0xFE.toByte(), 0xFF.toByte())
 
@@ -72,14 +73,15 @@ object EmbeddedLyrics {
         if (local != null) return local
         return attempt {
             val raw = openAudio()?.buffered()?.use { stream ->
-                // An unsupported container (e.g. MP3) used to cost an 8 MiB read per lookup.
                 stream.mark(16)
                 val head = stream.readAtMost(16)
-                if (!head.startsWith(FLAC_MAGIC) && !head.startsWith(MATROSKA_MAGIC) && !head.isMp4()) {
-                    return@use null
-                }
                 stream.reset()
-                fromBytes(stream.readAtMost(MAX_TAG_BYTES))
+                when {
+                    head.startsWith(ID3_MAGIC) -> Id3Lyrics.read(DataInputStream(stream), MAX_TAG_BYTES)
+                    head.startsWith(FLAC_MAGIC) || head.startsWith(MATROSKA_MAGIC) || head.isMp4() ->
+                        fromBytes(stream.readAtMost(MAX_TAG_BYTES))
+                    else -> null
+                }
             }
             parse(raw)
         }
@@ -131,7 +133,7 @@ object EmbeddedLyrics {
     }
 
     /**
-     * The raw LRC text in [head], whichever of the three containers it is.
+     * The raw LRC text in [head].
      *
      * Split from [readLines] so the parsing can be tested against bytes a tagger
      * just produced, without a device or a `Context` in the way — the round
@@ -139,6 +141,7 @@ object EmbeddedLyrics {
      */
     internal fun fromBytes(head: ByteArray): String? {
         val found = when {
+            head.startsWith(ID3_MAGIC) -> attempt { Id3Lyrics.read(DataInputStream(head.inputStream()), MAX_TAG_BYTES) }
             head.startsWith(FLAC_MAGIC) -> flac(head)
             head.startsWith(MATROSKA_MAGIC) -> matroska(head)
             head.isMp4() -> mp4(head)
@@ -407,6 +410,7 @@ object EmbeddedLyrics {
     }
 
     private const val FLAC_VORBIS_COMMENT = 4
+    private val ID3_MAGIC = "ID3".toByteArray()
     private val FLAC_MAGIC = "fLaC".toByteArray(Charsets.US_ASCII)
     private val MATROSKA_MAGIC = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
     private val DATA_ATOM = "data".toByteArray(Charsets.ISO_8859_1)

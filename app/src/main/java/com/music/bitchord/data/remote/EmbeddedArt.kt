@@ -1,5 +1,7 @@
 package com.music.bitchord.data.remote
 
+import com.music.bitchord.data.metadata.Id3Frames
+
 /**
  * Cover pictures embedded in audio files, read through bounded ranged
  * access instead of downloading whole tracks.
@@ -86,71 +88,18 @@ object EmbeddedArt {
     // ── ID3v2 (MP3) ───────────────────────────────────────────────────────
 
     private fun id3(reader: Reader, magic: ByteArray): Picture? {
-        val version = magic[3].toInt() and 0xFF
-        if (version !in 2..4) return null
-        val unsync = magic[5].toInt() and 0x80 != 0
-        var tagSize = syncsafe(magic, 6)
-        if (tagSize <= 0 || tagSize > MAX_WALK_BYTES) return null
-        val tag = reader.read(10, tagSize)
-        if (tag.size < tagSize) return null
-        var pos = 0
-        // Extended header: the declared size counts itself on v2.3 and not on
-        // v2.4, and both conventions ship in the wild — try each, plus the two
-        // fixed sizes, and take the first offset that parses as frames.
-        if (magic[5].toInt() and 0x40 != 0 && tag.size >= 4) {
-            val declared = if (version == 4) syncsafe(tag, 0) else u32(tag, 0)
-            pos = listOf(declared, declared - 4, 6, 10)
-                .firstOrNull { it in 0..tag.size && framesStart(tag, it, version) } ?: return null
+        val size = Id3Frames.size(magic)
+        if (size !in 1..MAX_WALK_BYTES) return null
+        val tag = reader.read(10, size)
+        if (tag.size != size) return null
+        val version = magic[3].toInt()
+        var best: Picture? = null
+        Id3Frames.visit(magic, tag.inputStream(), MAX_WALK_BYTES, setOf("PIC", "APIC"), MAX_WALK_BYTES) { _, frame ->
+            val picture = pictureFromApic(frame, version)
+            if (picture != null && (picture.frontCover || best == null)) best = picture
+            picture?.frontCover == true
         }
-        val headLen = if (version == 2) 6 else 10
-        val idLen = if (version == 2) 3 else 4
-        var fallback: Picture? = null
-        while (pos <= tag.size - headLen) {
-            val id = tag.decodeToString(pos, pos + idLen)
-            if (id.all { it == '\u0000' }) break
-            val isPicture = (version == 2 && id == "PIC") || (version != 2 && id == "APIC")
-            val size = if (version == 2) {
-                u24(tag, pos + 3)
-            } else if (version == 4) {
-                syncsafe(tag, pos + 4)
-            } else {
-                u32(tag, pos + 4)
-            }
-            if (size !in 1..(tag.size - pos - headLen) || !id.all { it.isLetterOrDigit() }) break
-            if (isPicture) {
-                val raw = tag.copyOfRange(pos + headLen, pos + headLen + size)
-                // Sizes count stored bytes, so frame boundaries stay exact and
-                // only the payload is de-unsynchronised — the other order
-                // drifts every frame after the first stuffed byte.
-                val payload = if (unsync) deunsync(raw) else raw
-                pictureFromApic(payload, version)?.let {
-                    if (it.frontCover) return it
-                    if (fallback == null) fallback = it
-                }
-            }
-            pos += headLen + size
-        }
-        return fallback
-    }
-
-    private fun framesStart(tag: ByteArray, at: Int, version: Int): Boolean {
-        if (at + 4 > tag.size) return false
-        if (tag.copyOfRange(at, minOf(at + 4, tag.size)).all { it == 0.toByte() }) return true
-        val idLen = if (version == 2) 3 else 4
-        if (at + idLen > tag.size) return false
-        return tag.decodeToString(at, at + idLen).all { it.isLetterOrDigit() }
-    }
-
-    private fun deunsync(tag: ByteArray): ByteArray {
-        val out = ByteArray(tag.size)
-        var w = 0
-        var r = 0
-        while (r < tag.size) {
-            out[w++] = tag[r]
-            if (tag[r] == 0xFF.toByte() && r + 1 < tag.size && tag[r + 1] == 0.toByte()) r++
-            r++
-        }
-        return out.copyOf(w)
+        return best
     }
 
     private fun pictureFromApic(payload: ByteArray, version: Int): Picture? {
@@ -388,14 +337,6 @@ object EmbeddedArt {
     }
 
     // ── Small byte readers ────────────────────────────────────────────────
-
-    private fun syncsafe(bytes: ByteArray, at: Int): Int {
-        if (at + 4 > bytes.size) return -1
-        return ((bytes[at].toInt() and 0x7F) shl 21) or
-            ((bytes[at + 1].toInt() and 0x7F) shl 14) or
-            ((bytes[at + 2].toInt() and 0x7F) shl 7) or
-            (bytes[at + 3].toInt() and 0x7F)
-    }
 
     /**
      * Unsigned 32-bit big-endian, saturated: every caller needs an array
