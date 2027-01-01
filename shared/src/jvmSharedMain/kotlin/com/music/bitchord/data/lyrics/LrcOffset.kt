@@ -7,11 +7,16 @@ private val offsetTag = Regex("""(?im)^[ \t]*\[offset[ \t]*:[ \t]*([+-]?\d+)[ \t
 internal fun List<LyricLine>.applyLrcOffset(source: String): List<LyricLine> {
     val offset = offsetTag.find(source)?.groupValues?.get(1)?.toIntOrNull() ?: return this
     if (offset == 0) return this
-    fun shift(ms: Long) = (ms - offset).coerceAtLeast(0L)
-    fun adjust(line: LyricLine): LyricLine = line.copy(
-        timeMs = shift(line.timeMs),
-        sungUntilMs = line.sungUntilMs?.let(::shift),
-        words = line.words.map { word ->
+    return map { it.shiftedBy(-offset.toLong()) }
+}
+
+internal fun LyricLine.shiftedBy(deltaMs: Long): LyricLine {
+    if (deltaMs == 0L) return this
+    fun shift(ms: Long) = (ms + deltaMs).coerceAtLeast(0L)
+    return copy(
+        timeMs = shift(timeMs),
+        sungUntilMs = sungUntilMs?.let(::shift),
+        words = words.map { word ->
             word.copy(
                 startMs = shift(word.startMs),
                 endMs = shift(word.endMs),
@@ -20,7 +25,6 @@ internal fun List<LyricLine>.applyLrcOffset(source: String): List<LyricLine> {
                 },
             )
         },
-        background = line.background?.let(::adjust),
+        background = background?.shiftedBy(deltaMs),
     )
-    return map(::adjust)
 }

@@ -107,25 +107,18 @@ object LrcLib {
             val voice = VOICE_TAG.find(marked)
             val text = voice?.let { marked.substring(it.range.last + 1) } ?: marked
             val singer = voice?.groupValues?.get(1)?.lowercase()
+            // Every repeated timestamp shares the same text. Decode it only once,
+            // preserving punctuation and literal escaped timestamps.
+            val lyric = LyricLine(
+                timeMs = msOf(stamps.first()),
+                text = EnhancedLrc.decodeEntities(text.replace(WORD_STAMP, "")).trim(),
+                // Avoid expanding a long sequence of repeated stamps into millions
+                // of timed words. The line itself still appears at every timestamp.
+                words = if (stamps.size.toLong() * text.length <= 1_000_000L) parseWordRuns(text) else emptyList(),
+                alignment = alignment,
+            )
             val sung = stamps.map { match ->
-                val (minutes, seconds, fraction) = match.destructured
-                // Two digits mean centiseconds, three mean milliseconds.
-                val fractionMs = when (fraction.length) {
-                    2 -> fraction.toLong() * 10
-                    3 -> fraction.toLong()
-                    else -> 0L
-                }
-                singer to LyricLine(
-                    timeMs = minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs,
-                    // Stripped rather than rebuilt from the runs below: the spacing
-                    // and punctuation between two words belong to the line, and
-                    // re-joining the words with single spaces would quietly rewrite
-                    // a line that never had them. Entities are decoded after the
-                    // stamps are read, so an escaped "&lt;00:03.00&gt;" stays words.
-                    text = EnhancedLrc.decodeEntities(text.replace(WORD_STAMP, "")).trim(),
-                    words = parseWordRuns(text),
-                    alignment = alignment,
-                )
+                singer to lyric.shiftedBy(msOf(match) - lyric.timeMs)
             }
             if (row.backgrounds.isEmpty()) return@flatMap sung.asSequence()
             val backed = sung.map { (voice, lyric) -> voice to lyric.withBackgroundRows(row.backgrounds) }
@@ -238,6 +231,7 @@ object LrcLib {
     private fun msOf(mark: MatchResult): Long {
         val (minutes, seconds, fraction) = mark.destructured
         val fractionMs = when (fraction.length) {
+            1 -> fraction.toLong() * 100
             2 -> fraction.toLong() * 10
             3 -> fraction.toLong()
             else -> 0L
@@ -245,9 +239,9 @@ object LrcLib {
         return minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs
     }
 
-    private val STAMP = Regex("""\[(\d{1,2}):(\d{2})[.:](\d{2,3})]""")
+    private val STAMP = Regex("""\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?]""")
     private val VOICE_TAG = Regex("""^\s*(v\d+):\s*""", RegexOption.IGNORE_CASE)
-    private val WORD_STAMP = Regex("""<(\d{1,3}):(\d{2})[.:](\d{2,3})>""")
+    private val WORD_STAMP = Regex("""<(\d{1,3}):([0-5]\d)[.:](\d{1,3})>""")
     private val NOISE = Regex(
         """\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^]]*]|""" +
             """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
