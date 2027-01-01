@@ -187,6 +187,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.playingRowMatcher
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.download.DownloadFormats
 import com.music.bitchord.ui.components.DownloadedBadge
 import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
@@ -393,9 +394,23 @@ fun DetailScreen(
     // A folder keeps its own sort — the one its top bar menu sets — rather
     // than the per-page one a release takes.
     val folderSort = folder?.sort
-    val sourceSongs = remember(rawSongs, folderSort) {
+    val orderedSongs = remember(rawSongs, folderSort) {
         if (folderSort != null) rawSongs.sortedForLibrary(folderSort) else rawSongs
     }
+    val folderState = folder?.state
+    val onSongs = folderState == null || folderState.tab == LocalFolderTab.SONGS
+    val formats = if (folder?.filterByFormat == true) {
+        remember(orderedSongs) { DownloadFormats(orderedSongs) }
+    } else null
+    val options = formats?.options.orEmpty()
+    if (formats != null && folderState != null && page.songs is UiState.Success) {
+        LaunchedEffect(folderState, options) {
+            // Removing the last matching song must also retire its filter.
+            if (folderState.downloadFilter !in options) folderState.downloadFilter = null
+        }
+    }
+    val activeFormat = folderState?.downloadFilter?.takeIf { onSongs && it in options }
+    val sourceSongs = formats?.songsFor(activeFormat) ?: orderedSongs
     // Index before sorting. Two appearances of one song can have different track numbers.
     val order = if (folderSort == null) songSort else SongSort.DEFAULT
     val rows = remember(sourceSongs, order) { sourceSongs.indexedForDetail(order) }
@@ -467,8 +482,6 @@ fun DetailScreen(
     // Each surviving row still knows where it sat in the full running order, so
     // an album's track numbers stay the album's rather than becoming positions
     // in the filtered list.
-    val folderState = folder?.state
-    val onSongs = folderState == null || folderState.tab == LocalFolderTab.SONGS
     val playbackOrder = detailPlaybackOrder(page.type, songSort, query, folder != null)
     val filteredRows = rememberMusicMatches(rows, searching && onSongs, query) { it.value.musicSearchText() }
     val matches = filteredRows.orEmpty()
@@ -540,7 +553,7 @@ fun DetailScreen(
     // Results start at the first match. Closing search restores the page's own anchor.
     val showSearch = searching && reorder == null
     val visibleListState = if (showSearch) {
-        remember(page.browseId, query, folderState?.tab) { LazyListState() }
+        remember(page.browseId, query, folderState?.tab, activeFormat) { LazyListState() }
     } else listState
     if (showSearch) {
         val focusManager = LocalFocusManager.current
@@ -808,6 +821,7 @@ fun DetailScreen(
                         state = folderState,
                         songs = queue,
                         groups = folderGroups,
+                        formats = options,
                         query = query,
                         columns = gridColumns,
                         palette = palette,
@@ -1006,7 +1020,7 @@ fun DetailScreen(
                         LocalFolderSelectionBar(
                             folder = folder,
                             state = folderState,
-                            songs = songs,
+                            songs = orderedSongs,
                             visibleSongs = queue,
                             visibleGroups = folderGroups,
                         )

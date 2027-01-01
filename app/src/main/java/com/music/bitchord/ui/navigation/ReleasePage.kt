@@ -144,6 +144,7 @@ fun ReleasePage(
             viewType = folderViewTypeOf(page.browseId),
             collections = downloadCollections,
             selectable = isDownloads || isCache,
+            filterByFormat = isDownloads,
             onOpenGroup = viewModel::openLocalGroup,
             onGroupLongPress = { group ->
                 actions.openBrowseMenu(

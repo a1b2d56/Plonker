@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +56,8 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +96,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
+import com.music.bitchord.download.DownloadFormatFilter
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.DownloadedCollection
 import com.music.bitchord.download.Downloads
@@ -143,6 +147,7 @@ class LocalFolder(
      * [onUpload] to act on, and the row's ⋮ carries the actions sheet instead.
      */
     val selectable: Boolean = false,
+    val filterByFormat: Boolean = false,
     val onOpenGroup: (LocalGroup) -> Unit,
     /** An album or artist held — its menu, with the rows it covers in hand. */
     val onGroupLongPress: (LocalGroup) -> Unit,
@@ -200,6 +205,7 @@ enum class LocalFolderTab {
 @Stable
 class LocalFolderState {
     var tab by mutableStateOf(LocalFolderTab.SONGS)
+    internal var downloadFilter by mutableStateOf<DownloadFormatFilter?>(null)
 
     private var individualIds by mutableStateOf<Set<String>>(emptySet())
     private var groupMembers by mutableStateOf<Map<String, Set<String>>>(emptyMap())
@@ -293,6 +299,7 @@ internal fun LazyListScope.localFolderItems(
     state: LocalFolderState,
     songs: List<Song>,
     groups: List<LocalGroup>,
+    formats: List<DownloadFormatFilter>,
     query: String,
     columns: Int,
     palette: ArtworkPalette,
@@ -305,13 +312,21 @@ internal fun LazyListScope.localFolderItems(
     itemRevealModifier: Modifier = Modifier,
 ) {
     val tabs = folder.tabs
+    val showFormats = state.tab == LocalFolderTab.SONGS && formats.isNotEmpty()
     item(key = "folder-tabs") {
         SegmentedControl(
             options = tabs.map { it.label() },
             selectedIndex = tabs.indexOf(state.tab).coerceAtLeast(0),
             onSelect = { state.tab = tabs[it] },
-            modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 14.dp),
+            modifier = Modifier.padding(
+                start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = if (showFormats) 4.dp else 14.dp,
+            ),
         )
+    }
+    if (showFormats) {
+        item(key = "download-formats") {
+            DownloadFormatChips(formats, state.downloadFilter, palette) { state.downloadFilter = it }
+        }
     }
 
     // Ahead of the list rather than in the top bar: making a playlist is the
@@ -439,6 +454,43 @@ internal fun LazyListScope.localFolderItems(
                 )
                 FolderDivider(palette)
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadFormatChips(
+    formats: List<DownloadFormatFilter>,
+    active: DownloadFormatFilter?,
+    palette: ArtworkPalette,
+    onSelect: (DownloadFormatFilter?) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(bottom = 6.dp),
+    ) {
+        items(formats, key = { it.name }) { format ->
+            val selected = active == format
+            val label = when (format) {
+                DownloadFormatFilter.LOSSLESS -> stringResource(R.string.lossless)
+                DownloadFormatFilter.ATMOS -> stringResource(R.string.dolby_atmos)
+                DownloadFormatFilter.AAC -> "AAC"
+                DownloadFormatFilter.OPUS -> "Opus"
+            }
+            FilterChip(
+                selected = selected,
+                onClick = { onSelect(if (selected) null else format) },
+                label = { Text(label) },
+                shape = CircleShape,
+                border = null,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = palette.elevated,
+                    labelColor = palette.onBackground,
+                    selectedContainerColor = palette.onBackground,
+                    selectedLabelColor = palette.background,
+                ),
+            )
         }
     }
 }
