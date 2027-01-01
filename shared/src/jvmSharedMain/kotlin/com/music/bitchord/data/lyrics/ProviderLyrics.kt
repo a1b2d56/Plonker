@@ -76,15 +76,14 @@ object ProviderLyrics {
 /** QQ/QRC and NetEase YRC: millisecond line and word ranges. */
 object KaraokeLrc {
     private val LINE = Regex("""^\[(\d{1,8}),(\d{1,8})](.*)$""")
-    private val PREFIX_WORD = Regex("""\((\d{1,8}),(\d{1,8})(?:,\d{1,8})?\)([^()]*)""")
-    private val SUFFIX_WORD = Regex("""([^()]*)\((\d{1,8}),(\d{1,8})(?:,\d{1,8})?\)""")
-    private val WORD_TIME = Regex("""\(\d{1,8},\d{1,8}(?:,\d{1,8})?\)""")
+    private val WORD_TIME = Regex("""\((\d{1,8}),(\d{1,8})(?:,-?\d{1,8})?\)""")
+    private val XML_BREAK = Regex("""&#(?:0*1[03]|[xX]0*[aAdD]);""")
     private val CONTENT = Regex("""LyricContent\s*=\s*\"([^\"]*)\"""", RegexOption.IGNORE_CASE)
     private val SPACES = Regex(""" {2,}""")
 
     fun looksLike(raw: String): Boolean = lyricContent(raw).lineSequence().any { line ->
         LINE.matchEntire(line.trim())?.groupValues?.get(3)?.let {
-            PREFIX_WORD.containsMatchIn(it) || SUFFIX_WORD.containsMatchIn(it)
+            WORD_TIME.containsMatchIn(it)
         } == true
     }
 
@@ -95,19 +94,18 @@ object KaraokeLrc {
             val lineStart = match.groupValues[1].toLong()
             val lineDuration = match.groupValues[2].toLong()
             val body = match.groupValues[3]
-            // QRC and YRC stamp each syllable, and say which ones make a word
-            // by leaving the space out between them — see [wordsFromRuns].
-            val prefixed = wordsFromRuns(
-                PREFIX_WORD.findAll(body).map { word ->
-                    timedRun(word.groupValues[3], word.groupValues[1], word.groupValues[2])
-                }.toList(),
-            )
-            val suffixed = wordsFromRuns(
-                SUFFIX_WORD.findAll(body).map { word ->
-                    timedRun(word.groupValues[1], word.groupValues[2], word.groupValues[3])
-                }.toList(),
-            )
-            val words = if (prefixed.sumOf { it.text.length } >= suffixed.sumOf { it.text.length }) prefixed else suffixed
+            // Scan the timestamps once. YRC puts the clock before each run, QRC
+            // after it. Anything between clocks, including parentheses, is text.
+            val marks = WORD_TIME.findAll(body).toList()
+            if (marks.isEmpty()) return@mapNotNull null
+            val prefix = body.substring(0, marks.first().range.first)
+            val suffix = body.substring(marks.last().range.last + 1)
+            val beforeText = prefix.isBlank() || suffix.trim().length > prefix.trim().length
+            val words = wordsFromRuns(marks.mapIndexed { index, mark ->
+                val start = if (beforeText) mark.range.last + 1 else marks.getOrNull(index - 1)?.range?.last?.plus(1) ?: 0
+                val end = if (beforeText) marks.getOrNull(index + 1)?.range?.first ?: body.length else mark.range.first
+                timedRun(body.substring(start, end), mark.groupValues[1], mark.groupValues[2])
+            })
             if (words.isEmpty()) return@mapNotNull null
             LyricLine(
                 timeMs = minOf(lineStart, words.first().startMs),
@@ -127,6 +125,7 @@ object KaraokeLrc {
     }
 
     private fun lyricContent(raw: String): String = CONTENT.find(raw)?.groupValues?.get(1)
+        ?.replace(XML_BREAK, "\n")
         ?.replace("&quot;", "\"")?.replace("&apos;", "'")?.replace("&lt;", "<")
         ?.replace("&gt;", ">")?.replace("&amp;", "&") ?: raw
 }
