@@ -14,6 +14,7 @@ object ProviderLyrics {
         val lines = when {
             content.contains(Regex("""<tt(?:\s|>)""", RegexOption.IGNORE_CASE)) ||
                 content.contains("http://www.w3.org/ns/ttml", ignoreCase = true) -> TtmlLyrics.parse(content)
+            SubtitleLyrics.looksLike(content) -> SubtitleLyrics.parse(content)
             KaraokeLrc.looksLike(content) -> KaraokeLrc.parse(content)
             content.trimStart().startsWith("<") -> emptyList()
             else -> EnhancedLrc.parse(content).ifEmpty { LrcLib.parseLrc(content) }
