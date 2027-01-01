@@ -75,6 +75,7 @@ class ReleasePageActions(
     /** True (and says why) when a party's host has the controls. */
     val refusedByHost: () -> Boolean,
     val uploadToWebDav: (List<Song>) -> Unit,
+    val addToQueue: (List<Song>) -> Unit,
     val downloadFromCache: (List<Song>) -> Unit,
     val removeFromCache: (List<Song>) -> Unit,
     val createOfflinePlaylist: () -> Unit,
@@ -145,6 +146,7 @@ fun ReleasePage(
             collections = downloadCollections,
             selectable = isDownloads || isCache,
             filterByFormat = isDownloads,
+            onAddToQueue = actions.addToQueue,
             onOpenGroup = viewModel::openLocalGroup,
             onGroupLongPress = { group ->
                 actions.openBrowseMenu(

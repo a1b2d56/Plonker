@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -63,7 +64,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -151,6 +151,7 @@ class LocalFolder(
     val onOpenGroup: (LocalGroup) -> Unit,
     /** An album or artist held — its menu, with the rows it covers in hand. */
     val onGroupLongPress: (LocalGroup) -> Unit,
+    val onAddToQueue: (List<Song>) -> Unit,
     val onDelete: ((List<Song>) -> Unit)? = null,
     /** Copies the selection to WebDAV; null (no server configured) hides the action. */
     val onUpload: ((List<Song>) -> Unit)? = null,
@@ -250,6 +251,12 @@ class LocalFolderState {
         val grouped = added.values.flatten().toHashSet()
         individualIds = individualIds + songs.mapNotNull { it.videoId.takeUnless(grouped::contains) }
         groupMembers = groupMembers + added
+    }
+
+    /** Resolve each selected track once, in folder order, even across tabs and filters. */
+    internal fun selectedSongs(songs: List<Song>): List<Song> {
+        val remaining = selectedIds.toMutableSet()
+        return songs.filter { remaining.remove(it.videoId) }
     }
 
     fun clear() {
@@ -964,12 +971,13 @@ internal fun LocalFolderSelectionBar(
 ) {
     val pace = rememberMotionPace()
     val reduceMotion = rememberReduceMotion()
-    val count = state.selectedIds.size
+    val selection = remember(songs, state.selectedIds) { state.selectedSongs(songs) }
+    val count = selection.size
     val selectable = remember(state.tab, visibleSongs, visibleGroups) {
         if (state.tab == LocalFolderTab.SONGS) visibleSongs else visibleGroups.flatMap { it.songs }
     }
     val canSelectMore = selectable.any { it.videoId !in state.selectedIds }
-    fun chosen() = songs.filter { it.videoId in state.selectedIds }.also { state.clear() }
+    fun chosen() = selection.also { state.clear() }
     val shape = RoundedCornerShape(14.dp)
     val dark = isSystemInDarkTheme()
     Row(
@@ -995,8 +1003,17 @@ internal fun LocalFolderSelectionBar(
         Text(
             text = "$count ${stringResource(R.string.selected)}",
             style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             color = if (dark) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
+        )
+        SelectionAction(
+            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+            label = stringResource(R.string.add_to_queue),
+            color = MaterialTheme.colorScheme.primary,
+            enabled = count > 0,
+            onClick = { folder.onAddToQueue(chosen()) },
         )
         folder.onUpload?.let { upload ->
             SelectionAction(
@@ -1034,7 +1051,9 @@ internal fun LocalFolderSelectionBar(
                 onClick = { delete(chosen()) },
             )
         }
-        TextButton(onClick = state::clear) { Text(stringResource(R.string.cancel)) }
+        IconButton(onClick = state::clear) {
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel))
+        }
     }
 }
 
@@ -1102,10 +1121,11 @@ private fun RowDownloadButton(song: Song, palette: ArtworkPalette, onDownload: (
 
 @Composable
 private fun SelectionAction(icon: ImageVector, label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = color)
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(
+            icon, contentDescription = label, modifier = Modifier.size(21.dp),
+            tint = if (enabled) color else color.copy(alpha = 0.38f),
+        )
     }
 }
 

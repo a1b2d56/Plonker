@@ -3,6 +3,7 @@ package com.music.bitchord
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.download.DownloadFormatFilter
 import com.music.bitchord.ui.screens.LocalFolderState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +64,29 @@ class LocalFolderStateTest {
         assertEquals(setOf("b"), state.selectedIds)
         assertEquals(emptySet<String>(), state.selectedGroups)
         state.clear()
+        assertFalse(state.selecting)
+    }
+
+    @Test fun queueSelectionUsesCurrentFolderOrderAndSkipsMissingOrRepeatedRows() {
+        val state = LocalFolderState()
+        state.select(song("missing"))
+        state.select(song("a"))
+        state.select(album("first", "a", "b"))
+        state.select(album("second", "b", "c"))
+        val current = song("b").copy(localUri = "file:///new.flac")
+        val folder = listOf(current, song("unselected"), song("c"), song("b"), song("a"))
+        assertEquals(listOf(current, song("c"), song("a")), state.selectedSongs(folder))
+    }
+
+    @Test fun selectAllWithinAFilterKeepsEarlierPicksAndClearingLeavesTheFilter() {
+        val state = LocalFolderState()
+        val folder = listOf(song("first"), song("hidden"), song("last"))
+        state.select(folder.last())
+        state.downloadFilter = DownloadFormatFilter.LOSSLESS
+        state.selectAll(listOf(folder.first()))
+        assertEquals(listOf(folder.first(), folder.last()), state.selectedSongs(folder))
+        state.clear()
+        assertEquals(DownloadFormatFilter.LOSSLESS, state.downloadFilter)
         assertFalse(state.selecting)
     }
 }

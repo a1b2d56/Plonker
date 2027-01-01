@@ -2919,6 +2919,7 @@ private fun BitChordApp(
                                     playRadio = playRadio,
                                     shelfSong = shelfSong,
                                     refusedByHost = refusedByHost,
+                                    addToQueue = addSongsToQueue,
                                     uploadToWebDav = ::uploadToWebDav,
                                     downloadFromCache = downloadFromCache,
                                     removeFromCache = removeFromCache,
