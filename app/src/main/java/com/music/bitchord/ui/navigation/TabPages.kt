@@ -62,6 +62,7 @@ import com.music.bitchord.data.model.withoutAiChannelSongs
 import com.music.bitchord.data.model.withoutAiChannels
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
+import com.music.bitchord.data.sources.AddonSearch
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.playback.PlayerState
@@ -559,12 +560,16 @@ fun SearchTab(
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonPage by viewModel.addonResults.collectAsStateWithLifecycle()
-    val addonResults = remember(addonPage, hideExplicit, aiChannels, recommendationVersion) {
+    val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    val allowedSources = remember(configs, addonCeiling) {
+        SourceRegistry.playbackProviders(configs, addonCeiling).keys
+    }
+    val addonResults = remember(addonPage, configs, hideExplicit, aiChannels, recommendationVersion) {
         val page = addonPage as? UiState.Success ?: return@remember addonPage
         var songs = page.data
         if (hideExplicit) songs = songs.withoutExplicitSongs()
         aiChannels?.let { songs = songs.withoutAiChannelSongs(it) }
-        UiState.Success(RecommendationFilter.filterSongs(songs))
+        UiState.Success(AddonSearch.visibleSongs(RecommendationFilter.filterSongs(songs), configs))
     }
     val context = LocalContext.current
     val searchLabel = stringResource(R.string.search)
@@ -741,7 +746,7 @@ fun SearchTab(
             addonResults = addonResults,
             isBlocked = { song ->
                 val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
-                !SourceRegistry.permitsForPlayback(configId, addonCeiling)
+                configId == null || configId !in allowedSources
             },
             onBlockedSongClick = { song -> blockedAddonSong = song },
             addonHistory = viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,

@@ -54,6 +54,41 @@ class AddonSearchTest {
     }
 
     @Test
+    fun automaticCataloguesShareAnExactReleaseButKeepDistinctEditionsAndCustomServers() {
+        val providers = listOf(
+            SourceConfig(id = "q", kind = SourceKind.QOBUZ),
+            SourceConfig(id = "n", kind = SourceKind.NETEASE),
+            SourceConfig(id = "my", kind = SourceKind.TIDAL, label = "My server", baseUrl = "https://example.org"),
+        )
+        fun track(source: String, id: String) = Song(
+            videoId = SourceRegistry.trackKey(source, id), title = "Song", artist = "Band",
+            albumName = "Album", thumbnailUrl = null, durationText = "3:00", sourceQuality = "LOSSLESS",
+        )
+        val first = track("q", "1")
+        val higher = track("n", "2").copy(title = "SONG", sourceHiRes = true)
+        val distinct = listOf(
+            track("q", "3").copy(durationText = "3:01"),
+            track("q", "4").copy(albumName = "Album (Deluxe)"),
+            track("q", "5").copy(isExplicit = true),
+            track("q", "6").copy(albumName = null),
+            track("my", "7"),
+        )
+        val rows = listOf(first) + distinct + higher
+        assertEquals(listOf(higher) + distinct, AddonSearch.visibleSongs(rows, providers))
+        assertEquals(listOf(first) + distinct, AddonSearch.visibleSongs(rows, providers.filterNot { it.id == "n" }))
+    }
+
+    @Test
+    fun disabledAndRemovedSourcesLeaveTheCurrentResultsAndQueue() {
+        val rows = listOf("removed", "off", "on").map { song(SourceRegistry.trackKey(it, "42")) }
+        val configs = listOf(
+            SourceConfig(id = "off", kind = SourceKind.QOBUZ, enabled = false),
+            SourceConfig(id = "on", kind = SourceKind.NETEASE),
+        )
+        assertEquals(listOf(rows.last()), AddonSearch.visibleSongs(rows + song("unkeyed"), configs))
+    }
+
+    @Test
     fun actualCatalogueKeepsTheTrackKeyAndUsesTheSubmittedQuery() = runBlocking {
         val catalogue = LosslessCatalogueSource(SourceConfig(id = "q", kind = SourceKind.QOBUZ)) { url, _ ->
             assertEquals("A & B", url.queryParameter("q"))
