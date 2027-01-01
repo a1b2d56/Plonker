@@ -1,6 +1,7 @@
 package com.music.bitchord.data.remote
 
 import com.music.bitchord.data.metadata.Id3Frames
+import com.music.bitchord.data.metadata.Mp4Metadata
 import com.music.bitchord.data.metadata.VorbisComments
 
 /**
@@ -200,57 +201,22 @@ object EmbeddedArt {
 
     private fun mp4(reader: Reader): Picture? {
         val cursor = Cursor(reader)
-        val moov = cursor.findBox(Box(0, reader.size), "moov") ?: return null
-        val udta = cursor.findBox(moov, "udta") ?: return null
-        val meta = cursor.findBox(udta, "meta") ?: return null
-        // A full meta box starts with four version/flag bytes.
-        if (meta.end - meta.start < 4) return null
-        val ilst = cursor.findBox(Box(meta.start + 4, meta.end), "ilst") ?: return null
-        val cover = cursor.findBox(ilst, "covr") ?: return null
-        val data = cursor.findBox(cover, "data") ?: return null
-        val length = data.end - data.start - 8
-        if (length !in 1L..MAX_PICTURE_BYTES.toLong()) return null
-        cursor.seek(data.start)
-        val head = cursor.bytes(8)
-        if (head.size < 8) return null
-        val mime = when (u32(head, 0)) {
-            13 -> "image/jpeg"
-            14 -> "image/png"
-            27 -> "image/bmp"
-            else -> null
+        val tags = Mp4Metadata(reader.size) { at, count ->
+            cursor.seek(at)
+            cursor.bytes(count)
         }
-        val bytes = cursor.bytes(length.toInt())
-        if (bytes.size != length.toInt()) return null
-        return picture(bytes, mime)
-    }
-
-    private data class Box(val start: Long, val end: Long)
-
-    private fun Cursor.findBox(parent: Box, want: String): Box? {
-        // Skip even very large mdat payloads by offset. Limit the number of
-        // headers inspected and the bytes actually fetched by the cursor.
-        var at = parent.start
-        repeat(1024) {
-            val remaining = parent.end - at
-            if (remaining < 8) return null
-            seek(at)
-            val header = bytes(8)
-            if (header.size != 8) return null
-            var headerSize = 8L
-            val size = when (val declared = unsigned32(header, 0)) {
-                0L -> remaining
-                1L -> {
-                    if (remaining < 16) return null
-                    headerSize = 16L
-                    u64(bytes(8), 0)
-                }
-                else -> declared
+        var cover: Picture? = null
+        tags.visit(MAX_PICTURE_BYTES, { it == "covr" }) { _, kind, bytes ->
+            val mime = when (kind) {
+                13 -> "image/jpeg"
+                14 -> "image/png"
+                27 -> "image/bmp"
+                else -> null
             }
-            if (size < headerSize || size > remaining) return null
-            if (header.decodeToString(4, 8) == want) return Box(at + headerSize, at + size)
-            at += size
+            cover = picture(bytes, mime)
+            cover != null
         }
-        return null
+        return cover
     }
 
     // ── Ogg Vorbis / Opus ─────────────────────────────────────────────────
@@ -295,12 +261,6 @@ object EmbeddedArt {
             (bytes[at + 2].toInt() and 0xFF)
     }
 
-    private fun u64(bytes: ByteArray, at: Int): Long {
-        if (at + 8 > bytes.size) return -1
-        var v = 0L
-        for (k in 0 until 8) v = (v shl 8) or (bytes[at + k].toLong() and 0xFF)
-        return v
-    }
 
     private fun picture(bytes: ByteArray, mime: String?, type: Int = 0): Picture? {
         if (bytes.isEmpty() || bytes.size > MAX_PICTURE_BYTES) return null

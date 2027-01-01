@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.metadata.Mp4Metadata
 import com.music.bitchord.data.metadata.VorbisComments
 import com.music.bitchord.data.metadata.bytes
 import com.music.bitchord.data.metadata.skipFully
@@ -14,9 +15,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
 import java.io.PushbackInputStream
 
@@ -64,11 +67,12 @@ object EmbeddedLyrics {
         val local = attempt {
             sidecar(path, openLrc)?.let(LrcLib::parseLrc)?.takeIf { lines -> lines.any { !it.isGap } }
         }
-        val lines = local ?: attempt { openAudio()?.buffered()?.use { readTags(it).lines } }
+        val lines = local ?: attempt { openAudio()?.use { readTags(it).lines } }
         return lines?.withBackgroundVocals()
     }
 
-    private fun readTags(stream: InputStream): TimedLyricsFields {
+    private fun readTags(source: InputStream): TimedLyricsFields {
+        val stream = source.buffered()
         val choices = TimedLyricsFields()
         // An active BufferedInputStream mark forces a refill on the first large
         // skip. Replay only the signature so skipping artwork can seek directly.
@@ -82,7 +86,7 @@ object EmbeddedLyrics {
             }
             head.startsWith(OGG_MAGIC) -> VorbisComments.ogg(input::bytes)?.readLyrics(choices)
             head.startsWith(MATROSKA_MAGIC) -> choices.offer("LYRICS", matroska(input.readAtMost(MAX_TAG_BYTES)))
-            head.isMp4() -> choices.offer("LYRICS", mp4(input.readAtMost(MAX_TAG_BYTES)))
+            head.isMp4() -> mp4(input, source, choices)
         }
         return choices
     }
@@ -148,91 +152,37 @@ object EmbeddedLyrics {
             context.contentResolver.openInputStream(uri)
         }
 
-    // ---- MP4 / M4A ----------------------------------------------------------
-
-    /**
-     * The `©lyr` atom's text, or this app's freeform one where it is present.
-     *
-     * Both live under `moov/udta/meta/ilst`, and the search is scoped to `moov`
-     * rather than run over the file: a four-byte pattern turns up in audio data
-     * often enough that scanning the whole thing would eventually read a frame
-     * as a tag. Inside `moov` the same pattern is a tag or it is nothing.
-     */
-    private fun mp4(bytes: ByteArray): String? {
-        val moov = topLevelBox(bytes, "moov") ?: return null
-        // Exclusive, and deliberately so: the lyrics are the last item written
-        // into `ilst`, so their value ends exactly on `moov`'s own end — an
-        // inclusive bound here rejects the one atom this is looking for.
-        val end = moov.last + 1
-        return ilstText(bytes, moov.first, end, freeform = true)
-            ?: ilstText(bytes, moov.first, end, freeform = false)
-    }
-
-    /**
-     * The bounds of a top-level box, without walking into it.
-     *
-     * `moov` is not required to come before the audio — a file written without
-     * the faststart pass puts it after `mdat` — so this steps box to box rather
-     * than assuming a position.
-     */
-    private fun topLevelBox(bytes: ByteArray, type: String): IntRange? {
-        var pos = 0
-        while (pos + 8 <= bytes.size) {
-            val declared = readU32(bytes, pos)
-            var headerLen = 8
-            var size = declared
-            if (declared == 1L) {
-                if (pos + 16 > bytes.size) return null
-                size = readU64(bytes, pos + 8)
-                headerLen = 16
-            } else if (declared == 0L) {
-                size = (bytes.size - pos).toLong()
+    private fun mp4(input: DataInputStream, source: InputStream, choices: TimedLyricsFields) {
+        // A regular file can seek past a large mdat. For a provider of unknown
+        // length, retain the old scan limit so a pipe cannot drain the whole song.
+        val size = when (source) {
+            is FileInputStream -> runCatching { source.channel.size() }.getOrNull()
+            is ByteArrayInputStream -> input.available().toLong()
+            else -> null
+        }?.takeIf { it > 0 } ?: MAX_TAG_BYTES.toLong()
+        var offset = 0L
+        var budget = MAX_TAG_BYTES
+        val tags = Mp4Metadata(size) { at, count ->
+            if (at < offset || count > budget) return@Mp4Metadata byteArrayOf()
+            while (offset < at) {
+                val skipped = input.skip(at - offset)
+                if (skipped > 0) {
+                    offset += skipped
+                } else {
+                    if (at - offset > budget) return@Mp4Metadata byteArrayOf()
+                    budget -= (at - offset).toInt()
+                    input.skipFully((at - offset).toInt())
+                    offset = at
+                }
             }
-            if (size < headerLen || size > Int.MAX_VALUE) return null
-            val end = (pos + size).toInt().coerceAtMost(bytes.size)
-            if (String(bytes, pos + 4, 4, Charsets.ISO_8859_1) == type) return pos until end
-            pos += size.toInt()
+            budget -= count
+            offset += count
+            input.bytes(count)
         }
-        return null
-    }
-
-    /**
-     * The text of the lyrics item inside [within].
-     *
-     * [freeform] picks which of the two: this app's `----` item, whose name is
-     * carried in a `name` box beside the value, or the standard `©lyr`, whose
-     * four-byte type *is* the name. They are stored differently enough that one
-     * search cannot find both.
-     */
-    private fun ilstText(bytes: ByteArray, from: Int, endExclusive: Int, freeform: Boolean): String? {
-        val marker = if (freeform) WORD_LYRICS_FIELD.toByteArray(Charsets.UTF_8) else LYR_ATOM
-        var at = from
-        while (true) {
-            val found = bytes.indexOf(marker, at, endExclusive) ?: return null
-            // The value is the first `data` box after the name, in both layouts:
-            // a freeform item is mean/name/data, a standard one is type/data.
-            val data = bytes.indexOf(DATA_ATOM, found, endExclusive) ?: return null
-            dataText(bytes, data, endExclusive)?.let { return it }
-            at = found + marker.size
+        tags.visit(MAX_LRC_BYTES, { it == "----" || it == "©lyr" || choices.accepts(it) }) { name, kind, bytes ->
+            if (kind == 1) choices.offer(if (name == "©lyr") "LYRICS" else name, bytes.decodeToString())
+            choices.complete
         }
-    }
-
-    /**
-     * An iTunes `data` box's payload as text.
-     *
-     * The box is version/flags(4) + locale(4) + the value, and the length in
-     * front of it is what says where the value stops — a lyric sheet has
-     * newlines in it and nothing else terminates it.
-     */
-    private fun dataText(bytes: ByteArray, dataAt: Int, endExclusive: Int): String? {
-        val start = dataAt - 4
-        if (start < 0 || dataAt + 12 > endExclusive) return null
-        val size = readU32(bytes, start).toInt()
-        if (size <= 16 || start + size > endExclusive) return null
-        // Type indicator 1 is UTF-8 text; a cover's 13/14 is the other thing a
-        // `data` box holds, and decoding a JPEG as a string is not a lyric.
-        if (readU32(bytes, dataAt + 4).toInt() != 1) return null
-        return String(bytes, dataAt + 12, start + size - (dataAt + 12), Charsets.UTF_8)
     }
 
     /** Skip picture and padding blocks without allocating a copy of their payload. */
@@ -360,23 +310,12 @@ object EmbeddedLyrics {
         return null
     }
 
-    private fun readU32(b: ByteArray, off: Int): Long =
-        ((b[off].toLong() and 0xFF) shl 24) or ((b[off + 1].toLong() and 0xFF) shl 16) or
-            ((b[off + 2].toLong() and 0xFF) shl 8) or (b[off + 3].toLong() and 0xFF)
-
-    private fun readU64(b: ByteArray, off: Int): Long {
-        var v = 0L
-        for (i in 0 until 8) v = (v shl 8) or (b[off + i].toLong() and 0xFF)
-        return v
-    }
 
     private const val FLAC_VORBIS_COMMENT = 4
     private val ID3_MAGIC = "ID3".toByteArray()
     private val OGG_MAGIC = "OggS".toByteArray()
     private val FLAC_MAGIC = "fLaC".toByteArray(Charsets.US_ASCII)
     private val MATROSKA_MAGIC = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
-    private val DATA_ATOM = "data".toByteArray(Charsets.ISO_8859_1)
-    private val LYR_ATOM = byteArrayOf(0xA9.toByte()) + "lyr".toByteArray(Charsets.ISO_8859_1)
     private val ID_TAGNAME = byteArrayOf(0x45, 0xA3.toByte())
     private val ID_TAGSTRING = byteArrayOf(0x44, 0x87.toByte())
 }

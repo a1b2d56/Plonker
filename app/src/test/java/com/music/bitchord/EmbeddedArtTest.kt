@@ -224,6 +224,15 @@ class EmbeddedArtTest {
     }
 
     @Test
+    fun mp4FindsCoverInAppendedMetadata() {
+        val original = box("udta", box("meta", ByteArray(4), box("ilst", box("name", "example".toByteArray()))))
+        val data = box("data", u32be(14), u32be(0), png)
+        val added = box("udta", box("meta", ByteArray(4), box("ilst", box("covr", data))))
+        val file = box("ftyp", "isom".toByteArray()) + box("moov", original, added)
+        assertTrue(EmbeddedArt.extract(MemReader(file))?.bytes?.contentEquals(png) == true)
+    }
+
+    @Test
     fun mp4RejectsArtworkThatExtendsOutsideItsContainer() {
         val data = box("data", u32be(13), u32be(0), jpeg)
         val cutOff = u32be(8 + data.size - 1) + "covr".toByteArray() + data
