@@ -881,12 +881,12 @@ private fun BluetoothCodecPermissionRow() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
         denied = !ok
-        if (ok) LosslessOutput.refresh()
+        LosslessOutput.refresh()
     }
     // Back from system Settings, where it may have been switched on.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val now = isGranted()
-        if (now && !granted) LosslessOutput.refresh()
+        if (now != granted) LosslessOutput.refresh()
         granted = now
         if (now) denied = false
     }

@@ -1012,7 +1012,6 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
 
-        pipeline.bluetoothTracker.start()
         zeroVolumeObserver.register()
         scope.launch {
             zeroVolumeObserver.noticeEvent.collect {
@@ -1026,7 +1025,7 @@ class PlaybackService : MediaLibraryService() {
             // readout follows it; only the update timestamp is ignored, and the
             // list of codecs the headphones offer, which changes nothing that
             // plays (the pipeline reads that from [LosslessOutput] instead).
-            pipeline.bluetoothTracker.telemetry
+            pipeline.bluetoothTelemetry
                 .map { it.copy(lastUpdatedMs = 0L, selectableCodecs = emptyList()) }
                 .distinctUntilChanged()
                 .collect { pipeline.requestOutputReconfiguration() }

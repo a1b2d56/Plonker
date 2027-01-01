@@ -42,7 +42,7 @@ import com.music.bitchord.playback.audio.SourceDescriptor
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectAudioSink
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectRoutingSink
-import com.music.bitchord.playback.audio.bluetooth.BluetoothAudioTracker
+import com.music.bitchord.playback.audio.LosslessOutput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,7 +103,7 @@ internal class AudioRoutingAndDspPipeline(
     )
 
     private val audioManager by lazy { context.getSystemService(AudioManager::class.java) }
-    val bluetoothTracker by lazy { BluetoothAudioTracker(context) }
+    val bluetoothTelemetry by lazy { LosslessOutput.bluetoothTelemetry(context) }
     /** The format arriving at the active player's decoder, set by the service as it is reported. */
     var currentAudioInputFormat: Format? = null
     private val outputDeviceCallback = object : AudioDeviceCallback() {
@@ -229,7 +229,6 @@ internal class AudioRoutingAndDspPipeline(
     fun release() {
         bluetoothConnectJob?.cancel()
         closeAudioEffectSession()
-        bluetoothTracker.stop()
         JamesDspProfiles.stop()
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
     }
@@ -475,7 +474,7 @@ internal class AudioRoutingAndDspPipeline(
         } else {
             DirectAudioProbe.DirectSupport.NONE
         }
-        val btTelemetry = if (routeKind == AudioRouting.Kind.BLUETOOTH) bluetoothTracker.telemetry.value else null
+        val btTelemetry = if (routeKind == AudioRouting.Kind.BLUETOOTH) bluetoothTelemetry.value else null
 
         AudioOutputStatus.publish(
             manager = manager,
@@ -557,7 +556,7 @@ internal class AudioRoutingAndDspPipeline(
             channelCount = channels,
             activeDevice = activeDevice,
         )
-        val btTelemetry = if (routeKind == AudioRouting.Kind.BLUETOOTH) bluetoothTracker.telemetry.value else null
+        val btTelemetry = if (routeKind == AudioRouting.Kind.BLUETOOTH) bluetoothTelemetry.value else null
 
         val advertisedEncodings = activeDevice?.encodings?.toList() ?: emptyList()
         val advertisedSampleRates = activeDevice?.sampleRates?.toList() ?: emptyList()
@@ -648,7 +647,7 @@ internal class AudioRoutingAndDspPipeline(
     /** The negotiated A2DP bit depth, only when Android actually reported it. */
     private fun bluetoothCodecBitDepth(routeKind: AudioRouting.Kind): Int? {
         if (routeKind != AudioRouting.Kind.BLUETOOTH) return null
-        val telemetry = bluetoothTracker.telemetry.value
+        val telemetry = bluetoothTelemetry.value
         return telemetry.bitDepth.takeIf { telemetry.isConnected && telemetry.isAuthoritative }
     }
 

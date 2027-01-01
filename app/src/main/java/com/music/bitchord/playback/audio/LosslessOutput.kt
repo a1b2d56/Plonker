@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.playback.audio.bluetooth.BluetoothAudioTracker
+import com.music.bitchord.playback.audio.bluetooth.BluetoothTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +73,17 @@ object LosslessOutput {
     private var audioManager: AudioManager? = null
     private var tracker: BluetoothAudioTracker? = null
 
+    // Sources stays active while playback is stopped. Both use the same
+    // application-scoped receiver and profile, even across service restarts.
+    @Synchronized
+    internal fun bluetoothTelemetry(context: Context): StateFlow<BluetoothTelemetry> {
+        val shared = tracker ?: BluetoothAudioTracker(context.applicationContext).also {
+            tracker = it
+            it.start()
+        }
+        return shared.telemetry
+    }
+
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
@@ -83,16 +95,11 @@ object LosslessOutput {
         val manager = app.getSystemService(AudioManager::class.java) ?: return
         audioManager = manager
         manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-        // Its own tracker rather than the playback service's: the gate has to
-        // be right on the sources screen with nothing playing, when that one
-        // is not running.
-        val bluetooth = BluetoothAudioTracker(app).also { it.start() }
-        tracker = bluetooth
+        val bluetooth = bluetoothTelemetry(app)
         // Made here, not as a field: plain-JVM tests read [capable] through
         // the source registry, and have no main dispatcher to build one on.
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            .launch { bluetooth.telemetry.collect { recompute() } }
-        recompute()
+            .launch { bluetooth.collect { recompute() } }
     }
 
     /** Asks Bluetooth again — after the Nearby devices permission is granted, say. */
