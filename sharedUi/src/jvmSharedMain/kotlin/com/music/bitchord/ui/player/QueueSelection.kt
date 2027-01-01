@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
@@ -74,6 +75,10 @@ internal class QueueSelectionState {
     }
 
     fun isSelected(track: QueueTrack): Boolean = track.key in keys
+
+    /** Moving a history item would change what Previous plays. */
+    fun canPlayNext(tracks: QueueTracks): Boolean =
+        active && keys.isNotEmpty() && tracks.nowPlaying != null && tracks.history.none(::isSelected)
 
     /** The picked rows among [rows], in [rows]' order. */
     fun selected(rows: List<QueueTrack>): List<QueueTrack> = rows.filter(::isSelected)
@@ -134,7 +139,7 @@ internal fun QueueTracks.duplicates(): List<QueueTrack> {
 }
 
 /** What the selection bar does with the picked rows. */
-internal enum class QueueBulkAction { PLAYLIST, REMOVE, DOWNLOAD }
+internal enum class QueueBulkAction { PLAY_NEXT, PLAYLIST, REMOVE, DOWNLOAD }
 
 /**
  * A queue edit that can still be taken back, shown under the queue for as long
@@ -161,6 +166,8 @@ internal fun QueueSelectionBar(
     visible: Boolean,
     selectedCount: Int,
     reduceAnimation: Boolean,
+    showPlayNext: Boolean,
+    canPlayNext: Boolean,
     canAddToPlaylist: Boolean,
     canDownload: Boolean,
     onAction: (QueueBulkAction) -> Unit,
@@ -182,8 +189,13 @@ internal fun QueueSelectionBar(
                 .clip(RoundedCornerShape(16.dp))
                 .background(ink.copy(alpha = 0.12f))
                 .padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
+            if (showPlayNext) {
+                BulkActionButton(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(Res.string.play_next), canPlayNext) {
+                    onAction(QueueBulkAction.PLAY_NEXT)
+                }
+            }
             if (canAddToPlaylist) {
                 BulkActionButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(Res.string.queue_add_to_playlist), enabled) {
                     onAction(QueueBulkAction.PLAYLIST)
@@ -220,7 +232,7 @@ private fun RowScope.BulkActionButton(icon: ImageVector, label: String, enabled:
             style = MaterialTheme.typography.labelMedium,
             color = ink,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

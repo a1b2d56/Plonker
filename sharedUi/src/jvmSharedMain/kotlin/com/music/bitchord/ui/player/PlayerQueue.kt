@@ -293,6 +293,7 @@ internal fun InlineQueue(
      * leaves the queue without Select. Undo is the host's: see [undoNotice].
      */
     onRemoveRows: ((List<IndexedValue<Song>>) -> Unit)? = null,
+    onPlayNextRows: ((List<IndexedValue<Song>>) -> Unit)? = null,
     /**
      * Files songs in a playlist: the rows picked in Select, or one row swiped
      * to the right. Null leaves both out.
@@ -591,16 +592,21 @@ internal fun InlineQueue(
             visible = selecting,
             selectedCount = selection.selectedCount,
             reduceAnimation = reduceAnimation,
+            showPlayNext = onPlayNextRows != null,
+            canPlayNext = !controlsLocked && selection.canPlayNext(tracks),
             canAddToPlaylist = onAddRowsToPlaylist != null,
             canDownload = onDownloadRows != null,
             onAction = { action ->
                 val picked = selection.selected(selectable)
-                if (picked.isNotEmpty()) {
+                if (!controlsLocked && picked.isNotEmpty() && picked.size == selection.selectedCount) {
                     haptics.play(Haptic.Tap)
                     when (action) {
                         QueueBulkAction.PLAYLIST -> onAddRowsToPlaylist?.invoke(picked.map { it.song })
                         QueueBulkAction.DOWNLOAD -> onDownloadRows?.invoke(picked.map { it.song })
-                        QueueBulkAction.REMOVE -> onRemoveRows?.invoke(picked.map { IndexedValue(it.timelineIndex, it.song) })
+                        QueueBulkAction.PLAY_NEXT, QueueBulkAction.REMOVE -> {
+                            val edit = if (action == QueueBulkAction.PLAY_NEXT) onPlayNextRows else onRemoveRows
+                            edit?.invoke(picked.map { IndexedValue(it.timelineIndex, it.song) })
+                        }
                     }
                     selection.clear()
                 }

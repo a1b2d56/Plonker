@@ -20,6 +20,22 @@ class QueueSelectionTest {
     )
 
     @Test
+    fun playNextAcceptsUpcomingRowsInQueueOrderAndLeavesHistoryAlone() {
+        val tracks = splitQueue(queue, 1, showHistory = true)
+        val selection = QueueSelectionState()
+        selection.start()
+        assertFalse(selection.canPlayNext(tracks))
+        selection.toggle(tracks.autoplay.single())
+        selection.toggle(tracks.user.single())
+        assertTrue(selection.canPlayNext(tracks))
+        assertEquals(listOf(2, 4), selection.selected(tracks.selectable).map { it.timelineIndex })
+        selection.toggle(tracks.history.single())
+        assertFalse(selection.canPlayNext(tracks))
+        selection.clear()
+        assertFalse(selection.canPlayNext(tracks))
+    }
+
+    @Test
     fun onlyLaterCopiesArePickedAcrossSectionsAndPlayedHistoryIsIgnored() {
         val songs = listOf(
             song("history", QueueTier.CONTEXT),

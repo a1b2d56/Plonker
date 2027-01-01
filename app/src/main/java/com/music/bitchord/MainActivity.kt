@@ -204,6 +204,7 @@ import com.music.bitchord.playback.autoplaySectionStart
 import com.music.bitchord.playback.beginRadioQueue
 import com.music.bitchord.playback.commitRadioQueue
 import com.music.bitchord.playback.playSongs
+import com.music.bitchord.playback.playQueueRowsNext
 import com.music.bitchord.playback.removeQueueRows
 import com.music.bitchord.playback.replayFromHistory
 import com.music.bitchord.playback.toMediaItem
@@ -2589,6 +2590,23 @@ private fun BitChordApp(
                 // Keep what's playing and context/autoplay; drop user-queued tracks.
                 controller?.let { c ->
                     QueueCoordinator.clearUserQueue(c)
+                }
+            },
+            onPlayNextQueueRows = { rows ->
+                val c = controller
+                val current = player.queue.getOrNull(player.queueIndex)
+                if (c != null && current != null && rows.isNotEmpty()) {
+                    scope.launch {
+                        if (refusedByHost()) return@launch
+                        if (c.playQueueRowsNext(rows, IndexedValue(player.queueIndex, current))) {
+                            queueUndo = null
+                            showQueueNotice(context.resources.getQuantityString(
+                                R.plurals.songs_will_play_next, rows.size, rows.size,
+                            ))
+                        } else {
+                            showQueueNotice(context.getString(R.string.something_went_wrong))
+                        }
+                    }
                 }
             },
             onRemoveQueueRows = { rows ->
