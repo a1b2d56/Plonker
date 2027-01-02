@@ -177,7 +177,7 @@ import com.music.bitchord.ui.theme.StatusBarIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
 import com.music.bitchord.ui.theme.rememberArtworkTopBandLuminance
 import com.music.bitchord.ui.theme.topBandScrimAlpha
-import com.music.bitchord.ui.LyricsProviderState
+import com.music.bitchord.ui.LyricsProviderPicker
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -589,8 +589,7 @@ fun NowPlayingScreen(
     onListenTogether: () -> Unit,
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
-    lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
-    onSelectLyricsProvider: (LyricsSource) -> Unit,
+    lyricsProviderPicker: LyricsProviderPicker,
     lyricsUnavailable: Boolean,
     lyricsOffsetOpen: Boolean,
     onDismissLyricsOffset: () -> Unit,
@@ -1513,8 +1512,7 @@ fun NowPlayingScreen(
             accountName = accountName,
             isPlaying = isPlaying,
             lyricsSource = lyricsSource,
-            lyricsProviderStates = lyricsProviderStates,
-            onSelectLyricsProvider = onSelectLyricsProvider,
+            lyricsProviderPicker = lyricsProviderPicker,
             onManageListenTogether = onListenTogether,
             lyricsOffsetOpen = lyricsOffsetOpen,
             onDismissLyricsOffset = onDismissLyricsOffset,

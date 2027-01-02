@@ -16,7 +16,7 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.LyricsProviderState
+import com.music.bitchord.ui.LyricsProviderPicker
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -43,8 +43,7 @@ fun LyricsSidePanel(
     position: PlaybackPosition,
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
-    lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
-    onSelectLyricsProvider: (LyricsSource) -> Unit,
+    lyricsProviderPicker: LyricsProviderPicker,
     lyricsUnavailable: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -131,8 +130,7 @@ fun LyricsSidePanel(
             LyricsProviderSheet(
                 hazeState = haze,
                 currentSource = lyricsSource,
-                states = lyricsProviderStates,
-                onSelect = onSelectLyricsProvider,
+                picker = lyricsProviderPicker,
                 onDismiss = { showLyricsProviders = false },
             )
         }

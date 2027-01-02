@@ -83,6 +83,7 @@
     <string name="lyrics_offset_description">Positive values show lyrics later</string>
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">當前來源</string>
+    <string name="lyrics_provider_preview">預覽來自 %1$s 的歌詞</string>
     <string name="lyrics_provider_fetching">正在獲取歌詞…</string>
     <string name="lyrics_provider_found">已找到歌詞 · 點按以使用</string>
     <string name="lyrics_provider_not_fetched">點按以獲取</string>

@@ -13,16 +13,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.ui.LyricsPreview
+import com.music.bitchord.ui.LyricsProviderPicker
 import com.music.bitchord.ui.LyricsProviderState
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -56,13 +64,17 @@ import dev.chrisbanes.haze.HazeState
 internal fun LyricsProviderSheet(
     hazeState: HazeState,
     currentSource: LyricsSource?,
-    states: Map<LyricsSource, LyricsProviderState>,
-    onSelect: (LyricsSource) -> Unit,
+    picker: LyricsProviderPicker,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val savedOrder by PlayerSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val sources = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
+    val states by picker.states.collectAsStateWithLifecycle()
+    val preview by picker.preview.collectAsStateWithLifecycle()
+    DisposableEffect(picker) {
+        onDispose { picker.showPreview(null) }
+    }
     var requestedSource by remember { mutableStateOf<LyricsSource?>(null) }
     LaunchedEffect(currentSource, requestedSource) {
         if (requestedSource != null && currentSource == requestedSource) onDismiss()
@@ -79,16 +91,53 @@ internal fun LyricsProviderSheet(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             sources.forEach { source ->
+                val sample = preview?.takeIf { it.source == source }
                 LyricsProviderRow(
                     source = source,
                     state = states[source] ?: LyricsProviderState.NOT_FETCHED,
                     current = source == currentSource,
+                    previewing = sample != null,
+                    onPreview = { picker.showPreview(if (it) source else null) },
                     onClick = {
                         val wasFound = states[source] == LyricsProviderState.FOUND
-                        requestedSource = source
-                        onSelect(source)
+                        requestedSource = source.takeUnless { wasFound }
+                        picker.select(source)
                         if (wasFound) onDismiss()
                     },
+                )
+                if (sample != null && sample.lines.isNotEmpty()) {
+                    LyricsSample(sample)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsSample(sample: LyricsPreview) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(sample.source) { requester.bringIntoView() }
+    val timed = sample.lines.any { it.isTimed }
+    Column(
+        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        sample.lines.forEach { line ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (timed) {
+                    Text(
+                        text = formatTime(line.timeMs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.65f),
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
+                }
+                Text(
+                    text = line.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -100,6 +149,8 @@ private fun LyricsProviderRow(
     source: LyricsSource,
     state: LyricsProviderState,
     current: Boolean,
+    previewing: Boolean,
+    onPreview: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -181,6 +232,16 @@ private fun LyricsProviderRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (enabled) {
+            IconToggleButton(checked = previewing, onCheckedChange = onPreview) {
+                Icon(
+                    imageVector = if (previewing) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = stringResource(Res.string.lyrics_provider_preview, source.label),
+                    tint = Color.White.copy(alpha = if (previewing) 1f else 0.7f),
+                    modifier = Modifier.size(21.dp),
+                )
+            }
         }
     }
 }

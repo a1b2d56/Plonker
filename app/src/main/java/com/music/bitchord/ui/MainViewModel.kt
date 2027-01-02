@@ -52,7 +52,6 @@ import com.music.bitchord.data.model.TIDAL_PENDING_PREFIX
 import com.music.bitchord.data.model.TIDAL_MISSING_PREFIX
 import com.music.bitchord.data.tidal.TidalLibrary
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
-import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
@@ -346,11 +345,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val lyrics = playerLyrics.lines
     val lyricsSource = playerLyrics.source
     val lyricsChecked = playerLyrics.checked
-    val lyricsProviderStates = playerLyrics.states
+    val lyricsProviderPicker: LyricsProviderPicker = playerLyrics
 
     internal fun loadLyrics(key: LyricsLookupKey?, durationMs: Long) = playerLyrics.load(key, durationMs)
-
-    fun selectLyricsProvider(source: LyricsSource) = playerLyrics.select(source)
 
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()

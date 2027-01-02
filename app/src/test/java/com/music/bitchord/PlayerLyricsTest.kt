@@ -159,6 +159,79 @@ class PlayerLyricsTest {
     }
 
     @Test
+    fun previewReusesTheResultWithoutPublishingUntilSelected() = runTest {
+        val rows = listOf(LyricLine(0, "")) + (1..6).map { LyricLine(it * 1000L, "Row $it") }
+        val result = picked.copy(lines = rows)
+        val published = mutableListOf<List<LyricLine>?>()
+        var requests = 0
+        val player = PlayerLyrics(backgroundScope, { _, _ -> null }, { _, lines -> published += lines }) { _, _, source, events ->
+            if (source == null) hit else {
+                requests++
+                events.finished(source, result)
+                result
+            }
+        }
+        player.load(key, 60_000)
+        runCurrent()
+        player.showPreview(other)
+        player.showPreview(other)
+        runCurrent()
+        assertEquals(rows.slice(1..4), player.preview.value?.lines)
+        assertEquals(first, player.source.value)
+        assertEquals(hit.lines, published.last())
+        player.showPreview(null)
+        player.showPreview(other)
+        player.select(other)
+        runCurrent()
+        assertNull(player.preview.value)
+        assertEquals(rows, published.last())
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun dismissedPreviewDoesNotRestartACancelledAutomaticRequest() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val player = PlayerLyrics(backgroundScope, { _, _ -> null }, { _, _ -> }) { _, _, source, events ->
+            assertNull(source)
+            events.started(other)
+            gate.await()
+            events.cancelled(other)
+            hit
+        }
+        player.load(key, 60_000)
+        runCurrent()
+        player.showPreview(other)
+        player.showPreview(null)
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(player.preview.value)
+        assertEquals(first, player.source.value)
+        assertEquals(LyricsProviderState.NOT_FETCHED, player.states.value[other])
+    }
+
+    @Test
+    fun previewAfterAFailedSwitchCannotReplaceLyricsOrFollowTheNextTrack() = runTest {
+        var requests = 0
+        val player = PlayerLyrics(backgroundScope, { _, _ -> null }, { _, _ -> }) { _, _, source, events ->
+            when {
+                source == null -> hit
+                ++requests == 1 -> { events.cancelled(other); null }
+                else -> { events.finished(other, picked); picked }
+            }
+        }
+        player.load(key, 60_000)
+        runCurrent()
+        player.select(other)
+        runCurrent()
+        player.showPreview(other)
+        runCurrent()
+        assertEquals(picked.lines, player.preview.value?.lines)
+        assertEquals(first, player.source.value)
+        player.load(key.copy(videoId = "b"), 0)
+        assertNull(player.preview.value)
+    }
+
+    @Test
     fun selectingARaceLoserRetriesOnceAndARecoverableFailureCanBeTappedAgain() = runTest {
         val gate = CompletableDeferred<Unit>()
         var retries = 0

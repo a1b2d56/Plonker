@@ -83,6 +83,7 @@
     <string name="lyrics_offset_description">Positive values show lyrics later</string>
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Aktualne źródło</string>
+    <string name="lyrics_provider_preview">Podgląd tekstu z %1$s</string>
     <string name="lyrics_provider_fetching">Pobieranie tekstu…</string>
     <string name="lyrics_provider_found">Tekst znaleziony · Dotknij, aby użyć</string>
     <string name="lyrics_provider_not_fetched">Dotknij, aby pobrać</string>

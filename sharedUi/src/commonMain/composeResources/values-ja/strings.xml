@@ -83,6 +83,7 @@
     <string name="lyrics_offset_description">Positive values show lyrics later</string>
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">現在の提供元</string>
+    <string name="lyrics_provider_preview">%1$s の歌詞をプレビュー</string>
     <string name="lyrics_provider_fetching">歌詞を取得中…</string>
     <string name="lyrics_provider_found">歌詞が見つかりました · タップして使用</string>
     <string name="lyrics_provider_not_fetched">タップして取得</string>

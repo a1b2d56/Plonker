@@ -83,6 +83,7 @@
     <string name="lyrics_offset_description">Positive values show lyrics later</string>
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Source actuelle</string>
+    <string name="lyrics_provider_preview">Aperçu des paroles de %1$s</string>
     <string name="lyrics_provider_fetching">Récupération des paroles…</string>
     <string name="lyrics_provider_found">Paroles trouvées · Touche pour les utiliser</string>
     <string name="lyrics_provider_not_fetched">Touche pour récupérer</string>

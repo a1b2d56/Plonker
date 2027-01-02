@@ -59,10 +59,12 @@ internal class PlayerLyrics(
     private val publish: (LyricsLookupKey?, List<LyricLine>?) -> Unit,
     private val fetch: suspend (LyricsLookupKey, Long, LyricsSource?, LyricsProviderEvents) -> LyricsRepository.Result? =
         ::fetchPlayerLyrics,
-) {
+) : LyricsProviderPicker {
     private val initialStates = LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
     private val _states = MutableStateFlow(initialStates)
-    val states = _states.asStateFlow()
+    override val states = _states.asStateFlow()
+    private val _preview = MutableStateFlow<LyricsPreview?>(null)
+    override val preview = _preview.asStateFlow()
     private val _lines = MutableStateFlow<List<LyricLine>?>(null)
     val lines = _lines.asStateFlow()
     private val _source = MutableStateFlow<LyricsSource?>(null)
@@ -78,6 +80,7 @@ internal class PlayerLyrics(
             _lines.value = null
             _source.value = null
             _states.value = initialStates
+            _preview.value = null
             publish(null, null)
             if (key != null) {
                 val session = Session(key)
@@ -91,7 +94,15 @@ internal class PlayerLyrics(
         if (durationMs > 0) current?.duration?.complete(durationMs)
     }
 
-    fun select(source: LyricsSource) {
+    override fun showPreview(source: LyricsSource?) {
+        if (source == null) {
+            _preview.value = null
+        } else if (!source.hidden) {
+            current?.preview(source)
+        }
+    }
+
+    override fun select(source: LyricsSource) {
         if (source.hidden) return
         current?.select(source)
     }
@@ -125,8 +136,17 @@ internal class PlayerLyrics(
             }
         }
 
+        fun preview(source: LyricsSource) {
+            if (_states.value[source] == LyricsProviderState.NOT_FOUND) return
+            val hit = hits[source]
+            val sample = hit?.lines.orEmpty().asSequence().filterNot { it.text.isBlank() }.take(4).toList()
+            _preview.value = LyricsPreview(source, sample)
+            if (hit == null && _states.value[source] != LyricsProviderState.FETCHING) request(source)
+        }
+
         fun select(source: LyricsSource) {
             if (_states.value[source] == LyricsProviderState.NOT_FOUND) return
+            _preview.value = null
             selected = source
             hits[source]?.let {
                 show(it.source, it.lines)
@@ -151,6 +171,11 @@ internal class PlayerLyrics(
             _states.value = _states.value + (source to state)
         }
 
+        private fun clearRequest(source: LyricsSource) {
+            if (_preview.value?.source == source) _preview.value = null
+            if (selected == source) selected = null
+        }
+
         private fun events(automatic: Boolean) = LyricsProviderEvents(
             started = { source ->
                 work.launch {
@@ -162,8 +187,10 @@ internal class PlayerLyrics(
                     if (result != null) {
                         hits[source] = result
                         setState(source, LyricsProviderState.FOUND)
+                        if (_preview.value?.source == source) preview(source)
                         if (selected == source) show(source, result.lines)
                     } else if (source !in hits && (!automatic || source !in manual)) {
+                        clearRequest(source)
                         setState(source, LyricsProviderState.NOT_FOUND)
                     }
                 }
@@ -172,8 +199,12 @@ internal class PlayerLyrics(
                 work.launch {
                     if (source in hits || (automatic && source in manual)) return@launch
                     setState(source, LyricsProviderState.NOT_FETCHED)
-                    // If the priority race cancelled a source the user tapped, ask it once directly.
-                    if (automatic && selected == source) request(source)
+                    // Retry a cancelled race once, only while the listener still wants this provider.
+                    if (automatic && (selected == source || _preview.value?.source == source)) {
+                        request(source)
+                    } else {
+                        clearRequest(source)
+                    }
                 }
             },
         )

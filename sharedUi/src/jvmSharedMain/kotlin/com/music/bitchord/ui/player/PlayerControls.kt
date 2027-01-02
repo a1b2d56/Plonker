@@ -1865,7 +1865,7 @@ internal fun scrubberEndTime(elapsedMs: Long, durationMs: Long, showTotal: Boole
     else -> "\u2212" + formatTime(remainingShownMs(elapsedMs, durationMs))
 }
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     if (ms <= 0) return "0:00"
     val hours = TimeUnit.MILLISECONDS.toHours(ms)
     val minutes = TimeUnit.MILLISECONDS.toMinutes(ms)

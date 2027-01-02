@@ -85,6 +85,7 @@
     <string name="lyrics_offset_description">양수 값은 가사를 더 늦게 표시합니다</string>
     <string name="lyrics_offset_reset">재설정</string>
     <string name="lyrics_provider_current">현재 제공자</string>
+    <string name="lyrics_provider_preview">%1$s 가사 미리보기</string>
     <string name="lyrics_provider_fetching">가사를 가져오는 중…</string>
     <string name="lyrics_provider_found">가사 찾음 · 눌러서 사용</string>
     <string name="lyrics_provider_not_fetched">눌러서 가져오기</string>

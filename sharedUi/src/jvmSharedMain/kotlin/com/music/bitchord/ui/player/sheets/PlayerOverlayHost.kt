@@ -11,7 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.LyricsProviderState
+import com.music.bitchord.ui.LyricsProviderPicker
 import com.music.bitchord.ui.player.*
 import com.music.bitchord.ui.player.sheets.AudioOutputSheet
 import com.music.bitchord.ui.player.sheets.ListenTogetherMembersSheet
@@ -49,8 +49,7 @@ internal fun PlayerOverlayHost(
     accountName: String?,
     isPlaying: Boolean,
     lyricsSource: LyricsSource?,
-    lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
-    onSelectLyricsProvider: (LyricsSource) -> Unit,
+    lyricsProviderPicker: LyricsProviderPicker,
     /** From the members sheet's "manage" row: the Listen Together screen itself. */
     onManageListenTogether: () -> Unit,
     lyricsOffsetOpen: Boolean,
@@ -85,8 +84,7 @@ internal fun PlayerOverlayHost(
         LyricsProviderSheet(
             hazeState = hazeState,
             currentSource = lyricsSource,
-            states = lyricsProviderStates,
-            onSelect = onSelectLyricsProvider,
+            picker = lyricsProviderPicker,
             onDismiss = { overlays.lyricsProviders = false },
         )
     }
