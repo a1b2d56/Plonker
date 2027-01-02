@@ -40,9 +40,18 @@ class MusicLinkTest {
     }
 
     @Test
-    fun `firstUrl extracts first http or https link from shared text`() {
-        assertEquals("https://music.youtube.com/watch?v=123", MusicLink.firstUrl("Check out this song: https://music.youtube.com/watch?v=123"))
-        assertEquals("http://youtu.be/abc", MusicLink.firstUrl("http://youtu.be/abc\nAwesome song!"))
-        assertNull(MusicLink.firstUrl("No links here at all"))
+    fun `sharing and opening the same link use the same catalogue id`() {
+        val url = "https://music.youtube.com/watch?v=abc_DEF-123"
+        val expected = LinkRequest.Track("abc_DEF-123")
+        assertEquals(expected, MusicLink.parse(TestUri(url)))
+        assertEquals(expected, MusicLink.fromText("More at https://example.org\nSong: ($url)."))
+        assertNull(MusicLink.fromText("No links here at all"))
+    }
+
+    @Test
+    fun `shared searches never imply a request to play`() {
+        assertEquals(LinkRequest.Search("a b", play = false), MusicLink.fromText("https://youtube.com/results?search_query=a+b"))
+        assertEquals(LinkRequest.Page("VLPL1"), MusicLink.fromText("https://music.youtube.com/playlist?list=PL1"))
+        assertNull(MusicLink.fromText("https://music.youtube.com/browse/local:downloads"))
     }
 }
