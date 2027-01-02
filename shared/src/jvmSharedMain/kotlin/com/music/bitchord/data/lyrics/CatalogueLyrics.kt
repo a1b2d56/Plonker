@@ -1,5 +1,6 @@
 package com.music.bitchord.data.lyrics
 
+import com.music.bitchord.data.model.normalizedArtistName
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
@@ -14,10 +15,11 @@ import kotlin.math.abs
 /** Catalogue ids are resolved from public track metadata. No playback account is needed. */
 internal object CatalogueLyrics {
     private const val QQ = "https://c.y.qq.com"
-    private const val TOLERANCE_MS = 8_000L
+    internal const val TOLERANCE_MS = 8_000L
     private val artistSeparator = Regex("""(?i)[,;/]|\s+(?:&|feat\.?|ft\.?|featuring)\s+""")
 
-    private fun String.key() = lowercase().filter(Char::isLetterOrDigit)
+    private val separators = Regex("""[^\p{L}\p{M}\p{N}]+""")
+    private fun String.key() = normalizedArtistName(this).replace(separators, "")
 
     private fun JsonObject.field(key: String) =
         (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
@@ -30,7 +32,7 @@ internal object CatalogueLyrics {
         return runCatching { lyricsJson.parseToJsonElement(raw) as? JsonObject }.getOrNull()
     }
 
-    private fun matches(title: String, artist: String, found: String?, performer: String?): Boolean {
+    internal fun matches(title: String, artist: String, found: String?, performer: String?): Boolean {
         if (found.isNullOrBlank() || performer.isNullOrBlank()) return false
         val name = title.key()
         if (name.isEmpty() || found.forLyricsSearch().key() != name) return false

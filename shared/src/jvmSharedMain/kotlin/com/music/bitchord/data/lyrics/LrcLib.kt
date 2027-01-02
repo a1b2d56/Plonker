@@ -1,84 +1,64 @@
 package com.music.bitchord.data.lyrics
 
-import com.music.bitchord.data.Http
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Request
 import kotlin.math.abs
 
 /**
  * Lyrics from LRCLIB — a free, key-less, community lyrics database.
  *
- * Two calls: an exact `get` keyed on artist + title + duration, and a fuzzy
- * `search` when that misses (YouTube Music titles carry "(From ...)" and
- * "| Official Video" noise that the exact endpoint won't match). Results are
- * line-synced `[mm:ss.xx]` LRC — LRCLIB has no word-level timing, so
- * highlighting is per line.
+ * Both the direct lookup and search can return a different recording.
+ * Keep edition labels in the query and verify the metadata before using its timing.
  */
 object LrcLib {
 
     private const val BASE = "https://lrclib.net/api"
-    private const val AGENT = "BitChord (https://github.com/bitchord)"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    /** A bad exact result may still have a usable alternative in the search catalogue. */
+    suspend fun lyrics(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        get: suspend (HttpUrl) -> String? = ::catalogueGet,
+    ): List<LyricLine>? {
+        val track = title.forLyricsSearch()
+        val credit = artist.artistForLyricsSearch()
+        if (track.isBlank() || credit.isBlank()) return null
 
-    /** Synced lyrics for a track, or null when nothing usable is published. */
-    suspend fun lyrics(title: String, artist: String, durationMs: Long): List<LyricLine>? =
-        withContext(Dispatchers.IO) {
-            val cleanTitle = title.clean()
-            val cleanArtist = artist.clean()
-            val seconds = (durationMs / 1000).toInt()
+        fun url(endpoint: String) = "$BASE/$endpoint".toHttpUrl().newBuilder()
+            .addQueryParameter("track_name", track)
+            .addQueryParameter("artist_name", credit)
 
-            val exact = runCatching { exactMatch(cleanTitle, cleanArtist, seconds) }.getOrNull()
-            val synced = exact ?: runCatching { bestSearchHit(cleanTitle, cleanArtist, seconds) }
-                .getOrNull()
-            synced?.let(::parseLrc)?.takeIf { it.isNotEmpty() }
+        fun candidate(row: JsonObject): Pair<Double, String>? {
+            fun field(key: String) = (row[key] as? JsonPrimitive)?.contentOrNull
+            val text = field("syncedLyrics")?.takeIf { it.isNotBlank() } ?: return null
+            if (!CatalogueLyrics.matches(track, credit, field("trackName"), field("artistName"))) return null
+            if (durationMs <= 0) return 0.0 to text
+            val seconds = (row["duration"] as? JsonPrimitive)?.doubleOrNull ?: return null
+            if (!seconds.isFinite() || seconds <= 0) return null
+            val difference = abs(seconds * 1000 - durationMs)
+            return if (difference <= CatalogueLyrics.TOLERANCE_MS) difference to text else null
         }
 
-    private fun exactMatch(title: String, artist: String, seconds: Int): String? {
-        val url = "$BASE/get".toHttpUrl().newBuilder()
-            .addQueryParameter("track_name", title)
-            .addQueryParameter("artist_name", artist)
-            .addQueryParameter("duration", seconds.toString())
-            .build()
-        val body = get(url.toString()) ?: return null
-        return (json.parseToJsonElement(body) as? JsonObject)
-            ?.get("syncedLyrics")?.jsonPrimitive?.contentOrNull
-    }
+        fun parse(text: String) = parseLrc(text).takeIf { lines -> lines.any { it.text.isNotBlank() } }
 
-    /**
-     * Fuzzy fallback. Prefers whichever hit is closest in length to what we're
-     * actually playing — same song, different edit, would drift otherwise.
-     */
-    private fun bestSearchHit(title: String, artist: String, seconds: Int): String? {
-        val url = "$BASE/search".toHttpUrl().newBuilder()
-            .addQueryParameter("track_name", title)
-            .addQueryParameter("artist_name", artist)
-            .build()
-        val body = get(url.toString()) ?: return null
-        val hits = json.parseToJsonElement(body) as? JsonArray ?: return null
-        return hits.mapNotNull { it as? JsonObject }
-            .filter { it["syncedLyrics"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true }
-            .minByOrNull {
-                val d = it["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                abs(d - seconds)
-            }
-            ?.get("syncedLyrics")?.jsonPrimitive?.contentOrNull
-    }
-
-    private fun get(url: String): String? {
-        val request = Request.Builder().url(url).header("User-Agent", AGENT).build()
-        Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return response.body.string()
+        if (durationMs > 0) {
+            val exact = url("get").addQueryParameter("duration", (durationMs / 1000).toString()).build()
+            val row = get(exact)?.let { lyricsJson.parseToJsonElement(it) as? JsonObject }
+            row?.let(::candidate)?.second?.let(::parse)?.let { return it }
         }
+        currentCoroutineContext().ensureActive()
+        val body = get(url("search").build()) ?: return null
+        val hits = lyricsJson.parseToJsonElement(body) as? JsonArray ?: return null
+        return hits.filterIsInstance<JsonObject>().mapNotNull(::candidate)
+            .sortedBy { it.first }.firstNotNullOfOrNull { parse(it.second) }
     }
 
     /** Both LRC readers need the original times before applying offsets or inferring gaps. */
@@ -171,17 +151,6 @@ object LrcLib {
     private const val ALIGNMENT_MARKER = "<R>"
 
     /**
-     * YouTube Music titles are noisy — "(From "Raees")", "| Official Video",
-     * "(Lyrical)" — and LRCLIB matches on the plain song name.
-     */
-    private fun String.clean(): String = this
-        .replace(NOISE, " ")
-        .substringBefore(" | ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-        .ifBlank { this }
-
-    /**
      * The `<mm:ss.xx>` runs of an "enhanced" A2 line, as words.
      *
      * Each run ends where the next one starts, which is why a line written by
@@ -237,9 +206,4 @@ object LrcLib {
     private val STAMP = Regex("""\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?]""")
     private val VOICE_TAG = Regex("""^\s*(v\d+):\s*""", RegexOption.IGNORE_CASE)
     private val WORD_STAMP = Regex("""<(\d{1,3}):([0-5]\d)[.:](\d{1,3})>""")
-    private val NOISE = Regex(
-        """\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^]]*]|""" +
-            """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
-        RegexOption.IGNORE_CASE,
-    )
 }
