@@ -5,6 +5,7 @@ import com.music.bitchord.data.YtMusicRepository.SearchPage
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.YouTubeLink
+import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Direct links are definitive, while an 11-character search term might just be a name. */
@@ -33,4 +34,21 @@ internal suspend fun SearchKey.loadPage(
 private fun SearchKey.singleHit(row: SearchResult?): SearchPage {
     val hit = if (filter == SearchFilter.ALL && row is SearchResult.Track) SearchResult.TopTrack(row.song) else row
     return SearchPage(listOfNotNull(hit), continuation = null)
+}
+
+/** Catalogues take keywords. Don't store or forward a share URL, its caption or tracking parameters. */
+internal suspend fun addonSearchTerms(
+    input: String,
+    lookup: suspend (YouTubeLink.Target, Boolean) -> Result<SearchResult?> = YtMusicRepository::searchTarget,
+): String? {
+    if (!YouTubeLink.containsUrl(input)) return input.trim().ifBlank { null }
+    return when (val link = YouTubeLink.fromText(input)) {
+        is YouTubeLink.Search -> link.query
+        is YouTubeLink.Track -> {
+            val row = searchWithDeadline { lookup(link, true) }.getOrNull() as? SearchResult.Track ?: return null
+            if (row.song.videoId != link.videoId) return null
+            TrackMatcher.queries(TrackMatcher.targetOf(row.song)).firstOrNull()?.takeUnless { YouTubeLink.containsUrl(it) }
+        }
+        else -> null
+    }
 }

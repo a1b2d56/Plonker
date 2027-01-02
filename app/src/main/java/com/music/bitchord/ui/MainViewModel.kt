@@ -2272,10 +2272,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addonResults.value = UiState.Error(text(R.string.search_addons_none))
             return
         }
-        SearchHistory.recordAddonQuery(q)
         _addonResults.value = UiState.Loading
         addonSearchJob = viewModelScope.launch {
-            AddonSearch.results(sources, q).collect { songs ->
+            val terms = addonSearchTerms(q)
+            ensureActive()
+            if (terms == null) {
+                _addonResults.value = UiState.Error(text(R.string.couldnt_open_link))
+                return@launch
+            }
+            SearchHistory.recordAddonQuery(terms)
+            AddonSearch.results(sources, terms).collect { songs ->
                 ensureActive()
                 _addonResults.value = UiState.Success(songs)
             }

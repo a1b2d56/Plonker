@@ -22,6 +22,27 @@ class LinkedSearchInputTest {
         { _, _, _ -> error("A URL must never become a text query") }
 
     @Test
+    fun addonsOnlyReceiveResolvedMusicMetadata() = runTest {
+        val terms = addonSearchTerms("Personal caption: $url") { target, anonymous ->
+            assertEquals(YouTubeLink.Track(song.videoId), target)
+            assertTrue(anonymous)
+            Result.success(track)
+        }
+        assertEquals("night solo", terms)
+        assertEquals("night song", addonSearchTerms("https://music.youtube.com/search?q=night+song&si=tracking"))
+        assertEquals("night solo", addonSearchTerms(" night solo ") { _, _ -> error("unexpected lookup") })
+    }
+
+    @Test
+    fun invalidLinksAndLookupMissesNeverReachAddons() = runTest {
+        assertNull(addonSearchTerms("https://unrelated.example/watch?v=ignored"))
+        assertNull(addonSearchTerms("https://youtube.com/playlist?list=PLexample"))
+        assertNull(addonSearchTerms(url) { _, _ -> Result.success(null) })
+        assertNull(addonSearchTerms(url) { _, _ -> Result.success(SearchResult.Track(song.copy(videoId = "other"))) })
+        assertNull(addonSearchTerms(url) { _, _ -> delay(30_000); Result.success(track) })
+    }
+
+    @Test
     fun linkPromotesOnlyItsRecordingAndKeepsSessionMode() = runTest {
         for (mode in listOf(true, false)) {
             val result = key.copy(anonymous = mode).loadPage(
