@@ -44,9 +44,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -67,7 +65,6 @@ import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.PlaylistTag
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
@@ -267,7 +264,6 @@ fun LibraryScreen(
                         val tagged = playlistTags
                             .tagged(filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList())), activeTag.id)
                             .copy(title = activeTag.name)
-                            .pinnedFirst(pinnedPlaylists)
                         val taggedPodcasts = shelfNamed(PODCASTS)
                             ?.let { playlistTags.tagged(filtered(it), activeTag.id) }
                             ?.takeIf { it.items.isNotEmpty() }
@@ -307,15 +303,14 @@ fun LibraryScreen(
                         item(key = "shelf:$PLAYLISTS") {
                             Reveal(key = "shelf:$PLAYLISTS", index = 0, seen = revealedSections) {
                                 val shelf = filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList()))
-                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
                                 PlaylistShelf(
-                                    shelf = pinnedFirst,
+                                    shelf = shelf,
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                     onImportPlaylistFile = onImportPlaylistFile,
-                                    onShowAll = { onShowAll(pinnedFirst) },
+                                    onShowAll = { onShowAll(shelf) },
                                     pinnedPlaylists = pinnedPlaylists,
                                 )
                             }
@@ -646,7 +641,10 @@ internal fun LibraryGridShelf(
     pinnedPlaylists: List<String> = emptyList(),
 ) {
     val leadingCount = if (leadingCard != null) 1 else 0
-    val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - leadingCount).coerceAtLeast(0))
+    val index = remember(shelf.items) { LibraryShelfIndex(shelf.items) }
+    val visibleItems = remember(index, pinnedPlaylists, leadingCount) {
+        index.rows(pins = pinnedPlaylists).take(LIBRARY_ROW_MAX_ITEMS - leadingCount)
+    }
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(
             title = shelf.title,
@@ -658,7 +656,7 @@ internal fun LibraryGridShelf(
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
         ) {
             leadingCard?.let { card -> item(key = "leading") { card() } }
-            itemsIndexed(visibleItems, key = { index, item -> "${item.browseId ?: item.title}_$index" }) { _, item ->
+            items(visibleItems, key = { it.key }) { (_, item) ->
                 ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },
@@ -693,7 +691,10 @@ fun LibraryGridPage(
     // Pinning wins over the default order, but an explicit sort is a stronger,
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
-    val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    val index = remember(shelf.items) { LibraryShelfIndex(shelf.items) }
+    val rows = remember(index, pinnedPlaylists, librarySort) {
+        index.rows(pins = pinnedPlaylists, sort = librarySort)
+    }
     val pace = rememberMotionPace()
     val reduceMotion = rememberReduceMotion()
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -727,7 +728,7 @@ fun LibraryGridPage(
                     )
                 }
             }
-            gridItemsIndexed(sortedShelf.items, key = { index, item -> "${item.browseId ?: item.title}_$index" }) { _, item ->
+            items(rows, key = { it.key }) { (_, item) ->
                 ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },
@@ -745,35 +746,6 @@ fun LibraryGridPage(
             }
         }
     }
-}
-
-/**
- * Moves whichever of this shelf's cards are in [pinned] to the front, in the
- * order they were pinned, leaving everything else in its existing order behind
- * them.
- *
- * A no-op on any shelf that isn't Playlists: [pinned] only ever holds playlist
- * browse ids, so an album or artist shelf never has a card that matches.
- */
-private fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
-    if (pinned.isEmpty()) return this
-    val byId = items.filter { it.browseId != null }.associateBy { it.browseId }
-    val pinnedItems = pinned.mapNotNull { byId[it] }
-    if (pinnedItems.isEmpty()) return this
-    val pinnedSet = pinnedItems.toSet()
-    return copy(items = pinnedItems + items.filter { it !in pinnedSet })
-}
-
-/**
- * A card's title is all a Library shelf carries, so [LibrarySort.DEFAULT] is
- * the only option that isn't alphabetical — everything else sorts on it.
- */
-private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sort) {
-    LibrarySort.DEFAULT -> this
-    LibrarySort.TITLE_ASC -> copy(items = items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }))
-    LibrarySort.TITLE_DESC -> copy(
-        items = items.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title }),
-    )
 }
 
 /** The library feed whose cards are the account's own — see [PlaylistShelf]. */
