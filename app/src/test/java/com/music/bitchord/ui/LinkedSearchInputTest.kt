@@ -86,6 +86,25 @@ class LinkedSearchInputTest {
     }
 
     @Test
+    fun aBareIdStillRespectsTheSelectedMediaType() = runTest {
+        val video = SearchResult.Track(song.copy(isVideo = true))
+        val input = key.copy(query = song.videoId, filter = SearchFilter.VIDEOS)
+        val exact = input.loadPage({ _, _ -> Result.success(video) }, unexpectedSearch).getOrThrow()
+        assertEquals(listOf(video), exact.rows)
+        for ((filter, wrongType) in listOf(SearchFilter.VIDEOS to track, SearchFilter.SONGS to video)) {
+            val result = input.copy(filter = filter).loadPage(
+                lookup = { _, _ -> Result.success(wrongType) },
+                search = { _, requested, _ ->
+                    assertEquals(filter, requested)
+                    Result.success(SearchPage(emptyList(), "next"))
+                },
+            ).getOrThrow()
+            assertTrue(result.rows.isEmpty())
+            assertEquals("next", result.nextToken)
+        }
+    }
+
+    @Test
     fun aBareIdCanMissOrTimeOutWithoutBreakingAnOrdinarySearch() = runTest {
         val input = key.copy(query = song.videoId, filter = SearchFilter.SONGS)
         val fallback = SearchPage(listOf(track), "next")

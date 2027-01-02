@@ -25,7 +25,10 @@ internal suspend fun SearchKey.loadPage(
         if (id != null) {
             // Leave most of the request deadline for an ordinary search on a miss.
             val hit = withTimeoutOrNull(3_000L) { lookup(YouTubeLink.Track(id), anonymous).getOrNull() }
-            if (hit is SearchResult.Track && hit.song.videoId == id) return Result.success(singleHit(hit))
+            if (hit is SearchResult.Track && hit.song.videoId == id) {
+                val type = if (hit.song.isVideo) SearchFilter.VIDEOS else SearchFilter.SONGS
+                if (filter == SearchFilter.ALL || filter == type) return Result.success(singleHit(hit))
+            }
         }
     }
     return search(query, filter, anonymous)
