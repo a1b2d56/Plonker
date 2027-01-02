@@ -1,14 +1,18 @@
 package com.music.bitchord.ui
 
 import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.YouTubeLink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Separate anonymous and account results, including any continuation tokens. */
 internal data class SearchKey(val query: String, val filter: SearchFilter, val anonymous: Boolean) {
+    val isLink = YouTubeLink.containsUrl(query)
+
     fun isPrefixOf(other: SearchKey): Boolean =
-        filter == other.filter && anonymous == other.anonymous && other.query.startsWith(query, ignoreCase = true)
+        !isLink && !other.isLink && filter == other.filter && anonymous == other.anonymous &&
+            other.query.startsWith(query, ignoreCase = true)
 }
 
 /** Each action has its own identity, even when the user retypes or resubmits the same query. */
@@ -35,7 +39,8 @@ internal class SearchRequests {
     }
 
     fun edit(text: String) {
-        current.value = Edit(text)
+        // Keep the local submit action, but don't pass a shared URL to autocomplete or typeahead.
+        current.value = if (YouTubeLink.containsUrl(text)) null else Edit(text)
     }
 
     fun submit(text: String, filter: SearchFilter, recordHistory: Boolean) {

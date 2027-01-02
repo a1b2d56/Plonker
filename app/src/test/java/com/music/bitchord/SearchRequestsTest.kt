@@ -25,6 +25,18 @@ class SearchRequestsTest {
     private val requests = SearchRequests()
 
     @Test
+    fun `pasting shared text retires typeahead and cached prefix results`() = runBlocking {
+        requests.edit("night")
+        val edit = requests.edits.filterNotNull().first()
+        val shared = "night https://youtu.be/abc-DEF_123?si=ref"
+        requests.edit(shared)
+        assertFalse(requests.isCurrent(edit))
+        assertTrue(requests.edits.first() == null)
+        val prefix = SearchKey("night", SearchFilter.ALL, anonymous = true)
+        assertFalse(prefix.isPrefixOf(prefix.copy(query = shared)))
+    }
+
+    @Test
     fun `scroll may advance a ready page but only an explicit retry can repeat a failure`() {
         val error = UiState.Error("offline")
         assertFalse(error.canLoadPage(retry = false))

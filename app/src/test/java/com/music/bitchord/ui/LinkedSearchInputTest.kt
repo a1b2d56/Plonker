@@ -1,0 +1,90 @@
+package com.music.bitchord.ui
+
+import com.music.bitchord.data.YtMusicRepository.SearchPage
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.YouTubeLink
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LinkedSearchInputTest {
+    private val song = Song("abc-DEF_123", "Night", "Solo", null)
+    private val track = SearchResult.Track(song)
+    private val url = "https://music.youtube.com/watch?v=${song.videoId}&si=tracking"
+    private val key = SearchKey(url, SearchFilter.ALL, anonymous = true)
+    private val unexpectedSearch: suspend (String, SearchFilter, Boolean) -> Result<SearchPage> =
+        { _, _, _ -> error("A URL must never become a text query") }
+
+    @Test
+    fun linkPromotesOnlyItsRecordingAndKeepsSessionMode() = runTest {
+        for (mode in listOf(true, false)) {
+            val result = key.copy(anonymous = mode).loadPage(
+                lookup = { target, anonymous ->
+                    assertEquals(YouTubeLink.Track(song.videoId), target)
+                    assertEquals(mode, anonymous)
+                    Result.success(track)
+                },
+                search = unexpectedSearch,
+            ).getOrThrow()
+            assertEquals(listOf(SearchResult.TopTrack(song)), result.rows)
+            assertNull(result.nextToken)
+        }
+    }
+
+    @Test
+    fun unrelatedOrUnavailableLinksNeverFallThroughToKeywordSearch() = runTest {
+        for (query in listOf(url, "https://example.org/?v=unrelated", "https://youtu.be/bad")) {
+            val page = key.copy(query = query).loadPage(
+                lookup = { _, _ -> Result.success(null) },
+                search = unexpectedSearch,
+            ).getOrThrow()
+            assertTrue(page.rows.isEmpty())
+        }
+        val failure = key.loadPage({ _, _ -> Result.failure(IllegalStateException("missing")) }, unexpectedSearch)
+        assertTrue(failure.isFailure)
+    }
+
+    @Test
+    fun normalTitlesAndPrivateLibraryFiltersOnlyUseTextSearch() = runTest {
+        val input = listOf(key.copy(query = "Celebration"), key.copy(query = song.videoId, filter = SearchFilter.LIBRARY, anonymous = false))
+        input.forEach { request ->
+            request.loadPage(
+                lookup = { _, _ -> error("Unexpected direct lookup") },
+                search = { text, filter, mode ->
+                    assertEquals(request, SearchKey(text, filter, mode))
+                    Result.success(SearchPage(emptyList(), null))
+                },
+            ).getOrThrow()
+        }
+    }
+
+    @Test
+    fun aBareIdCanMissOrTimeOutWithoutBreakingAnOrdinarySearch() = runTest {
+        val input = key.copy(query = song.videoId, filter = SearchFilter.SONGS)
+        val fallback = SearchPage(listOf(track), "next")
+        val lookup = input.loadPage({ _, _ -> Result.success(track) }, unexpectedSearch).getOrThrow()
+        assertEquals(listOf(track), lookup.rows)
+        assertNull(lookup.nextToken)
+        val result = input.loadPage(
+            lookup = { _, _ -> delay(30_000); Result.success(track) },
+            search = { term, _, _ ->
+                assertEquals(song.videoId, term)
+                Result.success(fallback)
+            },
+        ).getOrThrow()
+        assertEquals(fallback, result)
+        assertEquals(3_000L, testScheduler.currentTime)
+    }
+
+    @Test(expected = CancellationException::class)
+    fun cancelledLookupsNeverLaunchAnotherQuery() = runTest {
+        key.copy(query = song.videoId).loadPage({ _, _ -> throw CancellationException() }, unexpectedSearch)
+        Unit
+    }
+}

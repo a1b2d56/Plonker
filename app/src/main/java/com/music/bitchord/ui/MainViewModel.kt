@@ -76,6 +76,7 @@ import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.YouTubeLink
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.Song
@@ -2338,6 +2339,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         resetSearch()
         _searchScrollReset.value += 1
         if (_query.value.isBlank()) return
+        if (YouTubeLink.containsUrl(_query.value)) {
+            // A previously selected Artists or Library tab must not hide a linked track.
+            _filter.value = SearchFilter.ALL
+            val link = YouTubeLink.fromText(_query.value)
+            if (link is YouTubeLink.Search) _query.value = link.query
+        }
         searchRequests.submit(_query.value, _filter.value, recordHistory)
     }
 
@@ -2357,7 +2364,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val cached = exact?.rows ?: prefixMatch(key)
             _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
-            val result = searchWithDeadline { YtMusicRepository.searchPage(key.query, key.filter, key.anonymous) }
+            val result = searchWithDeadline { key.loadPage() }
             if (!searchRequests.isCurrent(request)) return@collectLatest
             result.fold(
                 onSuccess = { page -> publishSearchPage(request, page) },
@@ -2411,10 +2418,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             searchCache.remove(request.key)
             searchSession = null
             _searchPaging.value = null
-            _results.value = UiState.Error(text(R.string.no_results))
+            _results.value = UiState.Error(text(if (request.key.isLink) R.string.couldnt_open_link else R.string.no_results))
             return
         }
-        searchCache.put(request.key, page)
+        if (!request.key.isLink) searchCache.put(request.key, page)
         searchSession = SearchSession(request, page)
         _results.value = UiState.Success(page.rows)
         _searchPaging.value = page.nextToken?.let { UiState.Success(page.pageNumber) }
@@ -3891,6 +3898,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun Throwable.searchMessage(key: SearchKey): String = when {
         this is java.net.SocketTimeoutException -> text(R.string.search_timed_out)
+        key.isLink -> text(R.string.couldnt_open_link)
         this is InnertubeParser.SearchRefused || message?.contains("403") == true ||
             (key.anonymous && message?.contains("401") == true) -> text(R.string.search_unavailable)
         else -> friendly()
