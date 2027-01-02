@@ -30,6 +30,24 @@ class ShortLivedCacheTest {
     }
 
     @Test
+    fun aFailedRefreshReplacesOldRowsAndExpiresSooner() {
+        cache.put("search", "old result")
+        cache.put("search", "", lifetimeMs = 15_000)
+        assertEquals("", cache.get("search"))
+        clock = 15_000
+        assertNull(cache.get("search"))
+    }
+
+    @Test
+    fun folderLookupSkipsOtherAccountsAndExpiredSearches() {
+        cache.put("first", "My music")
+        cache.put("second", "Their music")
+        assertEquals(listOf("My music"), cache.valuesFor { it == "first" })
+        clock = 60_000
+        assertEquals(emptyList<String>(), cache.valuesFor { true })
+    }
+
+    @Test
     fun aMissIsNull() {
         assertNull(cache.get("nothing"))
     }

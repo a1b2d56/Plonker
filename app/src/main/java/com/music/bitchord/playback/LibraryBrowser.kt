@@ -79,8 +79,9 @@ internal class LibraryBrowser(
     private val scope: CoroutineScope,
     private val messages: CarMessages,
 ) {
-    private val searchRanked = ConcurrentHashMap<String, List<SearchResult>>()
-    private val searchEmptyAt = ConcurrentHashMap<String, Long>()
+    private val searchPages = ShortLivedCache<Pair<String?, String>, List<SearchResult>>(
+        ttlMs = 60_000L, maxEntries = MAX_AUTO_SEARCH_CACHE_ENTRIES, now = SystemClock::elapsedRealtime,
+    )
     private val songCache = ConcurrentHashMap<String, Song>()
 
     /**
@@ -862,7 +863,9 @@ internal class LibraryBrowser(
                     } else if (mediaId.startsWith("playlist:") || mediaId.startsWith("browse:")) {
                         // The folder's real name when this session has shown it, from search or the playlist grid.
                         val browseId = mediaId.substringAfter(':')
-                        searchRanked.values.asSequence().flatten().mapNotNull { (it as? SearchResult.Browse)?.item }.firstOrNull { it.browseId == browseId }
+                        val account = Innertube.identity
+                        searchPages.valuesFor { it.first == account }.asSequence().flatten()
+                            .mapNotNull { (it as? SearchResult.Browse)?.item }.firstOrNull { it.browseId == browseId }
                             ?.let(::browseItemToGridItem)
                             ?: snapshotPlaylistCards().map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
                             ?: createGridPlaylistItem(
@@ -889,8 +892,7 @@ internal class LibraryBrowser(
         query: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.IO) {
-        val ranked = searchAll(query)
-        storeSearchResults(query, ranked)
+        val ranked = searchAll(query, refresh = true)
         // A hint only; the offline scan behind an empty result runs once, in onGetSearchResult.
         val count = ranked.size.coerceAtLeast(1)
         withContext(Dispatchers.Main) { session.notifySearchResultChanged(browser, query, count, params) }
@@ -903,10 +905,8 @@ internal class LibraryBrowser(
         pageSize: Int,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
-        val justEmpty = SystemClock.elapsedRealtime() - (searchEmptyAt[query] ?: Long.MIN_VALUE / 2) < FAILURE_MEMO_MS
-        val ranked = searchRanked[query]
-            ?: if (justEmpty) emptyList() else searchAll(query).also { storeSearchResults(query, it) }
-        val items = searchItems(query, ranked)
+        val safeQuery = query.trim().take(MAX_AUTO_SEARCH_QUERY_CHARS)
+        val items = searchItems(safeQuery, searchAll(safeQuery))
         LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).withInlineCovers().map { it.forCar() }), params)
     }
 
@@ -1009,7 +1009,7 @@ internal class LibraryBrowser(
                     }
                 }
                 !searchQuery.isNullOrBlank() -> {
-                    resolved.addAll(voiceSongs(searchQuery).map { it.toMediaItem() })
+                    resolved.addAll(voiceSongs(searchQuery.trim().take(MAX_AUTO_SEARCH_QUERY_CHARS)).map { it.toMediaItem() })
                 }
                 id == MEDIA_PLAYLISTS_ID || OfflinePlaylists.isOfflinePlaylist(id) ||
                     id.startsWith("playlist:") || id.startsWith("browse:") -> {
@@ -1192,38 +1192,34 @@ internal class LibraryBrowser(
         )
     }
 
-    /** Songs and albums/artists/playlists in YouTube's own ranking, so a top-hit artist leads. */
-    private suspend fun searchAll(query: String): List<SearchResult> {
+    /** Share a page between the initial search and subsequent page requests from this account. */
+    private suspend fun searchAll(query: String, refresh: Boolean = false): List<SearchResult> {
         val safeQuery = query.trim().take(MAX_AUTO_SEARCH_QUERY_CHARS)
         if (safeQuery.isEmpty()) return emptyList()
+        val account = Innertube.identity
+        val key = account to safeQuery
+        if (!refresh) searchPages.get(key)?.let { return it }
         val results = try {
             withTimeoutOrNull(3_500L) {
                 YtMusicRepository.search(safeQuery, SearchFilter.ALL).getOrNull()
-            } ?: emptyList()
+            }.orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             emptyList()
         }
-        return results.filter { it.song != null || it is SearchResult.Browse }
+        if (account != Innertube.identity) return emptyList()
+        val ranked = results.filter { it.song != null || it is SearchResult.Browse }
             .distinctBy { it.song?.videoId ?: (it as SearchResult.Browse).item.browseId }
+        // An empty response supersedes a previous online hit so the result page can fall back offline.
+        if (ranked.isEmpty()) searchPages.put(key, ranked, lifetimeMs = FAILURE_MEMO_MS)
+        else searchPages.put(key, ranked)
+        ranked.forEach { r -> r.song?.let { songCache[it.videoId] = it } }
+        return ranked
     }
 
     private val SearchResult.song: Song?
         get() = (this as? SearchResult.Track)?.song ?: (this as? SearchResult.TopTrack)?.song
-
-    private fun storeSearchResults(query: String, ranked: List<SearchResult>) {
-        // An empty result is usually no signal: not cached (that would hide the real
-        // one later), only remembered briefly so the result page doesn't search again.
-        if (ranked.isEmpty()) {
-            if (searchEmptyAt.size >= MAX_AUTO_SEARCH_CACHE_ENTRIES) searchEmptyAt.clear()
-            searchEmptyAt[query] = SystemClock.elapsedRealtime()
-            return
-        }
-        while (searchRanked.size >= MAX_AUTO_SEARCH_CACHE_ENTRIES) {
-            searchRanked.remove(searchRanked.keys.firstOrNull() ?: break)
-        }
-        searchRanked[query] = ranked
-        ranked.forEach { r -> r.song?.let { songCache[it.videoId] = it } }
-    }
 
     /**
      * What the car lists for a search: YouTube's results, else matching downloads
@@ -1293,7 +1289,7 @@ internal class LibraryBrowser(
                     ?.mapNotNull { (it as? SearchResult.Track)?.song }
             }.orEmpty()
         }
-        val ranked = searchRanked[query] ?: searchAll(query).also { storeSearchResults(query, it) }
+        val ranked = searchAll(query)
         val topHit = (ranked.firstOrNull() as? SearchResult.Browse)?.item
         val fromTopHit = topHit?.let { browsePage(it.browseId).first?.songs }.orEmpty()
         if (fromTopHit.isNotEmpty()) songSearch.cancel()

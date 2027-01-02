@@ -10,7 +10,7 @@ internal class ShortLivedCache<K, V>(
     private val maxEntries: Int,
     private val now: () -> Long,
 ) {
-    private class Entry<V>(val value: V, val at: Long)
+    private class Entry<V>(val value: V, val expiresAt: Long)
 
     // Access order, so the least recently used goes first when over [maxEntries].
     private val entries = object : LinkedHashMap<K, Entry<V>>(16, 0.75f, true) {
@@ -20,7 +20,7 @@ internal class ShortLivedCache<K, V>(
     @Synchronized
     fun get(key: K): V? {
         val entry = entries[key] ?: return null
-        if (now() - entry.at >= ttlMs) {
+        if (now() >= entry.expiresAt) {
             entries.remove(key)
             return null
         }
@@ -28,7 +28,16 @@ internal class ShortLivedCache<K, V>(
     }
 
     @Synchronized
-    fun put(key: K, value: V) {
-        entries[key] = Entry(value, now())
+    fun put(key: K, value: V, lifetimeMs: Long = ttlMs) {
+        entries[key] = Entry(value, now() + lifetimeMs)
+    }
+
+    /** A snapshot for looking up folder titles across recent searches, newest first. */
+    @Synchronized
+    fun valuesFor(include: (K) -> Boolean): List<V> {
+        val time = now()
+        return entries.mapNotNull { (key, entry) ->
+            entry.value.takeIf { time < entry.expiresAt && include(key) }
+        }.asReversed()
     }
 }
