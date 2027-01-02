@@ -22,6 +22,19 @@ internal fun List<OfflinePlaylist>.forCarBrowser(): List<OfflinePlaylist> =
 /** Some sources put streaming URLs in localUri. Those aren't device files. */
 internal fun OfflinePlaylist.deviceTracks(): List<Song> = songs.filter { it.deviceAudioUri != null }
 
+/** Browsing can show partial titles. Voice playback must have a single exact match. */
+internal fun List<OfflinePlaylist>.matchingTitles(query: String, exactOnly: Boolean = false): List<OfflinePlaylist> {
+    val words = query.carSearchWords()
+    if (words.isEmpty()) return emptyList()
+    return filter { playlist ->
+        val title = playlist.title.carSearchWords()
+        if (exactOnly) title == words else words.all { word -> title.any { word in it } }
+    }
+}
+
+internal fun List<OfflinePlaylist>.voicePlaylist(query: String): OfflinePlaylist? =
+    matchingTitles(query, exactOnly = true).singleOrNull()
+
 /** A direct Play request on the whole folder skips playlists whose files have all gone. */
 internal suspend fun List<OfflinePlaylist>.firstPlayableTracks(
     available: suspend (OfflinePlaylist) -> List<Song>,

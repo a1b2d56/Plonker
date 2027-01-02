@@ -892,9 +892,10 @@ internal class LibraryBrowser(
         query: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.IO) {
-        val ranked = searchAll(query, refresh = true)
+        val safeQuery = query.trim().take(MAX_AUTO_SEARCH_QUERY_CHARS)
+        val ranked = searchAll(safeQuery, refresh = true)
         // A hint only; the offline scan behind an empty result runs once, in onGetSearchResult.
-        val count = ranked.size.coerceAtLeast(1)
+        val count = (ranked.size + devicePlaylists().matchingTitles(safeQuery).size).coerceAtLeast(1)
         withContext(Dispatchers.Main) { session.notifySearchResultChanged(browser, query, count, params) }
         LibraryResult.ofVoid(params)
     }
@@ -1194,14 +1195,13 @@ internal class LibraryBrowser(
 
     /** Share a page between the initial search and subsequent page requests from this account. */
     private suspend fun searchAll(query: String, refresh: Boolean = false): List<SearchResult> {
-        val safeQuery = query.trim().take(MAX_AUTO_SEARCH_QUERY_CHARS)
-        if (safeQuery.isEmpty()) return emptyList()
+        if (query.isEmpty()) return emptyList()
         val account = Innertube.identity
-        val key = account to safeQuery
+        val key = account to query
         if (!refresh) searchPages.get(key)?.let { return it }
         val results = try {
             withTimeoutOrNull(3_500L) {
-                YtMusicRepository.search(safeQuery, SearchFilter.ALL).getOrNull()
+                YtMusicRepository.search(query, SearchFilter.ALL).getOrNull()
             }.orEmpty()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1222,8 +1222,7 @@ internal class LibraryBrowser(
         get() = (this as? SearchResult.Track)?.song ?: (this as? SearchResult.TopTrack)?.song
 
     /**
-     * What the car lists for a search: YouTube's results, else matching downloads
-     * and device files (which play with no signal), else a "No results" row.
+     * Matching device playlists alongside online results or, without a signal, offline songs.
      *
      * Sectioned with a header each; a header groups only consecutive rows, so results are
      * gathered by kind. A top artist or album leads on its own, then Songs, since a driver
@@ -1240,14 +1239,18 @@ internal class LibraryBrowser(
         val lead = if (topTitle != null) listOf(topTitle to listOf<SearchResult>(top!!)) else emptyList()
         val rest = (if (topTitle != null) ranked.drop(1) else ranked).groupBy(::searchSectionOf).toList()
             .sortedBy { (section, _) -> if (section == R.string.songs) 0 else 1 }
-        return (lead + rest).flatMap { (section, results) ->
+        val playlists = devicePlaylists().matchingTitles(query).map {
+            it.carItem().inGroup(context.getString(R.string.playlists))
+        }
+        val music = (lead + rest).flatMap { (section, results) ->
             results.map { r ->
                 val item = r.song?.toMediaItem() ?: browseItemToGridItem((r as SearchResult.Browse).item)
                 section?.let { item.inGroup(context.getString(it)) } ?: item
             }
+        }.ifEmpty { offlineMatches(query).map { it.toMediaItem() } }
+        return (playlists + music).ifEmpty {
+            listOf(createInfoItem("msg:no_results", context.getString(R.string.no_results)))
         }
-            .ifEmpty { offlineMatches(query).map { it.toMediaItem() } }
-            .ifEmpty { listOf(createInfoItem("msg:no_results", context.getString(R.string.no_results))) }
     }
 
     /** The section a search result is listed under; null for kinds with no heading of their own. */
@@ -1280,7 +1283,7 @@ internal class LibraryBrowser(
 
     /**
      * A voice request's queue. "Play <artist|album|playlist>" plays that top hit's
-     * songs; anything else, a song search; with no signal, matching offline songs.
+     * songs, then falls back to a song search, a named device playlist or offline songs.
      */
     private suspend fun voiceSongs(query: String): List<Song> = coroutineScope {
         val songSearch = async {
@@ -1294,6 +1297,7 @@ internal class LibraryBrowser(
         val fromTopHit = topHit?.let { browsePage(it.browseId).first?.songs }.orEmpty()
         if (fromTopHit.isNotEmpty()) songSearch.cancel()
         fromTopHit.ifEmpty { songSearch.await() }
+            .ifEmpty { devicePlaylists().voicePlaylist(query)?.let { availableTracks(it) }.orEmpty() }
             .ifEmpty { offlineMatches(query) }
             .onEach { songCache[it.videoId] = it }
     }

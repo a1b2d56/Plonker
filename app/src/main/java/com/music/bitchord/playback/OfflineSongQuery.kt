@@ -7,7 +7,7 @@ import com.music.bitchord.data.model.normalizedArtistName
 
 /** Compile the spoken or typed request once. Only matching rows need a sort key. */
 internal class OfflineSongQuery(query: String) {
-    private val words = query.searchWords()
+    private val words = query.carSearchWords()
     private val longWords = words.any { it.length > 2 }
     private val terms = words.map { word ->
         Term(word, !longWords || word.length > 2, word.any { Character.UnicodeScript.of(it.code) in UNSPACED_SCRIPTS })
@@ -18,14 +18,14 @@ internal class OfflineSongQuery(query: String) {
     /** A null score is a miss. Short words like "by" help rank matches but needn't be in the title. */
     fun score(song: Song): Int? {
         if (terms.isEmpty() || song.isUnresolvedMatch) return null
-        val fields = song.musicSearchText().searchWords()
+        val fields = song.musicSearchText().carSearchWords()
         var hits = 0
         for (term in terms) {
             val found = fields.any { if (term.unspaced) term.text in it else it.startsWith(term.text) }
             if (found) hits++ else if (term.required) return null
         }
         // A voice request starts playing the first hit. Prefer the named song over its album.
-        val title = song.title.searchWords()
+        val title = song.title.carSearchWords()
         val startsWithTitle = title.isNotEmpty() && title.size <= words.size && title.indices.all { title[it] == words[it] }
         return hits + if (startsWithTitle) 1 else 0
     }
@@ -49,5 +49,5 @@ private val UNSPACED_SCRIPTS = setOf(
     Character.UnicodeScript.MYANMAR,
 )
 
-private fun String.searchWords(): List<String> =
+internal fun String.carSearchWords(): List<String> =
     normalizedArtistName(this).replace(APOSTROPHE, "").split(MATCH_SEPARATORS).filter { it.isNotEmpty() }

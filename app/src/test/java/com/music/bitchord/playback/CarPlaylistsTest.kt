@@ -27,6 +27,24 @@ class CarPlaylistsTest {
     }
 
     @Test
+    fun partialNamesAreBrowsableButCannotStartTheWrongPlaylistByVoice() {
+        val night = list.copy(id = "night", title = "Night Drive")
+        val playlists = listOf(list, night)
+        assertEquals(playlists, playlists.matchingTitles("dri"))
+        assertEquals(listOf(night), playlists.matchingTitles("dri night"))
+        assertEquals(list, playlists.voicePlaylist("drive"))
+        assertNull(playlists.voicePlaylist("Dri"))
+        assertNull(playlists.voicePlaylist("..."))
+        assertNull((playlists + list.copy(id = "duplicate")).voicePlaylist("Drive"))
+    }
+
+    @Test
+    fun playlistNamesUseTheSameAccentAndPunctuationRulesAsSongs() {
+        val morning = list.copy(title = "Café – Today’s Picks")
+        assertEquals(morning, listOf(morning).voicePlaylist("Cafe Todays Picks"))
+    }
+
+    @Test
     fun playlistAndShuffleShortcutsKeepTheDeviceFolder() {
         val row = autoBrowseRowId("session", 1, one.videoId, list.browseId)
         val shuffle = autoShuffleId("session", list.browseId)
