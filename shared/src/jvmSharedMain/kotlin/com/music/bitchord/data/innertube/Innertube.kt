@@ -2,6 +2,7 @@ package com.music.bitchord.data.innertube
 
 import com.music.bitchord.auth.normalizeDataSyncId
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.model.YouTubeLink
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -676,7 +677,9 @@ object Innertube {
      * The watch queue that YouTube Music would play after [videoId] — the
      * "RDAMVM" radio mix. Used to keep AutoPlay going past the last track.
      */
-    suspend fun next(videoId: String): JsonObject = postMusic("next") {
+    suspend fun next(videoId: String): JsonObject = postMusic("next") { watchQueueRequest(videoId) }
+
+    private fun JsonObjectBuilder.watchQueueRequest(videoId: String) {
         put("videoId", videoId)
         put("playlistId", "RDAMVM$videoId")
         put("isAudioOnly", true)
@@ -753,6 +756,12 @@ object Innertube {
         postMusicAnonymous(endpoint, query = query, region = searchRegion, bodyExtras = body)
     } else {
         postMusic(endpoint, query = query, region = searchRegion, bodyExtras = body)
+    }
+
+    /** Use the same account mode and region as the search that supplied the id. */
+    suspend fun searchTarget(target: YouTubeLink.Target, anonymous: Boolean): JsonObject = when (target) {
+        is YouTubeLink.Track -> postSearch(anonymous, "next") { watchQueueRequest(target.videoId) }
+        is YouTubeLink.Page -> postSearch(anonymous, "browse") { put("browseId", target.browseId) }
     }
 
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =

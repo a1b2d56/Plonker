@@ -20,6 +20,7 @@ import com.music.bitchord.data.model.playlistMoves
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.YouTubeLink
 import com.music.bitchord.data.model.identityKey
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
@@ -51,8 +52,8 @@ object YtMusicRepository {
     // answer makes the eventual player switch use the exact rendition whose
     // bytes were warmed, without repeating a 10–30 second catalogue search.
     private val audioVersionCache = ConcurrentHashMap<String, Song>()
-    // Cache for video version lookups from audio tracks (null means no video found).
-    private val videoVersionCache = ConcurrentHashMap<String, Song?>()
+    // Only successful matches are remembered. A later lookup can retry a miss.
+    private val videoVersionCache = ConcurrentHashMap<String, Song>()
 
     // (from, to) -> YouTube's own alignment between two versions, kept for
     // both directions so switching back lines up without asking again.
@@ -391,6 +392,11 @@ object YtMusicRepository {
                 Innertube.search(query, filter.params, anonymous),
                 filter = filter,
             ).toResults(promoteTop = filter == SearchFilter.ALL)
+        }
+
+    suspend fun searchTarget(target: YouTubeLink.Target, anonymous: Boolean): Result<SearchResult?> =
+        call("search:link", allowSessionRefresh = !anonymous) {
+            linkedSearchResult(target, Innertube.searchTarget(target, anonymous))
         }
 
     /** Fetches the next page of a search only when the result list needs it. */

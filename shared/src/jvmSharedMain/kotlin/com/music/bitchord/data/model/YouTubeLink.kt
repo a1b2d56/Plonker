@@ -6,8 +6,9 @@ import java.net.URLDecoder
 
 /** Catalogue targets only. A shared URL is never itself a playback or network destination. */
 sealed interface YouTubeLink {
-    data class Track(val videoId: String) : YouTubeLink
-    data class Page(val browseId: String) : YouTubeLink {
+    sealed interface Target : YouTubeLink
+    data class Track(val videoId: String) : Target
+    data class Page(val browseId: String) : Target {
         val type: BrowseType get() = when {
             browseId.startsWith("UC") -> BrowseType.ARTIST
             browseId.startsWith("MPRE") || browseId.startsWith("VLOLAK") -> BrowseType.ALBUM
@@ -24,7 +25,7 @@ sealed interface YouTubeLink {
 
         fun containsUrl(text: String): Boolean = webUrl.containsMatchIn(text)
 
-        fun urls(text: String): Sequence<String> = webUrl.findAll(text).map {
+        private fun urls(text: String): Sequence<String> = webUrl.findAll(text).map {
             it.value.trimEnd('.', ',', ';', '!', ')', ']', '}', '\'', '’', '。', '，')
         }
 
