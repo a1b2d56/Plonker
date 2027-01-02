@@ -17,6 +17,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.Downloads
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -360,33 +361,42 @@ object LocalMediaRepository {
      * looked at would empty a playlist over a permission prompt.
      */
     suspend fun present(context: Context, songs: List<Song>): List<Song> = withContext(Dispatchers.IO) {
-        val mediaIds = songs.mapNotNull { it.localUri?.mediaStoreAudioId() }
-        val existing = HashSet<Long>()
-        val canAsk = mediaIds.isNotEmpty() && runCatching {
-            mediaIds.distinct().chunked(500).forEach { chunk ->
-                context.contentResolver.query(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    arrayOf(MediaStore.Audio.Media._ID),
-                    "${MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})",
-                    null,
-                    null,
-                )?.use { cursor ->
-                    while (cursor.moveToNext()) existing += cursor.getLong(0)
-                }
+        val mediaIds = if (hasStoragePermission(context)) songs.mapNotNull { it.localUri?.mediaStoreAudioId() } else emptyList()
+        val missing = confirmedMissingMediaIds(mediaIds) { chunk ->
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media._ID),
+                "${MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})",
+                null,
+                null,
+            )?.use { cursor ->
+                buildSet { while (cursor.moveToNext()) add(cursor.getLong(0)) }
             }
-        }.isSuccess
-        // MediaStore only answers for files this app may see. Without the
-        // permission its silence is not an answer, except for this app's own
-        // downloads, which it always sees.
-        val trustMissing = canAsk && hasStoragePermission(context)
+        }
+        // A partial view of the library without permission cannot prove a file is gone.
+        val trustMissing = missing.isNotEmpty() && hasStoragePermission(context)
         songs.filter { song ->
             val uri = song.localUri ?: return@filter false
             val id = uri.mediaStoreAudioId()
             when {
-                id != null -> id in existing || !trustMissing
+                id != null -> !trustMissing || id !in missing
                 uri.startsWith("file://") -> Uri.parse(uri).path?.let { File(it).exists() } != false
                 else -> true
             }
+        }
+    }
+
+    /** A null cursor or a failed batch says nothing about the files in that batch. */
+    internal fun confirmedMissingMediaIds(ids: List<Long>, query: (List<Long>) -> Set<Long>?): Set<Long> = buildSet {
+        for (batch in ids.distinct().chunked(500)) {
+            val present = try {
+                query(batch)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                null
+            } ?: continue
+            batch.filterNotTo(this) { it in present }
         }
     }
 
