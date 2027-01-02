@@ -43,10 +43,36 @@ internal fun autoBrowseRowId(token: String, index: Int, videoId: String, parentI
     "auto-browse:$token:$index:${videoId.idPart()}:${parentId.orEmpty().idPart()}"
 
 internal fun parseAutoBrowseRowId(id: String): AutoBrowseRowId? {
-    val parts = id.split(':')
-    if (parts.size !in setOf(3, 5) || parts[0] != "auto-browse") return null
-    val index = parts[2].toIntOrNull() ?: return null
-    return AutoBrowseRowId(parts[1], index, parts.getOrNull(3)?.fromIdPart(), parts.getOrNull(4)?.fromIdPart())
+    if (!id.startsWith("auto-browse:")) return null
+    val parts = id.split(':', limit = 6)
+    if ((parts.size != 3 && parts.size != 5) || parts[1].isBlank()) return null
+    val index = parts[2].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+    return try {
+        AutoBrowseRowId(parts[1], index, parts.getOrNull(3)?.fromIdPart(), parts.getOrNull(4)?.fromIdPart())
+    } catch (_: IllegalArgumentException) {
+        null // A persisted row may have been truncated in the middle of a percent escape.
+    }
+}
+
+/** Prefer the same occurrence, then the same track if the list has changed. */
+internal inline fun <T> AutoBrowseRowId.findIn(rows: List<T>, id: (T) -> String): T? {
+    val wanted = videoId ?: return null
+    var first: T? = null
+    for (item in rows) {
+        val row = parseAutoBrowseRowId(id(item)) ?: continue
+        if (row.videoId != wanted) continue
+        if (row.index == index) return item
+        if (first == null) first = item
+    }
+    return first
+}
+
+/** Older car shortcuts kept the original YouTube browse id instead of the car folder id. */
+internal fun carFolderId(id: String): String = when {
+    id == "VLLM" -> LibraryBrowser.MEDIA_LIKED_ID
+    id.startsWith("VL") && id.length > 2 -> "playlist:" + id.removePrefix("VL")
+    id.startsWith("MPRE") || id.startsWith("UC") -> "browse:$id"
+    else -> id
 }
 
 /** A Shuffle row: the list it shuffles, and that list's browse id to load it again by. */
@@ -54,9 +80,14 @@ internal fun autoShuffleId(token: String, parentId: String?): String =
     "auto-shuffle:$token:${parentId.orEmpty().idPart()}"
 
 internal fun parseAutoShuffleId(id: String): Pair<String, String?>? {
-    val parts = id.split(':')
-    if (parts.size !in 2..3 || parts[0] != "auto-shuffle") return null
-    return parts[1] to parts.getOrNull(2)?.fromIdPart()
+    if (!id.startsWith("auto-shuffle:")) return null
+    val parts = id.split(':', limit = 4)
+    if (parts.size !in 2..3 || parts[1].isBlank()) return null
+    return try {
+        parts[1] to parts.getOrNull(2)?.fromIdPart()
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 }
 
 /** A mood or genre category's car id; its params token is base64, which never holds '|'. */

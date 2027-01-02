@@ -43,7 +43,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -348,6 +347,7 @@ internal class LibraryBrowser(
         continuation: String? = null,
         cookie: String? = Innertube.identity,
         withShuffle: Boolean = false,
+        parentId: String? = source.id,
     ): List<MediaItem> {
         if (songs.isEmpty()) return emptyList()
         val browsed = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source)
@@ -367,10 +367,10 @@ internal class LibraryBrowser(
         }
         val rows = songs.mapIndexed { index, song ->
             song.toMediaItem().buildUpon()
-                .setMediaId(autoBrowseRowId(token, index, song.videoId, source.id))
+                .setMediaId(autoBrowseRowId(token, index, song.videoId, parentId))
                 .build()
         }
-        return if (withShuffle && songs.count { !it.isUnresolvedMatch } >= 2) listOf(shuffleRow(autoShuffleId(token, source.id))) + rows else rows
+        return if (withShuffle && songs.count { !it.isUnresolvedMatch } >= 2) listOf(shuffleRow(autoShuffleId(token, parentId))) + rows else rows
     }
 
     /** Explore's categories, per account; YouTube changes them rarely, so they last the session. */
@@ -465,7 +465,24 @@ internal class LibraryBrowser(
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
         val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID || parentId == MEDIA_PARTY_ID ||
             parseMoodMediaId(parentId) != null
-        val items: List<MediaItem> = when (parentId) {
+        val items = browseChildren(session, browser, parentId, params)
+        val returnParams = LibraryParams.Builder().setExtras(
+            buildContentStyleBundle(
+                if (isGridFolder) CONTENT_STYLE_GRID_ITEM_HINT_VALUE else CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
+                playableStyleFor(parentId),
+            ),
+        ).build()
+        LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).withInlineCovers().map { it.forCar() }), returnParams)
+    }
+
+    /** The car pages these rows. Restoring an old tap needs the entire list before artwork and paging. */
+    private suspend fun browseChildren(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        parentId: String,
+        params: LibraryParams?,
+    ): List<MediaItem> {
+        return when (parentId) {
             // Four, because Android Auto draws the root as tabs and drops
             // every child past KEY_ROOT_CHILDREN_LIMIT (4): a fifth tab took
             // Downloads, the one folder that plays with no signal, with it.
@@ -615,6 +632,7 @@ internal class LibraryBrowser(
                                 likedPage?.continuation,
                                 pageCookie,
                                 withShuffle = true,
+                                parentId = parentId,
                             )
                         }
                     } else {
@@ -724,7 +742,7 @@ internal class LibraryBrowser(
                                 PlaybackSourceType.BROWSE,
                                 browseId,
                             )
-                            autoBrowseItems(it.songs, source, it.continuation, cookie, withShuffle = true).let { rows ->
+                            autoBrowseItems(it.songs, source, it.continuation, cookie, withShuffle = true, parentId = parentId).let { rows ->
                                 if (artistName == null) rows else rows.map { row ->
                                     // The Shuffle row leads, so a song row's index comes from its id.
                                     val index = parseAutoBrowseRowId(row.mediaId)?.index
@@ -755,13 +773,6 @@ internal class LibraryBrowser(
                 }
             }
         }
-        val returnParams = LibraryParams.Builder().setExtras(
-            buildContentStyleBundle(
-                if (isGridFolder) CONTENT_STYLE_GRID_ITEM_HINT_VALUE else CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
-                playableStyleFor(parentId),
-            ),
-        ).build()
-        LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).withInlineCovers().map { it.forCar() }), returnParams)
     }
 
     fun onGetItem(
@@ -895,11 +906,11 @@ internal class LibraryBrowser(
         val shuffle = parseAutoShuffleId(mediaId)
         val row = parseAutoBrowseRowId(mediaId)
         val rows = (shuffle?.second ?: row?.parentId)?.let { parent ->
-            runCatching { onGetChildren(library, controller, parent, 0, Int.MAX_VALUE, null).await().value }.getOrNull()
+            withContext(Dispatchers.IO) { browseChildren(library, controller, carFolderId(parent), null) }
         }.orEmpty()
         if (shuffle != null) return rows.firstOrNull { parseAutoShuffleId(it.mediaId) != null }
         val videoId = row?.videoId ?: return null
-        return rows.firstOrNull { parseAutoBrowseRowId(it.mediaId)?.videoId == videoId }
+        return row.findIn(rows) { it.mediaId }
             ?: songCache[videoId]?.toMediaItem()
     }
 

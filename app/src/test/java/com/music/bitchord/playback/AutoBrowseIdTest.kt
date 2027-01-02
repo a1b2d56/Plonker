@@ -35,6 +35,39 @@ class AutoBrowseIdTest {
     }
 
     @Test
+    fun savedRowsRecoverBeyondPageOneAndPreferTheSameOccurrence() {
+        val rows = listOf(autoShuffleId("fresh", "playlist:list")) + (0..95).map { index ->
+            autoBrowseRowId("fresh", index, if (index == 4 || index == 89) "target" else "song$index", "playlist:list")
+        }
+        val tap = AutoBrowseRowId("old", 89, "target", "playlist:list")
+        assertEquals(rows[90], tap.findIn(rows) { it })
+        assertEquals(rows[5], tap.findIn(rows.take(50)) { it })
+        assertNull(tap.findIn(rows.take(5)) { it })
+        assertNull(tap.copy(videoId = null).findIn(rows) { it })
+    }
+
+    @Test
+    fun legacyFoldersResolveToCarIdsWithoutChangingNewOrLocalIds() {
+        assertEquals("liked", carFolderId("VLLM"))
+        assertEquals("playlist:PLabc", carFolderId("VLPLabc"))
+        assertEquals("browse:MPREabc", carFolderId("MPREabc"))
+        assertEquals("browse:UCabc", carFolderId("UCabc"))
+        listOf("playlist:PLabc", "browse:VLabc", "local:offline:a", "downloads", "recents").forEach {
+            assertEquals(it, carFolderId(it))
+        }
+    }
+
+    @Test
+    fun truncatedEscapesAndInvalidIndexesAreNotBrowseRows() {
+        assertNull(parseAutoBrowseRowId("auto-browse:key:2:truncated%:liked"))
+        assertNull(parseAutoBrowseRowId("auto-browse:key:2:id:%GG"))
+        assertNull(parseAutoBrowseRowId("auto-browse:key:-1"))
+        assertNull(parseAutoBrowseRowId("auto-browse::0"))
+        assertNull(parseAutoShuffleId("auto-shuffle:key:%2"))
+        assertNull(parseAutoShuffleId("auto-shuffle::liked"))
+    }
+
+    @Test
     fun `ids that aren't browse rows aren't parsed`() {
         assertNull(parseAutoBrowseRowId("playlist:PLx"))
         assertNull(parseAutoBrowseRowId("auto-browse:tok:notanumber"))
