@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.LyricsRepository.Timing
 import com.music.bitchord.ui.LyricsPreview
 import com.music.bitchord.ui.LyricsProviderPicker
 import com.music.bitchord.ui.LyricsProviderState
@@ -94,12 +95,12 @@ internal fun LyricsProviderSheet(
                 val sample = preview?.takeIf { it.source == source }
                 LyricsProviderRow(
                     source = source,
-                    state = states[source] ?: LyricsProviderState.NOT_FETCHED,
+                    state = states[source] ?: LyricsProviderState.NotFetched,
                     current = source == currentSource,
                     previewing = sample != null,
                     onPreview = { picker.showPreview(if (it) source else null) },
                     onClick = {
-                        val wasFound = states[source] == LyricsProviderState.FOUND
+                        val wasFound = states[source] is LyricsProviderState.Found
                         requestedSource = source.takeUnless { wasFound }
                         picker.select(source)
                         if (wasFound) onDismiss()
@@ -156,13 +157,19 @@ private fun LyricsProviderRow(
     val haptics = rememberHaptics()
     // A running automatic request can still be selected: it is marked as the
     // requested source and applied when that same in-flight call completes.
-    val enabled = !current && state != LyricsProviderState.NOT_FOUND
-    val status = when {
-        current -> stringResource(Res.string.lyrics_provider_current)
-        state == LyricsProviderState.FOUND -> stringResource(Res.string.lyrics_provider_found)
-        state == LyricsProviderState.NOT_FOUND -> stringResource(Res.string.lyrics_provider_not_found)
-        state == LyricsProviderState.FETCHING -> stringResource(Res.string.lyrics_provider_fetching)
-        else -> stringResource(Res.string.lyrics_provider_not_fetched)
+    val enabled = !current && state != LyricsProviderState.NotFound
+    val status = when (state) {
+        is LyricsProviderState.Found -> {
+            val timing = stringResource(when (state.timing) {
+                Timing.WORD -> Res.string.lyrics_provider_word
+                Timing.LINE -> Res.string.lyrics_provider_line
+                Timing.PLAIN -> Res.string.lyrics_provider_plain
+            })
+            if (current) "${stringResource(Res.string.lyrics_provider_current)} · $timing" else timing
+        }
+        LyricsProviderState.NotFound -> stringResource(Res.string.lyrics_provider_not_found)
+        LyricsProviderState.Fetching -> stringResource(Res.string.lyrics_provider_fetching)
+        LyricsProviderState.NotFetched -> stringResource(Res.string.lyrics_provider_not_fetched)
     }
 
     Row(
@@ -189,18 +196,18 @@ private fun LyricsProviderRow(
             contentAlignment = Alignment.Center,
         ) {
             when {
-                state == LyricsProviderState.FETCHING -> CircularProgressIndicator(
+                state == LyricsProviderState.Fetching -> CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.8f),
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(20.dp),
                 )
-                current || state == LyricsProviderState.FOUND -> Icon(
+                current || state is LyricsProviderState.Found -> Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = if (current) 1f else 0.75f),
                     modifier = Modifier.size(21.dp),
                 )
-                state == LyricsProviderState.NOT_FOUND -> Icon(
+                state == LyricsProviderState.NotFound -> Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.4f),

@@ -85,7 +85,9 @@
     <string name="lyrics_provider_current">Aktualne źródło</string>
     <string name="lyrics_provider_preview">Podgląd tekstu z %1$s</string>
     <string name="lyrics_provider_fetching">Pobieranie tekstu…</string>
-    <string name="lyrics_provider_found">Tekst znaleziony · Dotknij, aby użyć</string>
+    <string name="lyrics_provider_word">Słowo po słowie</string>
+    <string name="lyrics_provider_line">Wiersz po wierszu</string>
+    <string name="lyrics_provider_plain">Bez synchronizacji</string>
     <string name="lyrics_provider_not_fetched">Dotknij, aby pobrać</string>
     <string name="lyrics_provider_not_found">Nie znaleziono tekstu</string>
     <string name="lyrics_romanization_unavailable">Latynizacja jest niedostępna dla tego tekstu</string>

@@ -67,6 +67,31 @@ class LyricsPickTest {
     }
 
     @Test
+    fun `timed breaks cannot make plain text outrank synced lyrics`() = runBlocking {
+        val plain = LyricsRepository.Result(
+            LyricsSource.YOUTUBE_MUSIC,
+            listOf(LyricLine(0L, "Untimed"), LyricLine(12_000L, "")),
+        )
+        val synced = result(LyricsSource.LRCLIB, 1_000L)
+        assertEquals(LyricsRepository.Timing.PLAIN, plain.timing)
+        assertEquals(LyricsRepository.Timing.LINE, synced.timing)
+        for (prefer in listOf(false, true)) {
+            val picked = LyricsRepository.pick(
+                listOf(plain.source to suspend { plain }, synced.source to suspend { synced }),
+                prioritizeSyllableSync = prefer,
+            )
+            assertEquals(synced, picked)
+        }
+    }
+
+    @Test
+    fun `word timing on later lines counts even when the preview is line synced`() {
+        val rows = (1..5).map { LyricLine(it * 1_000L, "Fixture") }
+        val words = LyricLine(6_000L, "Word", words = listOf(LyricWord(6_000L, 6_350L, "Word")))
+        assertEquals(LyricsRepository.Timing.WORD, LyricsRepository.Result(LyricsSource.NETEASE, rows + words).timing)
+    }
+
+    @Test
     fun `a result of breaks only does not outrank plain lyrics`() = runBlocking {
         val breaksOnly = LyricsRepository.Result(
             LyricsSource.LRCLIB,

@@ -122,7 +122,7 @@ class PlayerLyricsTest {
         assertNull(player.lines.value)
         assertNull(player.source.value)
         assertNull(published)
-        assertTrue(player.states.value.values.all { it == LyricsProviderState.NOT_FETCHED })
+        assertTrue(player.states.value.values.all { it == LyricsProviderState.NotFetched })
         player.load(null, 0)
         assertTrue(player.checked.value)
     }
@@ -177,6 +177,7 @@ class PlayerLyricsTest {
         player.showPreview(other)
         runCurrent()
         assertEquals(rows.slice(1..4), player.preview.value?.lines)
+        assertEquals(LyricsProviderState.Found(LyricsRepository.Timing.LINE), player.states.value[other])
         assertEquals(first, player.source.value)
         assertEquals(hit.lines, published.last())
         player.showPreview(null)
@@ -206,7 +207,7 @@ class PlayerLyricsTest {
         runCurrent()
         assertNull(player.preview.value)
         assertEquals(first, player.source.value)
-        assertEquals(LyricsProviderState.NOT_FETCHED, player.states.value[other])
+        assertEquals(LyricsProviderState.NotFetched, player.states.value[other])
     }
 
     @Test
@@ -260,7 +261,7 @@ class PlayerLyricsTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals(1, retries)
-        assertEquals(LyricsProviderState.NOT_FETCHED, player.states.value[other])
+        assertEquals(LyricsProviderState.NotFetched, player.states.value[other])
         assertEquals(hit.lines, player.lines.value)
         player.select(other)
         runCurrent()

@@ -85,7 +85,9 @@
     <string name="lyrics_provider_current">Aktueller Anbieter</string>
     <string name="lyrics_provider_preview">Liedtext von %1$s als Vorschau anzeigen</string>
     <string name="lyrics_provider_fetching">Songtext wird geladen…</string>
-    <string name="lyrics_provider_found">Songtext gefunden · Zum Verwenden tippen</string>
+    <string name="lyrics_provider_word">Wortgenau</string>
+    <string name="lyrics_provider_line">Zeilengenau</string>
+    <string name="lyrics_provider_plain">Ohne Zeitangaben</string>
     <string name="lyrics_provider_not_fetched">Zum Laden tippen</string>
     <string name="lyrics_provider_not_found">Kein Songtext gefunden</string>
     <string name="lyrics_romanization_unavailable">Für diesen Songtext ist keine Romanisierung verfügbar</string>

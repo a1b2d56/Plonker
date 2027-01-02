@@ -85,7 +85,9 @@
     <string name="lyrics_provider_current">Fonte attuale</string>
     <string name="lyrics_provider_preview">Anteprima del testo da %1$s</string>
     <string name="lyrics_provider_fetching">Recupero del testo…</string>
-    <string name="lyrics_provider_found">Testo trovato · Tocca per usarlo</string>
+    <string name="lyrics_provider_word">Parola per parola</string>
+    <string name="lyrics_provider_line">Riga per riga</string>
+    <string name="lyrics_provider_plain">Testo non sincronizzato</string>
     <string name="lyrics_provider_not_fetched">Tocca per recuperare</string>
     <string name="lyrics_provider_not_found">Testo non trovato</string>
     <string name="lyrics_romanization_unavailable">La traslitterazione non è disponibile per questo testo</string>

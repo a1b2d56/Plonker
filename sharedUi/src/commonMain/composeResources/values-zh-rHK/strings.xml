@@ -85,7 +85,9 @@
     <string name="lyrics_provider_current">當前來源</string>
     <string name="lyrics_provider_preview">預覽來自 %1$s 的歌詞</string>
     <string name="lyrics_provider_fetching">正在獲取歌詞…</string>
-    <string name="lyrics_provider_found">已找到歌詞 · 點按以使用</string>
+    <string name="lyrics_provider_word">逐字同步</string>
+    <string name="lyrics_provider_line">逐行同步</string>
+    <string name="lyrics_provider_plain">純文字</string>
     <string name="lyrics_provider_not_fetched">點按以獲取</string>
     <string name="lyrics_provider_not_found">未找到歌詞</string>
     <string name="lyrics_romanization_unavailable">這些歌詞無法轉換為羅馬音</string>

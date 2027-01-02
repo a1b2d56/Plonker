@@ -77,8 +77,17 @@ object LyricsRepository {
         LyricsSource.QQ_MUSIC,
     )
 
-    /** Lyrics, and which source they turned out to come from. */
-    data class Result(val source: LyricsSource, val lines: List<LyricLine>)
+    enum class Timing { PLAIN, LINE, WORD }
+
+    /** Use the same timing in the picker and in the automatic provider ranking. */
+    data class Result(val source: LyricsSource, val lines: List<LyricLine>) {
+        // A timestamp on an instrumental break says nothing about the sung lines.
+        val timing = when {
+            lines.any { it.isWordSynced && it.text.isNotBlank() } -> Timing.WORD
+            lines.any { it.isTimed && it.text.isNotBlank() } -> Timing.LINE
+            else -> Timing.PLAIN
+        }
+    }
 
     /**
      * Where songs no source had lyrics for are kept between runs, see
@@ -332,12 +341,13 @@ object LyricsRepository {
                 .getOrNull()
                 ?.takeIf { result -> result.lines.any { it.text.isNotBlank() } }
                 ?: continue
-            if (found.lines.any { it.isWordSynced }) return found
-            if (found.lines.any { it.isTimed }) {
-                if (!prioritizeSyllableSync) return found
-                if (lineSynced == null) lineSynced = found
-            } else if (plain == null) {
-                plain = found
+            when (found.timing) {
+                Timing.WORD -> return found
+                Timing.LINE -> {
+                    if (!prioritizeSyllableSync) return found
+                    if (lineSynced == null) lineSynced = found
+                }
+                Timing.PLAIN -> if (plain == null) plain = found
             }
         }
         return lineSynced ?: plain

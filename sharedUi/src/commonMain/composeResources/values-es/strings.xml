@@ -85,7 +85,9 @@
     <string name="lyrics_provider_current">Proveedor actual</string>
     <string name="lyrics_provider_preview">Vista previa de la letra de %1$s</string>
     <string name="lyrics_provider_fetching">Obteniendo letra…</string>
-    <string name="lyrics_provider_found">Letra encontrada · Toca para usarla</string>
+    <string name="lyrics_provider_word">Palabra por palabra</string>
+    <string name="lyrics_provider_line">Línea por línea</string>
+    <string name="lyrics_provider_plain">Texto sin sincronizar</string>
     <string name="lyrics_provider_not_fetched">Toca para obtener</string>
     <string name="lyrics_provider_not_found">No se encontró la letra</string>
     <string name="lyrics_romanization_unavailable">La romanización no está disponible para esta letra</string>

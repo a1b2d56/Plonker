@@ -60,7 +60,8 @@ internal class PlayerLyrics(
     private val fetch: suspend (LyricsLookupKey, Long, LyricsSource?, LyricsProviderEvents) -> LyricsRepository.Result? =
         ::fetchPlayerLyrics,
 ) : LyricsProviderPicker {
-    private val initialStates = LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
+    private val initialStates: Map<LyricsSource, LyricsProviderState> =
+        LyricsSource.entries.associateWith { LyricsProviderState.NotFetched }
     private val _states = MutableStateFlow(initialStates)
     override val states = _states.asStateFlow()
     private val _preview = MutableStateFlow<LyricsPreview?>(null)
@@ -137,27 +138,27 @@ internal class PlayerLyrics(
         }
 
         fun preview(source: LyricsSource) {
-            if (_states.value[source] == LyricsProviderState.NOT_FOUND) return
+            if (_states.value[source] == LyricsProviderState.NotFound) return
             val hit = hits[source]
             val sample = hit?.lines.orEmpty().asSequence().filterNot { it.text.isBlank() }.take(4).toList()
             _preview.value = LyricsPreview(source, sample)
-            if (hit == null && _states.value[source] != LyricsProviderState.FETCHING) request(source)
+            if (hit == null && _states.value[source] != LyricsProviderState.Fetching) request(source)
         }
 
         fun select(source: LyricsSource) {
-            if (_states.value[source] == LyricsProviderState.NOT_FOUND) return
+            if (_states.value[source] == LyricsProviderState.NotFound) return
             _preview.value = null
             selected = source
             hits[source]?.let {
                 show(it.source, it.lines)
                 return
             }
-            if (_states.value[source] != LyricsProviderState.FETCHING) request(source)
+            if (_states.value[source] != LyricsProviderState.Fetching) request(source)
         }
 
         private fun request(source: LyricsSource) {
             if (!manual.add(source)) return
-            setState(source, LyricsProviderState.FETCHING)
+            setState(source, LyricsProviderState.Fetching)
             work.launch {
                 try {
                     fetch(key, duration.await(), source, events(automatic = false))
@@ -179,26 +180,26 @@ internal class PlayerLyrics(
         private fun events(automatic: Boolean) = LyricsProviderEvents(
             started = { source ->
                 work.launch {
-                    if (source !in hits) setState(source, LyricsProviderState.FETCHING)
+                    if (source !in hits) setState(source, LyricsProviderState.Fetching)
                 }
             },
             finished = { source, result ->
                 work.launch {
                     if (result != null) {
                         hits[source] = result
-                        setState(source, LyricsProviderState.FOUND)
+                        setState(source, LyricsProviderState.Found(result.timing))
                         if (_preview.value?.source == source) preview(source)
                         if (selected == source) show(source, result.lines)
                     } else if (source !in hits && (!automatic || source !in manual)) {
                         clearRequest(source)
-                        setState(source, LyricsProviderState.NOT_FOUND)
+                        setState(source, LyricsProviderState.NotFound)
                     }
                 }
             },
             cancelled = { source ->
                 work.launch {
                     if (source in hits || (automatic && source in manual)) return@launch
-                    setState(source, LyricsProviderState.NOT_FETCHED)
+                    setState(source, LyricsProviderState.NotFetched)
                     // Retry a cancelled race once, only while the listener still wants this provider.
                     if (automatic && (selected == source || _preview.value?.source == source)) {
                         request(source)

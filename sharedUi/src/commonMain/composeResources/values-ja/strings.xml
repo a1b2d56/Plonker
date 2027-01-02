@@ -85,7 +85,9 @@
     <string name="lyrics_provider_current">現在の提供元</string>
     <string name="lyrics_provider_preview">%1$s の歌詞をプレビュー</string>
     <string name="lyrics_provider_fetching">歌詞を取得中…</string>
-    <string name="lyrics_provider_found">歌詞が見つかりました · タップして使用</string>
+    <string name="lyrics_provider_word">単語ごとに同期</string>
+    <string name="lyrics_provider_line">行ごとに同期</string>
+    <string name="lyrics_provider_plain">同期なし</string>
     <string name="lyrics_provider_not_fetched">タップして取得</string>
     <string name="lyrics_provider_not_found">歌詞が見つかりません</string>
     <string name="lyrics_romanization_unavailable">この歌詞はローマ字化できません</string>
