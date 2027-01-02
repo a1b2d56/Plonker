@@ -49,6 +49,7 @@ import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.toSong
 import com.music.bitchord.data.settings.savedQuery
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
@@ -80,6 +81,7 @@ import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.MixesScreen
 import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.ui.components.cardZoomMoodGenreKey
@@ -776,7 +778,7 @@ fun LibraryTab(
     signedIn: Boolean,
     replay: ReplayState,
     replayCards: List<ReplayHeroCard>,
-    libraryDeviceRows: List<ShelfItem>,
+    downloadedReleases: List<SavedCollection>,
     listPadding: PaddingValues,
 ) {
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
@@ -813,7 +815,7 @@ fun LibraryTab(
             pullState = libraryPull,
             contentPadding = listPadding,
             links = libraryLinks(),
-            deviceItems = libraryDeviceRows,
+            deviceItems = libraryDeviceItems(downloadedReleases),
             onEditTags = { overlays.editingTags = PlaylistTagsTarget() },
         )
     } } }

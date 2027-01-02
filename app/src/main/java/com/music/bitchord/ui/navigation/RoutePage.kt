@@ -25,6 +25,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
@@ -48,6 +49,7 @@ import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.JamesDspPageScreen
 import com.music.bitchord.ui.screens.JamesDspScreen
 import com.music.bitchord.ui.screens.LibraryCollectionPage
+import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MoodGridPage
 import com.music.bitchord.ui.screens.ChangelogScreen
@@ -147,7 +149,7 @@ fun RoutePage(
     overlays: AppOverlayState,
     actions: RouteActions,
     player: PlayerState,
-    libraryDeviceRows: List<ShelfItem>,
+    downloadedReleases: List<SavedCollection>,
     moodsGridState: LazyGridState,
     replay: ReplayState,
     replayListState: LazyListState,
@@ -202,7 +204,7 @@ fun RoutePage(
                     collection = pageRoute.collection,
                     view = view,
                     state = libraryState,
-                    deviceItems = libraryDeviceRows,
+                    deviceItems = if (pageRoute.collection.onDevice) libraryDeviceItems(downloadedReleases) else emptyList(),
                     initialQuery = pageRoute.initialQuery,
                     gridState = gridState,
                     onItemClick = onLibraryItemClick,

@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +26,8 @@ import com.music.bitchord.sharedui.resources.spotify_logo
 import com.music.bitchord.sharedui.resources.tidal_logo
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.LocalPlaylist
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.ui.components.PAGE_GUTTER
@@ -122,16 +126,16 @@ internal fun deviceFolderLinks(): List<LibraryLink> {
 
 const val TIDAL_BROWSE_ID = "app:tidal"
 
-/**
- * The phone's "On device" shelf: the playlists and albums downloaded whole —
- * the same promise the folders above it make, here, now, without a network.
- * Nothing is truncated: the shelf is a row that scrolls, so "all of them"
- * costs nothing.
- */
+/** Only Library pages need the imported playlists and their artwork. */
 @Composable
 fun libraryDeviceItems(downloadedReleases: List<SavedCollection>): List<ShelfItem> {
+    val context = LocalContext.current
+    val localPlaylists by LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val imported = remember(localPlaylists, context, LocalConfiguration.current) {
+        importedPlaylistCards(localPlaylists) { count -> context.getString(R.string.local_playlist_subtitle, count) }
+    }
     val downloadedPlaylist = stringResource(R.string.downloaded_playlist)
-    return remember(downloadedReleases, downloadedPlaylist) {
+    val downloaded = remember(downloadedReleases, downloadedPlaylist) {
         downloadedReleases.map { release ->
             ShelfItem(
                 title = release.title,
@@ -143,6 +147,20 @@ fun libraryDeviceItems(downloadedReleases: List<SavedCollection>): List<ShelfIte
             )
         }
     }
+    return remember(downloaded, imported) { downloaded + imported }
+}
+
+internal fun importedPlaylistCards(
+    playlists: List<LocalPlaylist>,
+    subtitle: (Int) -> String,
+): List<ShelfItem> = playlists.map { playlist ->
+    ShelfItem(
+        title = playlist.title,
+        subtitle = subtitle(playlist.songs.size),
+        thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+        videoId = null,
+        browseId = playlist.browseId,
+    )
 }
 
 /**
