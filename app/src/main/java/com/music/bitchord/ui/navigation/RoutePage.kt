@@ -24,6 +24,7 @@ import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
@@ -46,7 +47,7 @@ import com.music.bitchord.ui.screens.FlowPage
 import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.JamesDspPageScreen
 import com.music.bitchord.ui.screens.JamesDspScreen
-import com.music.bitchord.ui.screens.LibraryGridPage
+import com.music.bitchord.ui.screens.LibraryCollectionPage
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MoodGridPage
 import com.music.bitchord.ui.screens.ChangelogScreen
@@ -187,6 +188,7 @@ fun RoutePage(
             }
         } else if (pageRoute is AppRoute.LibraryShowAll) {
             val libraryState by viewModel.library.collectAsStateWithLifecycle()
+            val view by AppSettings.libraryShelfView.collectAsStateWithLifecycle()
             val gridState = rememberLazyGridState()
             LibraryFastScrollerBox(
                 gridState = gridState,
@@ -196,8 +198,9 @@ fun RoutePage(
                     bottom = listPadding.calculateBottomPadding(),
                 ),
             ) {
-                LibraryGridPage(
+                LibraryCollectionPage(
                     collection = pageRoute.collection,
+                    view = view,
                     state = libraryState,
                     deviceItems = libraryDeviceRows,
                     initialQuery = pageRoute.initialQuery,

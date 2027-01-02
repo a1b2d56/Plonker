@@ -42,6 +42,9 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.UiState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.components.BrowseTarget
@@ -55,7 +58,7 @@ import com.music.bitchord.ui.icons.BitChordIcons
 /**
  * The top bar's trailing controls, which change with the page under it: the
  * party server's ping on Listen Together, the update badge on Home, History on
- * Library, sort on a Library grid, search / sort / ⋯ on a release page or
+ * Library, layout and sort on a collection, search / sort / ⋯ on a release page or
  * device folder, share on an artist, the downloads button and the account photo.
  *
  * The sort menus themselves are drawn elsewhere (with the app's other frosted
@@ -187,6 +190,18 @@ fun TopBarActions(
             }
         }
         if (route is AppRoute.LibraryShowAll) {
+            val view by AppSettings.libraryShelfView.collectAsStateWithLifecycle()
+            val grid = view == LibraryViewType.GRID
+            IconButton(
+                onClick = { AppSettings.setLibraryShelfView(if (grid) LibraryViewType.LIST else LibraryViewType.GRID) },
+                modifier = Modifier.mornyeGlassPress(MORNYE_GLASS_SCALE),
+            ) {
+                Icon(
+                    if (grid) BitChordIcons.ListView else BitChordIcons.GridView,
+                    contentDescription = stringResource(if (grid) R.string.switch_to_list_view else R.string.switch_to_grid_view),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             SortButton(stringResource(R.string.sort_library)) { onOpenSortMenu(null, it) }
         }
         // Sort, only on an album or playlist page or a device

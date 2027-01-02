@@ -36,6 +36,16 @@ class LibraryCollectionTest {
     }
 
     @Test
+    fun onlyArtistCollectionsSuppressTheBrowseMenu() {
+        val shelves = listOf(HomeShelf("Artists", listOf(drive)), HomeShelf("Subscriptions", listOf(night)))
+        val artists = LibrarySegment.Artists.collections(shelves, "Device", null, true)
+        assertEquals(2, artists.size)
+        assertTrue(artists.all { it.artistShelf })
+        assertFalse(LibraryCollection("Artists", source = null).artistShelf)
+        assertFalse(LibraryCollection("Artists", source = "Playlists", tagId = "tag").artistShelf)
+    }
+
+    @Test
     fun deviceContentAndOtherSegmentsIgnoreTheSelectedPlaylistTag() {
         val album = HomeShelf("Albums", listOf(night))
         val device = LibrarySegment.Device.collections(listOf(album), "Albums", tags.tags.single(), false).single()

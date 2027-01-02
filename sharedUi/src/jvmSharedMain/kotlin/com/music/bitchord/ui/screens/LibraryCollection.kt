@@ -13,6 +13,7 @@ data class LibraryCollection(
     private val tagId: String? = null,
 ) {
     val canCreatePlaylist: Boolean get() = source == PLAYLISTS && tagId == null
+    internal val artistShelf: Boolean get() = source == "Artists" || source == "Subscriptions"
 
     internal fun resolve(shelves: List<HomeShelf>, deviceItems: List<ShelfItem>, tags: PlaylistTags): HomeShelf {
         if (source == null) return HomeShelf(title, deviceItems)

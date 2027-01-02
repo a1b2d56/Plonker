@@ -248,7 +248,7 @@ private const val LIBRARY_GRID_MAX_COLUMNS = 5
 
 /**
  * How a Library shelf's full "Show all" page lays out as a grid, in
- * [available] dp of row — see `LibraryGridPage`.
+ * [available] dp of row — see `LibraryCollectionPage`.
  *
  * Columns follow from [LIBRARY_GRID_MIN_CARD_WIDTH] — as many as fit — rather
  * than from a fixed count, so a phone settles on 2 and a tablet fills out
