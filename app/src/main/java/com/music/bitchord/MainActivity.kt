@@ -155,6 +155,7 @@ import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.InterfaceScale
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.AccountProfileSelector
 import com.music.bitchord.ui.components.IosModalContainer
@@ -1087,6 +1088,8 @@ private fun BitChordApp(
             browseId = playlist.browseId,
         )
     }
+    val releaseCards = libraryDeviceItems(downloadedReleases)
+    val libraryDeviceRows = remember(releaseCards, localPlaylistItems) { releaseCards + localPlaylistItems }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
     // playlist's own page and its card both carry the id under the
@@ -1242,7 +1245,6 @@ private fun BitChordApp(
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
-    val libraryShowAllGridState = rememberLazyGridState()
     val moodsGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
     val mixesListState = rememberLazyListState()
@@ -2829,7 +2831,7 @@ private fun BitChordApp(
                     },
                 ),
                 player = player,
-                libraryShowAllGridState = libraryShowAllGridState,
+                libraryDeviceRows = libraryDeviceRows,
                 moodsGridState = moodsGridState,
                 replay = replay,
                 replayListState = replayListState,
@@ -2982,8 +2984,8 @@ private fun BitChordApp(
                             else -> LibraryTab(
                                 viewModel = viewModel, navigator = navigator, alerts = alerts, overlays = overlays, actions = tabActions,
                                 libraryListState = libraryListState, libraryPull = libraryPull, signedIn = signedIn,
-                                replay = replay, replayCards = replayCards, downloadedReleases = downloadedReleases,
-                                localPlaylistItems = localPlaylistItems, listPadding = listPadding,
+                                replay = replay, replayCards = replayCards,
+                                libraryDeviceRows = libraryDeviceRows, listPadding = listPadding,
                             )
                         }
                     }
@@ -3160,7 +3162,7 @@ private fun BitChordApp(
                         AppRoute.Downloads -> stringResource(R.string.downloads)
                         AppRoute.Discord -> "Discord"
                         AppRoute.History -> stringResource(R.string.history)
-                        is AppRoute.LibraryShowAll -> visualRoute.shelf.title
+                        is AppRoute.LibraryShowAll -> visualRoute.collection.title
                         is AppRoute.ArtistShelf -> visualRoute.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
                         AppRoute.AccountScrobbling -> stringResource(R.string.account_integrations)

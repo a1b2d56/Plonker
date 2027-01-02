@@ -1,6 +1,6 @@
 package com.music.bitchord.ui.navigation
 
-import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.screens.LibraryCollection
 import com.music.bitchord.ui.components.floatingtabbar.computeEarlyTabLabelFadeOut
 import com.music.bitchord.ui.screens.settings.ICON_GAP
 import com.music.bitchord.ui.screens.settings.ROW_INSET
@@ -30,7 +30,7 @@ class SettingsSheetHostTest {
         assertFalse(AppRoute.Spotify.isSettingsSheetContentRoute())
         assertFalse(AppRoute.Tidal.isSettingsSheetContentRoute())
         assertFalse(AppRoute.Flow.isSettingsSheetContentRoute())
-        assertFalse(AppRoute.LibraryShowAll(HomeShelf("Playlists", emptyList())).isSettingsSheetContentRoute())
+        assertFalse(AppRoute.LibraryShowAll(LibraryCollection("Playlists"), "").isSettingsSheetContentRoute())
     }
 
     @Test

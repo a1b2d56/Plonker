@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateMapOf
 
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -41,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -59,9 +59,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LibraryPage
+import com.music.bitchord.data.model.MusicSearchIndex
 import com.music.bitchord.data.model.PlaylistTag
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
@@ -122,7 +121,7 @@ fun LibraryScreen(
      * [LibraryGridShelf]), so this is the only way to reach whatever didn't
      * fit.
      */
-    onShowAll: (HomeShelf) -> Unit,
+    onShowAll: (LibraryCollection, String) -> Unit,
     /**
      * The way in to Replay at the head of the page — the row of Replay cards,
      * their placeholders while the history is read, or nothing at all.
@@ -162,9 +161,26 @@ fun LibraryScreen(
     val activeTag = playlistTags.tags.firstOrNull { it.id == tagFilter }
     val onDevice = stringResource(Res.string.on_device)
     var segment by rememberSaveable { mutableStateOf(LibrarySegment.Device) }
-    val queries = remember { mutableStateMapOf<String, String>() }
+    var queries by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     val query = queries[segment.name].orEmpty()
-    val setQuery: (String) -> Unit = { value -> queries[segment.name] = value }
+    val setQuery: (String) -> Unit = { value -> queries = queries + (segment.name to value) }
+    val shelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
+    val collections = remember(segment, shelves, onDevice, activeTag, signedIn) {
+        segment.collections(shelves, onDevice, activeTag, signedIn)
+    }
+    val previews = collections.mapNotNull { collection ->
+        val shelf = remember(collection, shelves, deviceItems, playlistTags) {
+            collection.resolve(shelves, deviceItems, playlistTags)
+        }
+        val index = remember(shelf.items) { LibraryShelfIndex(shelf.items) }
+        val rows = remember(index, query, pinnedPlaylists) { index.rows(query, pinnedPlaylists) }
+        if (rows.isEmpty() && (!collection.canCreatePlaylist || query.isNotBlank())) null
+        else LibraryPreview(collection, shelf.subtitle, rows)
+    }
+    val linkIndex = remember(links) { MusicSearchIndex(links) { it.item.title } }
+    val visibleLinks = remember(segment, linkIndex, query) {
+        if (segment == LibrarySegment.Device) linkIndex.matching(query) else emptyList()
+    }
     val revealedSections = rememberRevealedSections()
 
     val loadedAlpha = rememberMornyeLoadedAlphaState(state)
@@ -210,177 +226,52 @@ fun LibraryScreen(
                 )
             }
 
-            val shelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
-            fun shelfNamed(title: String): HomeShelf? =
-                shelves.firstOrNull { it.title.equals(title, ignoreCase = true) }
-            fun filtered(shelf: HomeShelf): HomeShelf =
-                if (query.isBlank()) shelf else shelf.copy(
-                    items = shelf.items.filter { it.title.contains(query.trim(), ignoreCase = true) },
-                )
-
-            when (segment) {
-                LibrarySegment.Device -> {
-                    if (links.isNotEmpty()) {
-                        item(key = "links") {
-                            Reveal(key = "links", index = 0, seen = revealedSections) {
-                                LibraryLinkList(links = links, onClick = onShelfItemClick)
-                            }
-                        }
-                    }
-                    if (deviceItems.isNotEmpty()) {
-                        item(key = "shelf:$onDevice") {
-                            Reveal(key = "shelf:$onDevice", index = if (links.isNotEmpty()) 1 else 0, seen = revealedSections) {
-                                val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
-                                LibraryGridShelf(
-                                    shelf = filtered(onDeviceShelf),
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(onDeviceShelf) },
-                                )
-                            }
-                        }
-                    } else if (links.isEmpty()) {
-                        item(key = "empty:device") { LibraryEmptySegment() }
+            if (visibleLinks.isNotEmpty()) {
+                item(key = "links") {
+                    Reveal(key = "links", index = 0, seen = revealedSections) {
+                        LibraryLinkList(links = visibleLinks, onClick = onShelfItemClick)
                     }
                 }
-
-                LibrarySegment.Playlists -> {
-                    val playlists = shelfNamed(PLAYLISTS)
-                    if (playlistTags.tags.isNotEmpty()) {
-                        item(key = "tags") {
-                            PlaylistTagBar(
-                                tags = playlistTags.tags,
-                                selected = activeTag?.id,
-                                onSelect = { tagFilter = it },
-                                onEdit = onEditTags,
-                                modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
-                            )
-                        }
-                    }
-                    if (activeTag != null) {
-                        // One tag's playlists, under its name. The tiles that
-                        // make and import playlists are left off: what they
-                        // make wouldn't have the tag.
-                        val tagged = playlistTags
-                            .tagged(filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList())), activeTag.id)
-                            .copy(title = activeTag.name)
-                        val taggedPodcasts = shelfNamed(PODCASTS)
-                            ?.let { playlistTags.tagged(filtered(it), activeTag.id) }
-                            ?.takeIf { it.items.isNotEmpty() }
-                        if (tagged.items.isNotEmpty()) {
-                            item(key = "tagged:${activeTag.id}") {
-                                Reveal(key = "tagged:${activeTag.id}", index = 0, seen = revealedSections) {
-                                    LibraryGridShelf(
-                                        shelf = tagged,
-                                        onItemClick = onShelfItemClick,
-                                        onItemLongPress = onShelfItemLongPress,
-                                        onShowAll = { onShowAll(tagged) },
-                                        pinnedPlaylists = pinnedPlaylists,
-                                    )
-                                }
-                            }
-                        }
-                        taggedPodcasts?.let { podcasts ->
-                            item(key = "tagged:$PODCASTS") {
-                                Reveal(key = "tagged:$PODCASTS", index = if (tagged.items.isNotEmpty()) 1 else 0, seen = revealedSections) {
-                                    LibraryGridShelf(
-                                        shelf = podcasts,
-                                        onItemClick = onShelfItemClick,
-                                        onItemLongPress = onShelfItemLongPress,
-                                        onShowAll = { onShowAll(podcasts) },
-                                    )
-                                }
-                            }
-                        }
-                        if (tagged.items.isEmpty() && taggedPodcasts == null) {
-                            item(key = "empty:tag") {
-                                LibraryEmptySegment(
-                                    if (query.isBlank()) stringResource(Res.string.library_tag_empty) else null,
-                                )
-                            }
-                        }
-                    } else if (playlists != null || !signedIn) {
-                        item(key = "shelf:$PLAYLISTS") {
-                            Reveal(key = "shelf:$PLAYLISTS", index = 0, seen = revealedSections) {
-                                val shelf = filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList()))
-                                PlaylistShelf(
-                                    shelf = shelf,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onNewPlaylist = onNewPlaylist,
-                                    onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onImportPlaylistFile = onImportPlaylistFile,
-                                    onShowAll = { onShowAll(shelf) },
-                                    pinnedPlaylists = pinnedPlaylists,
-                                )
-                            }
-                        }
-                    }
-                    shelfNamed(PODCASTS)?.takeIf { activeTag == null }?.let { podcasts ->
-                        item(key = "shelf:$PODCASTS") {
-                            Reveal(key = "shelf:$PODCASTS", index = if (playlists != null || !signedIn) 1 else 0, seen = revealedSections) {
-                                LibraryGridShelf(
-                                    shelf = filtered(podcasts),
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(podcasts) },
-                                )
-                            }
-                        }
-                    }
-                    if (activeTag == null && playlists == null && signedIn && shelfNamed(PODCASTS) == null) {
-                        item(key = "empty:playlists") { LibraryEmptySegment() }
+            }
+            if (segment == LibrarySegment.Playlists && playlistTags.tags.isNotEmpty()) {
+                item(key = "tags") {
+                    PlaylistTagBar(
+                        tags = playlistTags.tags,
+                        selected = activeTag?.id,
+                        onSelect = { tagFilter = it },
+                        onEdit = onEditTags,
+                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                    )
+                }
+            }
+            previews.forEachIndexed { position, preview ->
+                val key = "shelf:${preview.collection.source ?: "device"}:${preview.collection.title}"
+                item(key = key) {
+                    Reveal(key = key, index = position + if (visibleLinks.isEmpty()) 0 else 1, seen = revealedSections) {
+                        LibraryGridShelf(
+                            preview = preview,
+                            onItemClick = onShelfItemClick,
+                            onItemLongPress = onShelfItemLongPress,
+                            onShowAll = { onShowAll(preview.collection, query) },
+                            pinnedPlaylists = pinnedPlaylists,
+                            leadingCard = if (preview.collection.canCreatePlaylist && query.isBlank()) {
+                                { PlaylistActions(onNewPlaylist, onImportSpotifyPlaylist, onImportPlaylistFile) }
+                            } else null,
+                        )
                     }
                 }
-
-                LibrarySegment.Artists -> {
-                    val artists = shelfNamed(ARTISTS)
-                    val subscriptions = shelfNamed(SUBSCRIPTIONS)
-                    if (artists != null) {
-                        item(key = "shelf:$ARTISTS") {
-                            Reveal(key = "shelf:$ARTISTS", index = 0, seen = revealedSections) {
-                                LibraryGridShelf(
-                                    shelf = filtered(artists),
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(artists) },
-                                )
-                            }
-                        }
-                    }
-                    if (subscriptions != null) {
-                        item(key = "shelf:$SUBSCRIPTIONS") {
-                            Reveal(key = "shelf:$SUBSCRIPTIONS", index = if (artists != null) 1 else 0, seen = revealedSections) {
-                                LibraryGridShelf(
-                                    shelf = filtered(subscriptions),
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(subscriptions) },
-                                )
-                            }
-                        }
-                    }
-                    if (artists == null && subscriptions == null) {
-                        item(key = "empty:artists") { LibraryEmptySegment() }
-                    }
-                }
-
-                LibrarySegment.Albums -> {
-                    val albums = shelfNamed(ALBUMS)
-                    if (albums != null) {
-                        item(key = "shelf:$ALBUMS") {
-                            Reveal(key = "shelf:$ALBUMS", index = 0, seen = revealedSections) {
-                                LibraryGridShelf(
-                                    shelf = filtered(albums),
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(albums) },
-                                )
-                            }
-                        }
-                    } else {
-                        item(key = "empty:albums") { LibraryEmptySegment() }
-                    }
+            }
+            if (previews.isEmpty() && visibleLinks.isEmpty() &&
+                (segment == LibrarySegment.Device || !signedIn || state is UiState.Success)
+            ) {
+                item(key = "empty") {
+                    LibraryEmptySegment(
+                        when {
+                            query.isNotBlank() -> stringResource(Res.string.library_no_matches)
+                            segment == LibrarySegment.Playlists && activeTag != null -> stringResource(Res.string.library_tag_empty)
+                            else -> null
+                        },
+                    )
                 }
             }
 
@@ -566,74 +457,55 @@ fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
 private val LINK_ICON_SIZE = 24.dp
 private val LINK_ICON_GAP = 16.dp
 
-/**
- * The one shelf on this page that can be written to: it leads with the tile
- * that creates a playlist, and holding a card gets rename and delete on top of
- * the queue actions every other shelf's menu offers.
- */
 @Composable
-private fun PlaylistShelf(
-    shelf: HomeShelf,
-    onItemClick: (ShelfItem) -> Unit,
-    onItemLongPress: (ShelfItem) -> Unit,
+private fun PlaylistActions(
     onNewPlaylist: () -> Unit,
-    onImportSpotifyPlaylist: (() -> Unit)? = null,
-    onImportPlaylistFile: (() -> Unit)? = null,
-    onShowAll: () -> Unit,
-    pinnedPlaylists: List<String> = emptyList(),
+    onImportSpotifyPlaylist: (() -> Unit)?,
+    onImportPlaylistFile: (() -> Unit)?,
 ) {
-    LibraryGridShelf(
-        shelf = shelf,
-        onItemClick = onItemClick,
-        onItemLongPress = onItemLongPress,
-        onShowAll = onShowAll,
-        pinnedPlaylists = pinnedPlaylists,
-        leadingCard = {
-            Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
-                NewShelfCard(
-                    icon = BitChordIcons.Plus,
-                    label = stringResource(Res.string.new_playlist),
-                    subtitle = stringResource(Res.string.saved_to_youtube_music),
-                    onClick = onNewPlaylist,
-                )
-                if (onImportSpotifyPlaylist != null) {
-                    NewShelfCard(
-                        icon = BitChordIcons.Download,
-                        label = stringResource(Res.string.import_spotify),
-                        subtitle = stringResource(Res.string.import_spotify_subtitle),
-                        onClick = onImportSpotifyPlaylist,
-                        logo = Res.drawable.spotify_logo,
-                    )
-                }
-                if (onImportPlaylistFile != null) {
-                    NewShelfCard(
-                        icon = BitChordIcons.ListView,
-                        label = stringResource(Res.string.import_playlist_file),
-                        subtitle = stringResource(Res.string.import_playlist_file_subtitle),
-                        onClick = onImportPlaylistFile,
-                    )
-                }
-            }
-        },
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
+        NewShelfCard(
+            icon = BitChordIcons.Plus,
+            label = stringResource(Res.string.new_playlist),
+            subtitle = stringResource(Res.string.saved_to_youtube_music),
+            onClick = onNewPlaylist,
+        )
+        if (onImportSpotifyPlaylist != null) {
+            NewShelfCard(
+                icon = BitChordIcons.Download,
+                label = stringResource(Res.string.import_spotify),
+                subtitle = stringResource(Res.string.import_spotify_subtitle),
+                onClick = onImportSpotifyPlaylist,
+                logo = Res.drawable.spotify_logo,
+            )
+        }
+        if (onImportPlaylistFile != null) {
+            NewShelfCard(
+                icon = BitChordIcons.ListView,
+                label = stringResource(Res.string.import_playlist_file),
+                subtitle = stringResource(Res.string.import_playlist_file_subtitle),
+                onClick = onImportPlaylistFile,
+            )
+        }
+    }
 }
+
+private data class LibraryPreview(
+    val collection: LibraryCollection,
+    val subtitle: String,
+    val rows: List<LibraryCard>,
+)
 
 /** A Library shelf's preview row never swipes past this many cards. */
 private const val LIBRARY_ROW_MAX_ITEMS = 5
 
 /**
- * A Library shelf: a sideways-scrolling row of [SHELF_CARD_WIDTH] cards, the
- * same as every other shelf, but stopped at [LIBRARY_ROW_MAX_ITEMS] rather
- * than left to run the shelf's whole length — with a "Show all" beside the
- * title whenever there's more than that, opening the rest as a
- * vertically-scrolling grid instead. See [LibraryGridPage].
- *
- * [leadingCard], if given, occupies the first slot and counts against that
- * cap — see [PlaylistShelf].
+ * A short preview with a link to [LibraryGridPage] even for small collections.
+ * [leadingCard] occupies the first slot when the playlist actions are visible.
  */
 @Composable
-internal fun LibraryGridShelf(
-    shelf: HomeShelf,
+private fun LibraryGridShelf(
+    preview: LibraryPreview,
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: (ShelfItem) -> Unit,
     onShowAll: () -> Unit,
@@ -641,15 +513,12 @@ internal fun LibraryGridShelf(
     pinnedPlaylists: List<String> = emptyList(),
 ) {
     val leadingCount = if (leadingCard != null) 1 else 0
-    val index = remember(shelf.items) { LibraryShelfIndex(shelf.items) }
-    val visibleItems = remember(index, pinnedPlaylists, leadingCount) {
-        index.rows(pins = pinnedPlaylists).take(LIBRARY_ROW_MAX_ITEMS - leadingCount)
-    }
+    val visibleItems = preview.rows.take(LIBRARY_ROW_MAX_ITEMS - leadingCount)
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(
-            title = shelf.title,
-            subtitle = shelf.subtitle,
-            onShowAll = onShowAll.takeIf { shelf.items.size + leadingCount > LIBRARY_ROW_MAX_ITEMS },
+            title = preview.collection.title,
+            subtitle = preview.subtitle,
+            onShowAll = onShowAll.takeIf { preview.rows.isNotEmpty() },
         )
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -674,7 +543,10 @@ internal fun LibraryGridShelf(
  */
 @Composable
 fun LibraryGridPage(
-    shelf: HomeShelf,
+    collection: LibraryCollection,
+    state: UiState<LibraryPage>,
+    deviceItems: List<ShelfItem>,
+    initialQuery: String,
     gridState: LazyGridState,
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: (ShelfItem) -> Unit,
@@ -682,18 +554,18 @@ fun LibraryGridPage(
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
 ) {
-    // Re-read live rather than trusting [shelf] to already be sorted: this page
-    // is opened from a snapshot (see `AppRoute.LibraryShowAll`), and a
-    // pin toggled from this page's own long-press menu must move the card
-    // immediately rather than waiting for the row underneath to be revisited.
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    val tags by AppUi.host.playlistTags.collectAsStateWithLifecycle()
+    val shelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
+    val shelf = remember(collection, shelves, deviceItems, tags) { collection.resolve(shelves, deviceItems, tags) }
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     // Pinning wins over the default order, but an explicit sort is a stronger,
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
     val index = remember(shelf.items) { LibraryShelfIndex(shelf.items) }
-    val rows = remember(index, pinnedPlaylists, librarySort) {
-        index.rows(pins = pinnedPlaylists, sort = librarySort)
+    val rows = remember(index, pinnedPlaylists, librarySort, query) {
+        index.rows(query, pinnedPlaylists, librarySort)
     }
     val pace = rememberMotionPace()
     val reduceMotion = rememberReduceMotion()
@@ -710,7 +582,23 @@ fun LibraryGridPage(
                 .then(pinchGrid.gridModifier)
                 .padding(horizontal = PAGE_GUTTER),
         ) {
-            if (onNewPlaylist != null) {
+            item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
+                SearchField(
+                    query = query,
+                    onQueryChange = {
+                        query = it
+                        gridState.requestScrollToItem(0)
+                    },
+                    onSubmit = {},
+                    placeholder = stringResource(Res.string.library_search_hint),
+                )
+            }
+            if (rows.isEmpty()) {
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    LibraryEmptySegment(if (query.isNotBlank()) stringResource(Res.string.library_no_matches) else null)
+                }
+            }
+            if (onNewPlaylist != null && query.isBlank()) {
                 item(key = "leading") {
                     NewShelfCard(
                         icon = BitChordIcons.Plus,
@@ -747,21 +635,6 @@ fun LibraryGridPage(
         }
     }
 }
-
-/** The library feed whose cards are the account's own — see [PlaylistShelf]. */
-private const val PLAYLISTS = YtMusicRepository.PLAYLISTS_SHELF
-
-/** The album shelf of the library feed. */
-private const val ALBUMS = "Albums"
-
-/** The artist shelf of the library feed. */
-private const val ARTISTS = "Artists"
-
-/** The subscriptions shelf of the library feed: artists the listener follows. */
-private const val SUBSCRIPTIONS = "Subscriptions"
-
-/** The saved podcasts shelf of the library feed. */
-private const val PODCASTS = "Podcasts"
 
 /**
  * Whether the library's loading skeleton belongs on the page. Signed out, the

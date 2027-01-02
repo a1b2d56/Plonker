@@ -300,6 +300,7 @@
     <string name="mix_view_bpm">%1$d bpm</string>
     <string name="automix_overview_unavailable">No Automix transition coming up</string>
     <string name="library_search_hint">Search this</string>
+    <string name="library_no_matches">No matches</string>
     <string name="library_empty_segment">Nothing here yet</string>
     <string name="shuffle">Shuffle</string>
     <string name="repeat">Repeat</string>

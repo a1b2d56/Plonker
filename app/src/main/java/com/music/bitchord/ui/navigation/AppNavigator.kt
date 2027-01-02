@@ -3,6 +3,7 @@ package com.music.bitchord.ui.navigation
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.screens.LibraryCollection
 import com.music.bitchord.ui.screens.JamesDspPage
 import com.music.bitchord.ui.screens.SettingsCategory
 
@@ -36,8 +37,8 @@ sealed interface AppRoute {
     /** Google Drive backup → which device this phone backs up or restores as. */
     data object DriveDevices : AppRoute
 
-    /** A Library shelf's "Show all" — its own cards laid out again as a grid. */
-    data class LibraryShowAll(val shelf: HomeShelf) : AppRoute
+    /** Resolve live content on the page so clearing a search can show the entire collection. */
+    data class LibraryShowAll(val collection: LibraryCollection, val initialQuery: String) : AppRoute
 
     /**
      * An artist page's "Show all" for one shelf. Not a page of its own: the

@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.screens.LibraryCollection
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.ui.navigation.AppRoute
@@ -123,11 +124,12 @@ class AppNavigatorTest {
 
     @Test
     fun showAllIsARouteLikeAnyOther() {
-        navigator.push(AppRoute.LibraryShowAll(HomeShelf("Playlists", emptyList())))
-        assertTrue(navigator.visibleRoute() is AppRoute.LibraryShowAll)
+        val page = AppRoute.LibraryShowAll(LibraryCollection("Playlists"), "night")
+        navigator.push(page)
+        assertEquals(page, navigator.visibleRoute())
         releases += "playlist"
         assertTrue(navigator.pop())
-        assertTrue(navigator.visibleRoute() is AppRoute.LibraryShowAll)
+        assertEquals(page, navigator.visibleRoute())
     }
 
     @Test

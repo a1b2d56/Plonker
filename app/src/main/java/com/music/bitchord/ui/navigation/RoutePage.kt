@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -19,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
-import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.PlaybackSourceType
@@ -146,7 +146,7 @@ fun RoutePage(
     overlays: AppOverlayState,
     actions: RouteActions,
     player: PlayerState,
-    libraryShowAllGridState: LazyGridState,
+    libraryDeviceRows: List<ShelfItem>,
     moodsGridState: LazyGridState,
     replay: ReplayState,
     replayListState: LazyListState,
@@ -186,30 +186,27 @@ fun RoutePage(
                 )
             }
         } else if (pageRoute is AppRoute.LibraryShowAll) {
-            pageRoute.shelf.let { shelf ->
-                LibraryFastScrollerBox(
-                    gridState = libraryShowAllGridState,
-                    contentDescription = shelf.title,
-                    scrollbarModifier = androidx.compose.ui.Modifier.padding(
-                        top = listPadding.calculateTopPadding(),
-                        bottom = listPadding.calculateBottomPadding(),
-                    ),
-                ) {
-                    LibraryGridPage(
-                        shelf = shelf,
-                        gridState = libraryShowAllGridState,
-                        onItemClick = onLibraryItemClick,
-                        onItemLongPress = onBrowseLongPress,
-                        // Only the Playlists shelf can grow one — see
-                        // [PlaylistShelf].
-                        onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                            createPlaylist
-                        } else {
-                            null
-                        },
-                        contentPadding = listPadding,
-                    )
-                }
+            val libraryState by viewModel.library.collectAsStateWithLifecycle()
+            val gridState = rememberLazyGridState()
+            LibraryFastScrollerBox(
+                gridState = gridState,
+                contentDescription = pageRoute.collection.title,
+                scrollbarModifier = androidx.compose.ui.Modifier.padding(
+                    top = listPadding.calculateTopPadding(),
+                    bottom = listPadding.calculateBottomPadding(),
+                ),
+            ) {
+                LibraryGridPage(
+                    collection = pageRoute.collection,
+                    state = libraryState,
+                    deviceItems = libraryDeviceRows,
+                    initialQuery = pageRoute.initialQuery,
+                    gridState = gridState,
+                    onItemClick = onLibraryItemClick,
+                    onItemLongPress = onBrowseLongPress,
+                    onNewPlaylist = if (pageRoute.collection.canCreatePlaylist) createPlaylist else null,
+                    contentPadding = listPadding,
+                )
             }
         } else if (pageRoute == AppRoute.Moods) {
             MoodGridPage(

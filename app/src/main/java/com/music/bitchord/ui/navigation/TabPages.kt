@@ -65,7 +65,6 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.AddonSearch
 import com.music.bitchord.data.sources.SourceRegistry
-import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.recognition.RecognitionHistoryEntry
@@ -89,7 +88,6 @@ import com.music.bitchord.ui.screens.moodLabel
 import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.ui.screens.SegmentedControl
-import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryLinks
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
@@ -778,8 +776,7 @@ fun LibraryTab(
     signedIn: Boolean,
     replay: ReplayState,
     replayCards: List<ReplayHeroCard>,
-    downloadedReleases: List<SavedCollection>,
-    localPlaylistItems: List<ShelfItem>,
+    libraryDeviceRows: List<ShelfItem>,
     listPadding: PaddingValues,
 ) {
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
@@ -799,7 +796,7 @@ fun LibraryTab(
             onNewPlaylist = createPlaylist,
             onImportSpotifyPlaylist = importSpotifyPlaylist,
             onImportPlaylistFile = importPlaylistFile,
-            onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
+            onShowAll = { collection, query -> navigator.push(AppRoute.LibraryShowAll(collection, query)) },
             replay = {
                 LibraryReplayEntry(
                     cards = replayCards,
@@ -816,7 +813,7 @@ fun LibraryTab(
             pullState = libraryPull,
             contentPadding = listPadding,
             links = libraryLinks(),
-            deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+            deviceItems = libraryDeviceRows,
             onEditTags = { overlays.editingTags = PlaylistTagsTarget() },
         )
     } } }
