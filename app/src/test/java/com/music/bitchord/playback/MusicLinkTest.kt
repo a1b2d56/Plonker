@@ -11,14 +11,14 @@ class MusicLinkTest {
 
     @Before
     fun setUp() {
-        MusicLink.handled()
+        MusicLink.pending.value?.let { MusicLink.handled(it) }
     }
 
     @Test
-    fun `LinkRequest LocalFiles holds list of URIs`() {
+    fun `multiple streams keep both URIs in order`() {
         val uri1 = TestUri("content://media/1")
         val uri2 = TestUri("content://media/2")
-        val request = LinkRequest.LocalFiles(listOf(uri1, uri2))
+        val request = MusicLink.files(listOf(uri1, uri2))!!
 
         assertEquals(2, request.uris.size)
         assertSame(uri1, request.uris[0])
@@ -26,17 +26,36 @@ class MusicLinkTest {
     }
 
     @Test
-    fun `LinkRequest LocalFile holds single URI`() {
+    fun `a single stream creates a one track queue`() {
         val uri = TestUri("content://media/42")
-        val request = LinkRequest.LocalFile(uri)
+        val request = MusicLink.files(listOf(uri))!!
 
-        assertSame(uri, request.uri)
+        assertSame(uri, request.uris.single())
     }
 
     @Test
-    fun `handled resets pending request to null`() {
-        MusicLink.handled()
+    fun `an earlier lookup cannot consume a newer delivery even of the same song`() {
+        val request = LinkRequest.Track("abc_DEF-123")
+        MusicLink.deliver(request)
+        val first = MusicLink.pending.value!!
+        MusicLink.deliver(request.copy())
+        val second = MusicLink.pending.value!!
+        assertEquals(false, MusicLink.handled(first))
+        assertSame(second, MusicLink.pending.value)
+        assertEquals(true, MusicLink.handled(second))
         assertNull(MusicLink.pending.value)
+    }
+
+    @Test
+    fun `only readable file schemes reach the local player in their original order`() {
+        val a = TestUri("file:///music/a.flac")
+        val b = TestUri("content://provider/b")
+        val remote = TestUri("https://example.org/file")
+        assertNull(MusicLink.files(listOf(remote)))
+        assertSame(a, MusicLink.files(listOf(remote, a))?.uris?.single())
+        val batch = MusicLink.files(listOf(b, null, remote, "invalid", a))!!
+        assertSame(b, batch.uris[0])
+        assertSame(a, batch.uris[1])
     }
 
     @Test

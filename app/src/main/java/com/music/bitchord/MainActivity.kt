@@ -148,6 +148,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.ui.PlaylistSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
@@ -1748,7 +1749,9 @@ private fun BitChordApp(
 
     val linkRequest by MusicLink.pending.collectAsStateWithLifecycle()
     LaunchedEffect(linkRequest, controller) {
-        val request = linkRequest ?: return@LaunchedEffect
+        val delivery = linkRequest ?: return@LaunchedEffect
+        if (MusicLink.pending.value !== delivery) return@LaunchedEffect
+        val request = delivery.request
         // Nothing here can be served without somewhere to play it — even the
         // branches that only push a page are a beat away from a tap on one of
         // its rows, and half-serving a request would spend it.
@@ -1756,6 +1759,7 @@ private fun BitChordApp(
         when (request) {
             is LinkRequest.Track -> {
                 val song = YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                if (MusicLink.pending.value !== delivery) return@LaunchedEffect
                 if (song == null) {
                     Toast.makeText(
                         context,
@@ -1783,6 +1787,7 @@ private fun BitChordApp(
                     YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
                         ?.filterIsInstance<SearchResult.Track>()
                 }
+                if (MusicLink.pending.value !== delivery) return@LaunchedEffect
                 val top = songs?.firstOrNull()?.song
                 if (top != null) {
                     playRadio(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
@@ -1803,32 +1808,30 @@ private fun BitChordApp(
             // A file from a file manager. The read grant that came with the
             // intent lasts as long as this task; a persistable one, when the
             // sender offered it, keeps the track playable after a restart.
-            is LinkRequest.LocalFile -> {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        request.uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-                val song = LocalMediaRepository.songFromUri(context, request.uri)
-                playFrom(
-                    listOf(song),
-                    0,
-                    QueueSource(openedFileLabel, PlaybackSourceType.SHARED_LINK, song.localUri),
-                )
-                showNowPlaying = true
-            }
-            is LinkRequest.LocalFiles -> {
-                val songs = request.uris.mapNotNull { uri ->
-                    runCatching {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                        )
+            is LinkRequest.Files -> {
+                val songs = withContext(Dispatchers.IO) {
+                    request.uris.mapNotNull { uri ->
+                        ensureActive()
+                        if (uri.scheme == "content") {
+                            try {
+                                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            } catch (_: RuntimeException) {
+                                // A temporary read grant still permits playback during this session.
+                            }
+                        }
+                        try {
+                            LocalMediaRepository.songFromUri(context, uri)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
-                    runCatching { LocalMediaRepository.songFromUri(context, uri) }.getOrNull()
                 }
-                if (songs.isNotEmpty()) {
+                if (MusicLink.pending.value !== delivery) return@LaunchedEffect
+                if (songs.isEmpty()) {
+                    Toast.makeText(context, R.string.couldnt_open_link, Toast.LENGTH_SHORT).show()
+                } else {
                     playFrom(
                         songs,
                         0,
@@ -1838,7 +1841,7 @@ private fun BitChordApp(
                 }
             }
         }
-        MusicLink.handled()
+        MusicLink.handled(delivery)
     }
 
     // ---- Album / playlist menu ----

@@ -30,17 +30,8 @@ sealed interface LinkRequest {
     /** "Play music", with nothing said about what. */
     data object Resume : LinkRequest
 
-    /**
-     * An audio file another app asked to have played — "Open with" from a file
-     * manager, a tapped attachment — by the `content://` or `file://` uri it
-     * handed over. See [com.music.bitchord.data.LocalMediaRepository.songFromUri].
-     */
-    data class LocalFile(val uri: Uri) : LinkRequest
-
-    /**
-     * Multiple audio files shared to the app together via ACTION_SEND_MULTIPLE.
-     */
-    data class LocalFiles(val uris: List<Uri>) : LinkRequest
+    /** One or more local audio files in the order supplied by the sender. */
+    data class Files(val uris: List<Uri>) : LinkRequest
 }
 
 /**
@@ -69,10 +60,23 @@ object MusicLink {
      */
     private const val EXTRA_CONSUMED = "bitchord.linkConsumed"
 
-    private val _pending = MutableStateFlow<LinkRequest?>(null)
+    /** Separate deliveries of the same URL must still restart an in-flight request. */
+    internal class Delivery(val request: LinkRequest)
+
+    private val _pending = MutableStateFlow<Delivery?>(null)
 
     /** The outstanding request, or null. Cleared by [handled]. */
-    val pending: StateFlow<LinkRequest?> = _pending.asStateFlow()
+    internal val pending: StateFlow<Delivery?> = _pending.asStateFlow()
+
+    internal fun deliver(request: LinkRequest) {
+        _pending.value = Delivery(request)
+    }
+
+    internal fun files(uris: List<*>): LinkRequest.Files? {
+        // Older Android versions don't check each element of a shared stream list.
+        val local = uris.filterIsInstance<Uri>().filter { it.scheme == "content" || it.scheme == "file" }
+        return if (local.isEmpty()) null else LinkRequest.Files(local)
+    }
 
     /** Reads an incoming intent, and reports whether it carried a request. */
     fun consume(intent: Intent?): Boolean {
@@ -81,7 +85,7 @@ object MusicLink {
             // Only the audio filter in the manifest takes these two schemes, so
             // either one is a file to play rather than a link to look up.
             Intent.ACTION_VIEW -> intent.data?.let { uri ->
-                if (uri.scheme == "content" || uri.scheme == "file") LinkRequest.LocalFile(uri) else parse(uri)
+                files(listOf(uri)) ?: parse(uri)
             }
             Intent.ACTION_SEND -> {
                 val streamUri = androidx.core.content.IntentCompat.getParcelableExtra(
@@ -89,11 +93,8 @@ object MusicLink {
                     Intent.EXTRA_STREAM,
                     Uri::class.java,
                 )
-                if (streamUri != null) {
-                    LinkRequest.LocalFile(streamUri)
-                } else {
-                    intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::fromText)
-                }
+                streamUri?.let { files(listOf(it)) ?: parse(it) }
+                    ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(::fromText)
             }
             Intent.ACTION_SEND_MULTIPLE -> {
                 val streamUris = androidx.core.content.IntentCompat.getParcelableArrayListExtra(
@@ -101,11 +102,7 @@ object MusicLink {
                     Intent.EXTRA_STREAM,
                     Uri::class.java,
                 ).orEmpty()
-                when {
-                    streamUris.isEmpty() -> null
-                    streamUris.size == 1 -> LinkRequest.LocalFile(streamUris.first())
-                    else -> LinkRequest.LocalFiles(streamUris)
-                }
+                files(streamUris)
             }
             // The assistant's "play <something>". An empty query is the whole
             // point of the Resume case: "play music" names nothing, and the
@@ -117,7 +114,7 @@ object MusicLink {
             else -> null
         } ?: return false
         intent.putExtra(EXTRA_CONSUMED, true)
-        _pending.value = request
+        deliver(request)
         return true
     }
 
@@ -129,9 +126,7 @@ object MusicLink {
      * next one, which is the shared song starting over on the first
      * configuration change.
      */
-    fun handled() {
-        _pending.value = null
-    }
+    internal fun handled(delivery: Delivery) = _pending.compareAndSet(delivery, null)
 
     private fun requestFor(link: YouTubeLink): LinkRequest = when (link) {
         is YouTubeLink.Track -> LinkRequest.Track(link.videoId)
