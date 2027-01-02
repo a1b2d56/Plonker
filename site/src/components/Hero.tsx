@@ -132,7 +132,7 @@ export const Hero: React.FC<HeroProps> = ({ releaseTag, arm64Asset, onJumpToPlat
               <Sparkles className="h-3 w-3" />
               {releaseTag}
             </span>
-            <span>Live lyrics widgets &amp; 20 sources</span>
+            <span>Bookmarks, Karaoke widget &amp; Lossless matching</span>
             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </motion.a>
 

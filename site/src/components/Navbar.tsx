@@ -6,16 +6,17 @@ import { COLOURWAYS, REPO_URL } from '../data/plonkerData';
 import { useTheme } from '../context/ThemeContext';
 import { PlonkerLogo } from './PlonkerLogo';
 
-const NAV_LINKS = [
-  { id: 'audio-lab', label: 'Audio Lab' },
-  { id: 'lyrics', label: 'Lyrics' },
-  { id: 'whats-new', label: 'v1.4' },
-  { id: 'ecosystem', label: 'Ecosystem' },
-  { id: 'download', label: 'Download' },
-  { id: 'faq', label: 'FAQ' },
-];
+const NAV_SECTION_IDS = ['audio-lab', 'lyrics', 'whats-new', 'ecosystem', 'download', 'faq'] as const;
 
 export const Navbar: React.FC<{ releaseTag: string }> = ({ releaseTag }) => {
+  const navLinks = [
+    { id: 'audio-lab', label: 'Audio Lab' },
+    { id: 'lyrics', label: 'Lyrics' },
+    { id: 'whats-new', label: releaseTag },
+    { id: 'ecosystem', label: 'Ecosystem' },
+    { id: 'download', label: 'Download' },
+    { id: 'faq', label: 'FAQ' },
+  ];
   const { isDark, toggleTheme, colourwayId, setColourwayId, colourway, dur } = useTheme();
   const [activeId, setActiveId] = useState<string>('');
   const [scrolled, setScrolled] = useState(false);
@@ -30,9 +31,9 @@ export const Navbar: React.FC<{ releaseTag: string }> = ({ releaseTag }) => {
       setScrolled(window.scrollY > 40);
       const y = window.scrollY + 220;
       let current = '';
-      for (const link of NAV_LINKS) {
-        const el = document.getElementById(link.id);
-        if (el && el.offsetTop <= y) current = link.id;
+      for (const id of NAV_SECTION_IDS) {
+        const el = document.getElementById(id);
+        if (el && el.offsetTop <= y) current = id;
       }
       setActiveId(current);
     };
@@ -99,7 +100,7 @@ export const Navbar: React.FC<{ releaseTag: string }> = ({ releaseTag }) => {
 
           {/* Center: Links with shared layoutId indicator */}
           <div className="hidden items-center gap-0.5 lg:flex">
-            {NAV_LINKS.map((item) => {
+            {navLinks.map((item) => {
               const isActive = activeId === item.id;
               return (
                 <a
@@ -260,7 +261,7 @@ export const Navbar: React.FC<{ releaseTag: string }> = ({ releaseTag }) => {
             style={{ background: 'var(--nav-bg)', boxShadow: 'var(--shadow-lg)' }}
           >
             <div className="flex flex-col gap-1">
-              {NAV_LINKS.map((item) => (
+              {navLinks.map((item) => (
                 <a
                   key={item.id}
                   href={`#${item.id}`}

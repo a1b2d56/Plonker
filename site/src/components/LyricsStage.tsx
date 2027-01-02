@@ -97,9 +97,9 @@ export const LyricsStage: React.FC = () => {
             </span>
           </h2>
           <p className="mt-4 text-[15.5px] leading-relaxed text-[var(--ink-2)]">
-            Plonker v1.4 expands to 20 reorderable lyrics providers — adding LastWave Originals,
-            Zarz-LRC, Deezer via PaxSenix, and direct QQ Music — and lets you stack Romanized and
-            Translated lines simultaneously with fine timing offset.
+            Reorder 20 online lyrics providers, read embedded tags and matching local LRC, TTML,
+            YRC, QRC, SRT, and WebVTT files offline, and stack romanized word-timed lines beside live
+            translations.
           </p>
         </div>
 
@@ -306,14 +306,9 @@ export const LyricsStage: React.FC = () => {
                       }`}
                     >
                       <span>{s.name}</span>
-                      {s.badge === 'New' && (
-                        <span
-                          className="font-mono-tech rounded-full px-1.5 py-0 text-[9.5px] font-bold uppercase"
-                          style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}
-                        >
-                          v1.4
-                        </span>
-                      )}
+                      <span className="font-mono-tech text-[10px] text-[var(--muted)]">
+                        {s.badge}
+                      </span>
                     </button>
                   );
                 })}

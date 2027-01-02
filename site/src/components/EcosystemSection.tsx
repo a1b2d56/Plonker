@@ -29,7 +29,11 @@ const TABS: { id: EcoTab; label: string; icon: React.FC<{ className?: string }> 
   { id: 'web', label: 'Web & Extension', icon: Globe },
 ];
 
-export const EcosystemSection: React.FC = () => {
+interface EcosystemSectionProps {
+  wearSizeMb: string;
+}
+
+export const EcosystemSection: React.FC<EcosystemSectionProps> = ({ wearSizeMb }) => {
   const { dur } = useTheme();
   const [tab, setTab] = useState<EcoTab>('phone');
   const [shotIdx, setShotIdx] = useState(0);
@@ -251,7 +255,7 @@ export const EcosystemSection: React.FC = () => {
                   <ul className="mt-4 space-y-2.5 text-[14.5px] text-[var(--ink-2)]">
                     <li>• D-pad friendly Home, Library, Search &amp; Settings</li>
                     <li>• Instant QR-code sign-in without typing passwords</li>
-                    <li>• Full-screen synced lyrics &amp; spatial audio</li>
+                    <li>• Full-screen synced lyrics, Sleep timer &amp; explicit badges</li>
                     <li>• Splits for arm64, armeabi-v7a, x86_64 &amp; Universal</li>
                   </ul>
                 </div>
@@ -329,7 +333,7 @@ export const EcosystemSection: React.FC = () => {
 
                 <div>
                   <span className="font-mono-tech rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                    wearos/ · Just 2.6 MB
+                    wearos/ · Just {wearSizeMb} MB
                   </span>
                   <h3 className="font-display mt-3 text-[28px] font-bold tracking-tight text-[var(--ink)]">
                     A remote — and a receiver on your wrist.

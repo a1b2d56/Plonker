@@ -163,7 +163,7 @@ export const SCREENSHOTS: ScreenshotItem[] = [
     id: 'lyrics-romanized',
     src: './images/screens/lyrics-romanized.jpg',
     title: 'Romanized Pronunciation',
-    caption: 'In v1.4, turn on both Romanize and Translate together so each gets its own clean line beneath the original.',
+    caption: 'Turn on both Romanize and Translate together so each gets its own clean line with word-level timing.',
     tag: 'Lyrics',
   },
   {
@@ -244,16 +244,16 @@ export function releaseFromAssets(tag: string, assets: { name: string; size: num
   };
 }
 
-export const SEEDED_RELEASE = releaseFromAssets('v1.4', [
-  { name: 'Plonker-1.4.apk', size: 87641372 },
-  { name: 'Plonker-1.4_arm64-v8a.apk', size: 43854707 },
-  { name: 'Plonker-1.4_armeabi-v7a.apk', size: 42462577 },
-  { name: 'Plonker-1.4_x86_64.apk', size: 45999462 },
-  { name: 'PlonkerTV-1.4.apk', size: 82775013 },
-  { name: 'PlonkerTV-1.4_arm64-v8a.apk', size: 41563631 },
-  { name: 'PlonkerTV-1.4_armeabi-v7a.apk', size: 40348737 },
-  { name: 'PlonkerTV-1.4_x86_64.apk', size: 43557616 },
-  { name: 'PlonkerWear-1.4.apk', size: 2701084 },
+export const SEEDED_RELEASE = releaseFromAssets('v1.5', [
+  { name: 'Plonker-1.5.apk', size: 78843781 },
+  { name: 'Plonker-1.5_arm64-v8a.apk', size: 35057112 },
+  { name: 'Plonker-1.5_armeabi-v7a.apk', size: 33664990 },
+  { name: 'Plonker-1.5_x86_64.apk', size: 37201871 },
+  { name: 'PlonkerTV-1.5.apk', size: 76188949 },
+  { name: 'PlonkerTV-1.5_arm64-v8a.apk', size: 34977563 },
+  { name: 'PlonkerTV-1.5_armeabi-v7a.apk', size: 33762681 },
+  { name: 'PlonkerTV-1.5_x86_64.apk', size: 36971548 },
+  { name: 'PlonkerWear-1.5.apk', size: 2470888 },
 ]);
 
 export const EQ_BANDS = ['60 Hz', '150 Hz', '400 Hz', '1 kHz', '2.4 kHz', '6 kHz', '14 kHz'];
@@ -278,32 +278,32 @@ export const AUTOEQ_PROFILES: Record<string, { label: string; curve: number[]; h
 
 export const LYRICS_SOURCES = [
   { name: 'LRCLIB', note: 'Open synced lyrics database', badge: 'Synced' },
-  { name: 'LastWave Originals', note: 'Added in v1.4', badge: 'New' },
-  { name: 'Zarz-LRC', note: 'Added in v1.4', badge: 'New' },
-  { name: 'QQ Music', note: 'Direct source in v1.4', badge: 'New' },
-  { name: 'Deezer (PaxSenix)', note: 'Added in v1.4', badge: 'New' },
+  { name: 'LastWave Originals', note: 'Synced & romanized provider', badge: 'Word' },
+  { name: 'Zarz-LRC', note: 'Community timed lyrics', badge: 'Synced' },
+  { name: 'QQ Music', note: 'Direct QRC word timing', badge: 'Word' },
+  { name: 'Deezer (PaxSenix)', note: 'Synced lyrics feed', badge: 'Synced' },
   { name: 'NetEase', note: 'Rich word timing & CJK', badge: 'Word' },
 ];
 
 export const MORE_LYRICS_SOURCES = [
   'Musixmatch', 'Apple Music', 'YouTube Music', 'Genius', 'Kugou', 'Lyricsify',
-  'Megalobiz', 'SimpMusic', 'Better Lyrics', 'PaxSenix', 'TTML Feeds', 'LRC Local',
+  'Megalobiz', 'SimpMusic', 'Better Lyrics', 'PaxSenix', 'TTML · SRT · VTT', 'LRC · YRC · QRC',
   'SongRec Match', 'Embedded Tags',
 ];
 
 export const MARQUEE_ITEMS = [
-  '20 Lyrics Sources',
+  'Bookmarks & A-B Loop',
+  'BPM Tap-Tempo Speed',
+  'Word-Synced Karaoke Widget',
+  'Lossless & Hi-Res Matching',
+  'CSV & M3U Playlist Import',
+  '20 Lyrics Sources + Local Files',
   'Romanize + Translate Together',
   '7-Band AutoEQ & JamesDSP',
   '8D Spatial Audio Radar',
   'ONNX AutoMix Transitions',
   'Listen Together Party Server',
   'Android TV & Wear OS',
-  'Jellyfin & Navidrome',
-  'Tidal Hi-Fi Failover',
-  'Live Home Screen Widgets',
-  'Replay ’26 Year Story',
-  'Zero Ads · GNU GPL-3.0',
 ];
 
 export interface PipelineNode {
@@ -363,10 +363,23 @@ export interface ReleaseEntry {
 
 export const RELEASE_TIMELINE: ReleaseEntry[] = [
   {
+    tag: 'v1.5',
+    name: 'Bookmarks, Karaoke & Lossless',
+    date: 'Jan 1, 2027',
+    latest: true,
+    summary: 'Song bookmarks & A-B repeat loops, tap-tempo BPM speed, queue search, Karaoke word widget, CSV/M3U import, offline local lyrics, and Lossless & Hi-Res matching.',
+    highlights: [
+      'Bookmarks & A-B loop points in the player menu, tap-tempo BPM speed control, and song-count Sleep Timer',
+      'New word-by-word Karaoke widget, vertically expandable player widgets & unified Inter variable typography',
+      'Queue search with Play next batches, duplicate review with undo & format filters in Downloads (Lossless, Atmos, AAC, Opus)',
+      'Lossless & Hi-Res groups Tidal, Monochrome, Qobuz & NetEase with mirror testers and parallel Addons search',
+      'CSV/M3U playlist import & export (LastWave & Spotify CSV), time-of-day Home mixes & offline LRC/TTML/YRC/QRC/SRT/WebVTT lyrics',
+    ],
+  },
+  {
     tag: 'v1.4',
     name: 'Live Widgets & Dual Lyrics',
     date: 'Dec 25, 2026',
-    latest: true,
     summary: 'Home screen widgets for live lyrics, download queue, and library shortcuts, plus simultaneous romanization & translation across 20 sources.',
     highlights: [
       'New Live Lyrics, Download Queue, Library Shortcuts, and Up Next (2×2 / 4×2) widgets',
@@ -459,12 +472,12 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     category: 'Playback & Audio',
     q: 'Can I play my own self-hosted music libraries?',
-    a: 'Yes. Under Sources you can connect Jellyfin and Navidrome / Subsonic servers to browse tagged libraries and stream lossless FLAC originals, alongside local folders, WebDAV/SMB, Spotify library sync, and Tidal Hi-Fi failover.',
+    a: 'Yes. Under Sources you can connect Jellyfin and Navidrome / Subsonic servers alongside local folders, WebDAV/SMB, Lossless & Hi-Res catalogues (Tidal, Monochrome, Qobuz, NetEase), and CSV/M3U playlist import & export.',
   },
   {
     category: 'Lyrics',
     q: 'Can I show Romanized pronunciation and translation at the same time?',
-    a: 'Yes — that’s new in v1.4! Toggle both Romanize lyrics and Translate lyrics on together, and each gets its own clean line beneath the original synced lyric. You can also reorder all 20 lyric sources and nudge timing offsets.',
+    a: 'Yes. Toggle both Romanize lyrics and Translate lyrics on together so each gets its own clean line beneath the original synced lyric. Both original and romanized lines follow word and syllable timing alongside local LRC, TTML, YRC, QRC, SRT, and WebVTT files.',
   },
   {
     category: 'Lyrics',

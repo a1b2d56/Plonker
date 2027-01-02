@@ -1,14 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Bookmark,
   Check,
   Cloud,
   Download,
+  FileText,
   Gauge,
   Heart,
   Library,
   Palette,
   RefreshCw,
+  Repeat,
   Server,
   Sparkles,
   Users,
@@ -18,25 +21,40 @@ import { useTheme, type MotionSpeed } from '../context/ThemeContext';
 import { PlonkerLogo } from './PlonkerLogo';
 import { SpotlightCard } from './SpotlightCard';
 
-const WIDGET_STYLES = ['Up Next', 'Classic', 'Turntable', 'Controls'] as const;
+interface WhatsNewBentoProps {
+  releaseTag: string;
+}
+
+const WIDGET_STYLES = ['Karaoke', 'Up Next', 'Classic', 'Turntable', 'Controls'] as const;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const LOOP_SECTIONS = [
+  { id: 'verse', label: 'A · Verse', startPct: 16, endPct: 44, range: '0:38 – 1:14' },
+  { id: 'chorus', label: 'A-B · Chorus', startPct: 42, endPct: 72, range: '1:12 – 1:44' },
+  { id: 'solo', label: 'B · Bridge', startPct: 68, endPct: 90, range: '2:04 – 2:38' },
+] as const;
 
 function makeCode() {
   return Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 }
 
-export const WhatsNewBento: React.FC = () => {
+export const WhatsNewBento: React.FC<WhatsNewBentoProps> = ({ releaseTag }) => {
   const { colourwayId, setColourwayId, colourway, motionSpeed, setMotionSpeed, ambientOn, toggleAmbient, dur } = useTheme();
-  const [widgetStyle, setWidgetStyle] = useState<(typeof WIDGET_STYLES)[number]>('Up Next');
+  const [widgetStyle, setWidgetStyle] = useState<(typeof WIDGET_STYLES)[number]>('Karaoke');
   const [roomCode, setRoomCode] = useState('PLNK42');
   const [scrambling, setScrambling] = useState(false);
   const [dlProgress, setDlProgress] = useState(64);
   const [lyricTick, setLyricTick] = useState(0);
+  const [wordStep, setWordStep] = useState(2);
+  const [loopId, setLoopId] = useState<(typeof LOOP_SECTIONS)[number]['id']>('chorus');
+  const [bpm, setBpm] = useState(120);
+  const tapTimesRef = useRef<number[]>([]);
+  const [offlineTab, setOfflineTab] = useState<'lyrics' | 'playlists' | 'filters'>('lyrics');
 
   const MINI_LYRICS = [
-    ['The needle turns in silence', 'Streetlights blur to gold'],
-    ['Waves echo down the hallway', 'Every note still holds'],
-    ['Carry the warmth till morning', 'Spin the vinyl slow'],
+    ['The', 'needle', 'turns', 'in', 'silence'],
+    ['Waves', 'echo', 'down', 'the', 'hallway'],
+    ['Spin', 'the', 'midnight', 'vinyl', 'slow'],
   ];
 
   // Live micro-ticks for widgets
@@ -45,8 +63,14 @@ export const WhatsNewBento: React.FC = () => {
       setDlProgress((p) => (p >= 98 ? 22 : p + 6));
     }, 1100);
     const id2 = window.setInterval(() => {
-      setLyricTick((t) => (t + 1) % MINI_LYRICS.length);
-    }, 2800);
+      setWordStep((w) => {
+        if (w >= 4) {
+          setLyricTick((t) => (t + 1) % MINI_LYRICS.length);
+          return 0;
+        }
+        return w + 1;
+      });
+    }, 620);
     return () => {
       clearInterval(id);
       clearInterval(id2);
@@ -67,6 +91,20 @@ export const WhatsNewBento: React.FC = () => {
     }, 55);
   };
 
+  const handleTapTempo = () => {
+    const now = performance.now();
+    const recent = tapTimesRef.current.filter((t) => now - t < 2500);
+    recent.push(now);
+    tapTimesRef.current = recent.slice(-4);
+    if (recent.length >= 2) {
+      const diffs = recent.slice(1).map((t, i) => t - recent[i]);
+      const avgMs = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+      const nextBpm = Math.max(70, Math.min(180, Math.round(60000 / avgMs)));
+      setBpm(nextBpm);
+    }
+  };
+
+  const activeLoop = LOOP_SECTIONS.find((s) => s.id === loopId) ?? LOOP_SECTIONS[1];
   const SPEEDS: MotionSpeed[] = [0.5, 1, 1.5, 2];
 
   return (
@@ -76,14 +114,14 @@ export const WhatsNewBento: React.FC = () => {
           <div>
             <div className="font-mono-tech mb-3 inline-flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.16em] text-[var(--accent)]">
               <Sparkles className="h-3.5 w-3.5" />
-              New in v1.4 &amp; Signature Details
+              New in {releaseTag} &amp; Signature Details
             </div>
-            <h2 className="font-display max-w-[660px] text-[clamp(2rem,4vw,3.35rem)] font-bold leading-[1.04] tracking-[-0.03em] text-[var(--ink)]">
-              Widgets, colourways, parties, and control in every corner.
+            <h2 className="font-display max-w-[680px] text-[clamp(2rem,4vw,3.35rem)] font-bold leading-[1.04] tracking-[-0.03em] text-[var(--ink)]">
+              Bookmarks, Karaoke widgets, lossless matching, and finer control.
             </h2>
           </div>
           <span className="font-mono-tech inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 py-1.5 text-[12px] text-[var(--ink-2)]">
-            Released Dec 25, 2026
+            Released Jan 1, 2027
           </span>
         </div>
 
@@ -97,11 +135,11 @@ export const WhatsNewBento: React.FC = () => {
                   Home Screen
                 </span>
                 <h3 className="font-display mt-2.5 text-[24px] font-bold tracking-tight text-[var(--ink)]">
-                  Live widgets built for your launcher.
+                  Karaoke &amp; expandable player widgets.
                 </h3>
                 <p className="mt-1.5 max-w-[460px] text-[14px] text-[var(--ink-2)]">
-                  Follow live lyrics, track your active download queue, jump into pinned playlists,
-                  or pick between four 2×2 and 4×2 player styles.
+                  Highlight words as they’re sung with the new Karaoke widget, expand player
+                  widgets vertically, or jump into downloads and pinned playlists.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-elev)] p-1">
@@ -123,29 +161,35 @@ export const WhatsNewBento: React.FC = () => {
             </div>
 
             <div className="grid gap-3.5 sm:grid-cols-3">
-              {/* Live Lyrics Widget */}
+              {/* Karaoke Word-Synced Widget */}
               <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elev)] p-4">
                 <div className="font-mono-tech flex items-center justify-between text-[10px] uppercase tracking-wider text-[var(--muted)]">
-                  <span>Live Lyrics</span>
+                  <span>Karaoke</span>
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
                 </div>
                 <div className="my-4 min-h-[54px]">
                   <motion.div
                     key={lyricTick}
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.35 }}
+                    transition={{ duration: 0.3 }}
+                    className="font-display flex flex-wrap gap-x-1.5 text-[16px] font-bold leading-snug"
                   >
-                    <div className="font-display text-[15px] font-bold leading-snug text-[var(--ink)]">
-                      {MINI_LYRICS[lyricTick][0]}
-                    </div>
-                    <div className="mt-1 text-[12px] text-[var(--muted)]">
-                      {MINI_LYRICS[lyricTick][1]}
-                    </div>
+                    {MINI_LYRICS[lyricTick].map((word, wi) => (
+                      <span
+                        key={`${word}-${wi}`}
+                        style={{
+                          color: wi <= wordStep ? 'var(--accent)' : 'var(--ink-2)',
+                          transition: 'color 0.2s ease',
+                        }}
+                      >
+                        {word}
+                      </span>
+                    ))}
                   </motion.div>
                 </div>
                 <div className="font-mono-tech text-[10px] text-[var(--accent)]">
-                  Synced · offset aware
+                  Word-by-word · offset aware
                 </div>
               </div>
 
@@ -160,7 +204,7 @@ export const WhatsNewBento: React.FC = () => {
                     Midnight Tape.flac
                   </div>
                   <div className="font-mono-tech mt-0.5 text-[11px] text-[var(--muted)]">
-                    3 queued · multi-part
+                    Lossless · multi-part
                   </div>
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-hover)]">
                     <motion.div
@@ -172,7 +216,7 @@ export const WhatsNewBento: React.FC = () => {
                   </div>
                 </div>
                 <div className="font-mono-tech text-[10px] text-[var(--ink-2)]">
-                  {dlProgress}% · tagged FLAC
+                  {dlProgress}% · FLAC · Atmos · AAC
                 </div>
               </div>
 
@@ -206,17 +250,19 @@ export const WhatsNewBento: React.FC = () => {
                       <Download className="h-3 w-3 text-[var(--accent)]" /> Offline
                     </div>
                     <div className="col-span-2 rounded-lg bg-[var(--accent-soft)] px-2 py-1.5 text-[var(--ink)]">
-                      {widgetStyle === 'Up Next'
+                      {widgetStyle === 'Karaoke'
+                        ? 'Expandable lyric & player lines'
+                        : widgetStyle === 'Up Next'
                         ? 'Next: Amber Horizon · 3:18'
                         : widgetStyle === 'Controls'
                         ? '◀  ⏸  ▶  Repeat: All'
-                        : 'Classic 4×2 player deck'}
+                        : 'Classic 4×2 expandable deck'}
                     </div>
                   </div>
                 )}
 
                 <div className="font-mono-tech text-[10px] text-[var(--muted)]">
-                  Pinned playlists first
+                  Grows vertically · Pinned first
                 </div>
               </div>
             </div>
@@ -281,8 +327,151 @@ export const WhatsNewBento: React.FC = () => {
             </div>
           </SpotlightCard>
 
-          {/* 3. Listen Together Party Server (3 cols) */}
+          {/* 3. Bookmarks, A-B Repeat & BPM Speed (3 cols) */}
           <SpotlightCard hoverLift delay={0.08} className="flex flex-col justify-between p-6 sm:p-7 md:col-span-3">
+            <div>
+              <span className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)]">
+                <Bookmark className="h-3.5 w-3.5" /> Player &amp; Queue · {releaseTag}
+              </span>
+              <h3 className="font-display mt-2 text-[22px] font-bold tracking-tight text-[var(--ink)]">
+                A-B loops, bookmarks, and BPM speed control.
+              </h3>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--ink-2)]">
+                Save positions, loop A-B sections, set speed in BPM by tapping four times, search
+                your queue, and stop playback after a set number of songs.
+              </p>
+            </div>
+
+            <div className="my-5 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {LOOP_SECTIONS.map((sec) => {
+                    const active = sec.id === loopId;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => setLoopId(sec.id)}
+                        className={`rounded-full border px-2.5 py-1 font-mono-tech text-[11px] font-semibold transition ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'border-[var(--border)] bg-[var(--surface-soft)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {sec.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="font-mono-tech text-[11px] text-[var(--accent)]">
+                  {activeLoop.range}
+                </span>
+              </div>
+
+              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
+                <motion.div
+                  animate={{
+                    left: `${activeLoop.startPct}%`,
+                    width: `${activeLoop.endPct - activeLoop.startPct}%`,
+                  }}
+                  transition={{ type: 'spring', stiffness: 280, damping: 26 }}
+                  className="absolute inset-y-0 rounded-full"
+                  style={{ background: 'var(--accent)' }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleTapTempo}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-soft)] px-3 py-1 text-[11.5px] font-semibold text-[var(--ink)] transition active:scale-95 hover:bg-[var(--surface-hover)]"
+                  >
+                    <Repeat className="h-3 w-3 text-[var(--accent)]" />
+                    Tap BPM (4×)
+                  </button>
+                  <span className="font-mono-tech text-[12px] font-bold text-[var(--accent)]">
+                    {bpm} BPM · {(bpm / 120).toFixed(2)}×
+                  </span>
+                </div>
+                <span className="font-mono-tech text-[10.5px] text-[var(--muted)]">
+                  Queue Search · Play Next
+                </span>
+              </div>
+            </div>
+
+            <p className="font-mono-tech text-[11px] text-[var(--muted)]">
+              Duplicate cleanup with undo · Pause &amp; resume song countdowns
+            </p>
+          </SpotlightCard>
+
+          {/* 4. Animation Speed, Inter & Display Control (3 cols) */}
+          <SpotlightCard hoverLift delay={0.1} className="flex flex-col justify-between p-6 sm:p-7 md:col-span-3">
+            <div>
+              <span className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)]">
+                <Gauge className="h-3.5 w-3.5" /> Appearance · Motion &amp; Type
+              </span>
+              <h3 className="font-display mt-2 text-[22px] font-bold tracking-tight text-[var(--ink)]">
+                Tune animation speed and scale independently.
+              </h3>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--ink-2)]">
+                Just like Plonker’s <span className="text-[var(--ink)] font-medium">Settings → Appearance</span>,
+                pick spring speed, adjust text and display size separately, and customize per-swipe actions.
+              </p>
+            </div>
+
+            <div className="my-5 flex flex-col gap-3">
+              <div className="grid grid-cols-4 gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elev)] p-1.5">
+                {SPEEDS.map((sp) => {
+                  const active = motionSpeed === sp;
+                  return (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setMotionSpeed(sp)}
+                      className={`relative rounded-full py-2 font-mono-tech text-[12.5px] font-bold transition ${
+                        active ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="speed-knob-pill"
+                          transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                          className="absolute inset-0 rounded-full"
+                          style={{ background: 'var(--accent)' }}
+                        />
+                      )}
+                      <span className="relative z-10">{sp}×</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-2.5">
+                <span className="text-[13px] font-medium text-[var(--ink-2)]">
+                  Ambient Floating Motes
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleAmbient}
+                  className={`rounded-full px-3 py-1 font-mono-tech text-[11px] font-bold transition ${
+                    ambientOn
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--surface-hover)] text-[var(--muted)]'
+                  }`}
+                >
+                  {ambientOn ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            <p className="font-mono-tech text-[11px] text-[var(--muted)]">
+              Unified Inter variable font across phone, TV &amp; Wear OS
+            </p>
+          </SpotlightCard>
+
+          {/* 5. Listen Together Party Server (3 cols) */}
+          <SpotlightCard hoverLift delay={0.12} className="flex flex-col justify-between p-6 sm:p-7 md:col-span-3">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)]">
@@ -292,7 +481,6 @@ export const WhatsNewBento: React.FC = () => {
                   Six-character room codes, synced to the millisecond.
                 </h3>
               </div>
-              {/* Glowing acoustic orb echoing listen-together.jpg */}
               <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
                 <span
                   className="absolute inset-0 rounded-full blur-md"
@@ -351,73 +539,110 @@ export const WhatsNewBento: React.FC = () => {
             </div>
           </SpotlightCard>
 
-          {/* 4. Animation Speed & Motion Control (3 cols) */}
-          <SpotlightCard hoverLift delay={0.12} className="flex flex-col justify-between p-6 sm:p-7 md:col-span-3">
+          {/* 6. Offline Libraries, CSV/M3U & Local Lyrics (3 cols) */}
+          <SpotlightCard hoverLift delay={0.14} className="flex flex-col justify-between p-6 sm:p-7 md:col-span-3">
             <div>
-              <span className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)]">
-                <Gauge className="h-3.5 w-3.5" /> Appearance · Motion
-              </span>
-              <h3 className="font-display mt-2 text-[22px] font-bold tracking-tight text-[var(--ink)]">
-                Tune the animation speed yourself.
-              </h3>
-              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--ink-2)]">
-                Just like Plonker v1.4’s <span className="text-[var(--ink)] font-medium">Settings → Appearance</span>,
-                change how snappy every spring, marquee, and radar loop runs on this page.
-              </p>
-            </div>
-
-            <div className="my-5 flex flex-col gap-3">
-              <div className="grid grid-cols-4 gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elev)] p-1.5">
-                {SPEEDS.map((sp) => {
-                  const active = motionSpeed === sp;
-                  return (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)]">
+                  <FileText className="h-3.5 w-3.5" /> Offline &amp; Playlists
+                </span>
+                <div className="flex gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-elev)] p-0.5">
+                  {([
+                    { id: 'lyrics', label: 'Local Lyrics' },
+                    { id: 'playlists', label: 'CSV / M3U' },
+                    { id: 'filters', label: 'Downloads' },
+                  ] as const).map((t) => (
                     <button
-                      key={sp}
+                      key={t.id}
                       type="button"
-                      onClick={() => setMotionSpeed(sp)}
-                      className={`relative rounded-full py-2 font-mono-tech text-[12.5px] font-bold transition ${
-                        active ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                      onClick={() => setOfflineTab(t.id)}
+                      className={`rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition ${
+                        offlineTab === t.id
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                          : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                       }`}
                     >
-                      {active && (
-                        <motion.span
-                          layoutId="speed-knob-pill"
-                          transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                          className="absolute inset-0 rounded-full"
-                          style={{ background: 'var(--accent)' }}
-                        />
-                      )}
-                      <span className="relative z-10">{sp}×</span>
+                      {t.label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-2.5">
-                <span className="text-[13px] font-medium text-[var(--ink-2)]">
-                  Ambient Floating Motes
-                </span>
-                <button
-                  type="button"
-                  onClick={toggleAmbient}
-                  className={`rounded-full px-3 py-1 font-mono-tech text-[11px] font-bold transition ${
-                    ambientOn
-                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                      : 'bg-[var(--surface-hover)] text-[var(--muted)]'
-                  }`}
-                >
-                  {ambientOn ? 'ON' : 'OFF'}
-                </button>
-              </div>
+              <h3 className="font-display mt-2.5 text-[22px] font-bold tracking-tight text-[var(--ink)]">
+                {offlineTab === 'lyrics'
+                  ? 'Six local subtitle & lyric formats.'
+                  : offlineTab === 'playlists'
+                  ? 'Move playlists across apps in seconds.'
+                  : 'Format filters and tuned video cache.'}
+              </h3>
+            </div>
+
+            <div className="my-5 rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4">
+              {offlineTab === 'lyrics' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['LRC', 'TTML', 'YRC', 'QRC', 'SRT', 'WebVTT', 'Embedded Tags'].map((fmt) => (
+                      <span
+                        key={fmt}
+                        className="font-mono-tech rounded-full border border-[var(--border-strong)] bg-[var(--surface-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                      >
+                        {fmt}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[12.5px] text-[var(--ink-2)]">
+                    Reads embedded tags and matching lyric files beside local songs even with online
+                    lyrics providers turned off.
+                  </p>
+                </div>
+              )}
+
+              {offlineTab === 'playlists' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['LastWave CSV', 'Spotify CSV', 'Standard M3U', 'Save / Share'].map((item) => (
+                      <span
+                        key={item}
+                        className="font-mono-tech rounded-full border border-[var(--border-strong)] bg-[var(--surface-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[12.5px] text-[var(--ink-2)]">
+                    Import or export playlists straight from Library, rename or delete imports, and
+                    remove individual duplicate entries.
+                  </p>
+                </div>
+              )}
+
+              {offlineTab === 'filters' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Lossless', 'Dolby Atmos', 'AAC', 'Opus', 'Folder Queue'].map((item) => (
+                      <span
+                        key={item}
+                        className="font-mono-tech rounded-full border border-[var(--border-strong)] bg-[var(--surface-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[12.5px] text-[var(--ink-2)]">
+                    Filter downloaded songs by saved codec, skip lyric lookups on downloads, or cap
+                    music video cache between 256 MB and 2 GB.
+                  </p>
+                </div>
+              )}
             </div>
 
             <p className="font-mono-tech text-[11px] text-[var(--muted)]">
-              Respects OS reduce-motion automatically
+              Offline folders, Song Info play stats &amp; Android Auto device playlists
             </p>
           </SpotlightCard>
 
-          {/* 5. Replay '26 (2 cols) */}
-          <SpotlightCard hoverLift delay={0.14} className="group flex flex-col justify-between p-6 md:col-span-2">
+          {/* 7. Replay '26 (2 cols) */}
+          <SpotlightCard hoverLift delay={0.16} className="group flex flex-col justify-between p-6 md:col-span-2">
             <div>
               <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[var(--accent)]">
                 Replay ’26
@@ -442,22 +667,22 @@ export const WhatsNewBento: React.FC = () => {
             </div>
           </SpotlightCard>
 
-          {/* 6. Flow & Personal Media Servers (4 cols) */}
-          <SpotlightCard hoverLift delay={0.16} className="flex flex-col justify-between p-6 sm:p-8 md:col-span-4">
+          {/* 8. Lossless & Hi-Res, Day-Part Mixes & Home Servers (4 cols) */}
+          <SpotlightCard hoverLift delay={0.18} className="flex flex-col justify-between p-6 sm:p-8 md:col-span-4">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
               <div>
                 <span className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)]">
-                  <Server className="h-3.5 w-3.5" /> Sources &amp; Flow
+                  <Server className="h-3.5 w-3.5" /> Lossless, Sources &amp; Flow
                 </span>
                 <h3 className="font-display mt-2 text-[24px] font-bold tracking-tight text-[var(--ink)]">
-                  One library across YouTube, Tidal, and your home server.
+                  Lossless matching, day-part mixes, and your home servers.
                 </h3>
-                <p className="mt-2 max-w-[540px] text-[14px] leading-relaxed text-[var(--ink-2)]">
-                  Connect Jellyfin, Navidrome / Subsonic, WebDAV, or SMB for lossless FLAC
-                  streaming. Sync Spotify &amp; Tidal libraries or tune endless
-                  {' '}<strong className="text-[var(--ink)]">Flow</strong> mixes.
+                <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-[var(--ink-2)]">
+                  <strong className="text-[var(--ink)]">Settings → Sources → Lossless &amp; Hi-Res</strong>{' '}
+                  unites Tidal, Monochrome, Qobuz, and NetEase with mirror testers and fast parallel
+                  Addons search, alongside time-of-day Home mixes, Jellyfin, and Navidrome / Subsonic.
                 </p>
-                <p id="google-drive" className="mt-3 max-w-[540px] scroll-mt-24 text-[14px] leading-relaxed text-[var(--ink-2)]">
+                <p id="google-drive" className="mt-3 max-w-[560px] scroll-mt-24 text-[14px] leading-relaxed text-[var(--ink-2)]">
                   Google Drive backup is off by default. If you enable it, Plonker saves settings
                   and listening history in its own hidden folder. It cannot access other Drive files.
                   {' '}<a href={`${DOCS_PRIVACY}#google-drive`} className="text-[var(--accent)] underline">Backup privacy details</a>
@@ -467,9 +692,9 @@ export const WhatsNewBento: React.FC = () => {
 
             <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {[
-                { label: 'Jellyfin', sub: 'Lossless FLAC', icon: Server },
-                { label: 'Navidrome', sub: 'Subsonic API', icon: Server },
-                { label: 'Tidal & Spotify', sub: 'Library Sync', icon: Sparkles },
+                { label: 'Lossless & Hi-Res', sub: 'Tidal · Qobuz · NetEase', icon: Sparkles },
+                { label: 'Day-Part Mixes', sub: 'Morning to Late Night', icon: Library },
+                { label: 'Home Servers', sub: 'Jellyfin · Navidrome · SMB', icon: Server },
                 { label: 'Google Drive', sub: 'Replay Backup', icon: Cloud },
               ].map((item) => {
                 const Icon = item.icon;

@@ -6,7 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 
 export const ReleaseTimeline: React.FC = () => {
   const { dur } = useTheme();
-  const [openTag, setOpenTag] = useState<string>('v1.4');
+  const [openTag, setOpenTag] = useState<string>('v1.5');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -23,7 +23,7 @@ export const ReleaseTimeline: React.FC = () => {
             Ship Log
           </div>
           <h2 className="font-display text-[clamp(1.9rem,3.6vw,3rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[var(--ink)]">
-            Five releases shipped in six weeks.
+            Six releases shipped in seven weeks.
           </h2>
         </div>
 

@@ -66,8 +66,8 @@ export function App() {
             <MarqueeStrip />
             <AudioLab />
             <LyricsStage />
-            <WhatsNewBento />
-            <EcosystemSection />
+            <WhatsNewBento releaseTag={releaseTag} />
+            <EcosystemSection wearSizeMb={wearAsset.sizeMb} />
             <ReleaseTimeline />
             <DownloadSection
               releaseTag={releaseTag}
