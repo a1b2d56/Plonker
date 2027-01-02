@@ -18,6 +18,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.music.bitchord.R
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.OfflinePlaylist
+import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.InnertubeParser
@@ -38,6 +40,7 @@ import com.music.bitchord.download.Downloads
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -235,8 +238,7 @@ internal class LibraryBrowser(
         feed
     }
 
-    private var cachedPlaylistCards: Pair<Long, List<ShelfItem>>? = null
-    private var cachedPlaylistCookie: String? = null
+    @Volatile private var playlistSnapshot: CarPlaylistSnapshot? = null
     private val playlistsMutex = Mutex()
     private val PLAYLISTS_CACHE_TTL_MS = 60_000L
 
@@ -254,41 +256,33 @@ internal class LibraryBrowser(
                     )
                 }
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (_: Exception) {
         null
     }
 
     private suspend fun cachedPlaylistCards(): List<ShelfItem>? = playlistsMutex.withLock {
-        val cookie = Innertube.identity
-        if (cookie == null) {
-            cachedPlaylistCards = null
-            cachedPlaylistCookie = null
-            return null
+        val account = Innertube.identity ?: return null
+        playlistSnapshot?.forAccount(account)?.let { snapshot ->
+            if (isFresh(snapshot.loadedAt, PLAYLISTS_CACHE_TTL_MS)) return snapshot.cards
         }
-        if (cachedPlaylistCookie != null && cachedPlaylistCookie != cookie) {
-            cachedPlaylistCards = null
-        }
-        cachedPlaylistCards?.let { (at, cards) ->
-            if (SystemClock.elapsedRealtime() - at < PLAYLISTS_CACHE_TTL_MS && cards.isNotEmpty()) return cards
-        }
-        val cards = fetchPlaylistCards()
-        if (cookie != Innertube.identity) return null
-        if (!cards.isNullOrEmpty()) {
-            cachedPlaylistCards = SystemClock.elapsedRealtime() to cards
-            cachedPlaylistCookie = cookie
-        }
-        cards
+        val cards = fetchPlaylistCards() ?: return null
+        if (account != Innertube.identity) return null
+        val snapshot = CarPlaylistSnapshot(account, SystemClock.elapsedRealtime(), cards)
+        playlistSnapshot = snapshot
+        snapshot.cards
     }
 
     // After an account switch the old account's lists are not shown, even briefly.
     private fun snapshotRecents(): List<Song> = YtMusicRepository.cachedHistory().orEmpty()
     private fun snapshotQuickPicks(): List<Song> =
         ofAccount(cachedQuickPicks?.second, cachedQuickPicksCookie, Innertube.identity).orEmpty()
-    // Signed out has no Liked songs or playlists of its own.
+    // Device likes and playlists are separate from the account snapshots.
     private fun snapshotLiked(): List<Song> =
         Innertube.identity?.let { ofAccount(cachedLiked?.second, cachedLikedCookie, it) }.orEmpty()
     private fun snapshotPlaylistCards(): List<ShelfItem> =
-        Innertube.identity?.let { ofAccount(cachedPlaylistCards?.second, cachedPlaylistCookie, it) }.orEmpty()
+        playlistSnapshot?.forAccount(Innertube.identity)?.cards.orEmpty()
     // Any age is fine for an offline fallback; another account's feed is not.
     private fun snapshotHome(): HomeFeed? =
         ofAccount(cachedHome?.second, cachedHomeCookie, Innertube.identity)
@@ -303,9 +297,6 @@ internal class LibraryBrowser(
 
     private fun isLikedFresh(): Boolean =
         snapshotLiked().isNotEmpty() && cachedLiked?.let { (at, _) -> isFresh(at, LIKED_CACHE_TTL_MS) } == true
-
-    private fun isPlaylistsFresh(): Boolean =
-        snapshotPlaylistCards().isNotEmpty() && cachedPlaylistCards?.let { (at, _) -> isFresh(at, PLAYLISTS_CACHE_TTL_MS) } == true
 
     private fun refreshFolderInBackground(
         session: MediaLibrarySession,
@@ -331,6 +322,7 @@ internal class LibraryBrowser(
         val page: YtMusicRepository.SongPage,
         val cookie: String?,
         val source: QueueSource,
+        val devicePlaylist: OfflinePlaylist? = null,
     )
 
     // Each browse response retains its own order, even if another client browses later.
@@ -348,9 +340,10 @@ internal class LibraryBrowser(
         cookie: String? = Innertube.identity,
         withShuffle: Boolean = false,
         parentId: String? = source.id,
+        devicePlaylist: OfflinePlaylist? = null,
     ): List<MediaItem> {
         if (songs.isEmpty()) return emptyList()
-        val browsed = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source)
+        val browsed = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source, devicePlaylist)
         val token = synchronized(autoBrowseContexts) {
             val existing = autoBrowseContexts.entries.firstOrNull { it.value == browsed }
             if (existing != null) {
@@ -648,9 +641,8 @@ internal class LibraryBrowser(
             }
             MEDIA_DOWNLOADS_ID -> {
                 val downloaded = Downloads.getDownloadedSongs(context)
-                downloaded.forEach { songCache[it.videoId] = it }
                 if (downloaded.isNotEmpty()) {
-                    autoBrowseItems(downloaded, QueueSource(context.getString(R.string.downloads), PlaybackSourceType.BROWSE, parentId), cookie = null, withShuffle = true)
+                    localSongRows(downloaded, context.getString(R.string.downloads), parentId)
                 } else {
                     listOf(
                         createInfoItem(
@@ -661,40 +653,11 @@ internal class LibraryBrowser(
                     )
                 }
             }
-            MEDIA_PLAYLISTS_ID -> {
-                if (Innertube.identity == null) {
-                    listOf(createLoginPromptItem()).also { messages.promptSignIn() }
-                } else {
-                    val snapshot = snapshotPlaylistCards()
-                    val playlists = if (snapshot.isNotEmpty()) {
-                        if (!isPlaylistsFresh()) {
-                            refreshFolderInBackground(session, browser, parentId, params) {
-                                cachedPlaylistCards()?.size ?: 0
-                            }
-                        }
-                        snapshot
-                    } else {
-                        val asked = Innertube.identity
-                        cachedPlaylistCards() ?: if (asked != Innertube.identity && Innertube.identity != null) cachedPlaylistCards() else null
-                    }
-                    if (playlists == null && Innertube.identity == null) {
-                        listOf(createLoginPromptItem()).also { messages.promptSignIn() }
-                    } else if (playlists == null) {
-                        listOf(loadFailedItem(parentId))
-                    } else if (playlists.any { !it.isLikedMusic() }) {
-                        // Liked Music is the Liked songs tab already, under that name.
-                        playlists.filterNot { it.isLikedMusic() }.map(::shelfToGridPlaylistItem)
-                    } else {
-                        // Loaded, and there are none: no "check your connection" here.
-                        listOf(createInfoItem("msg:empty_playlists", context.getString(R.string.auto_empty_playlists_title)))
-                    }
-                }
-            }
+            MEDIA_PLAYLISTS_ID -> playlistRows(session, browser, params)
             MEDIA_LOCAL_MUSIC_ID -> {
                 val local = LocalMediaRepository.getLocalMusic(context)
-                local.forEach { songCache[it.videoId] = it }
                 if (local.isNotEmpty()) {
-                    autoBrowseItems(local, QueueSource(context.getString(R.string.local_music), PlaybackSourceType.BROWSE, parentId), cookie = null, withShuffle = true)
+                    localSongRows(local, context.getString(R.string.local_music), parentId)
                 } else if (!LocalMediaRepository.hasStoragePermission(context)) {
                     // Without the permission the scan sees nothing, which isn't "no files".
                     listOf(
@@ -716,6 +679,7 @@ internal class LibraryBrowser(
             }
             else -> {
                 when {
+                    OfflinePlaylists.isOfflinePlaylist(parentId) -> devicePlaylistRows(parentId)
                     // A mood or genre: its playlists as covers, one heading per YouTube shelf.
                     parseMoodMediaId(parentId) != null -> {
                         val (browseId, moodParams) = parseMoodMediaId(parentId)!!
@@ -775,6 +739,75 @@ internal class LibraryBrowser(
         }
     }
 
+    private fun devicePlaylists() = OfflinePlaylists.playlists.value.forCarBrowser()
+
+    private fun OfflinePlaylist.carItem(): MediaItem = createGridPlaylistItem(
+        mediaId = browseId,
+        title = title,
+        subtitle = context.getString(R.string.on_device),
+        artworkUrl = songs.firstNotNullOfOrNull { it.thumbnailUrl },
+    )
+
+    private suspend fun playlistRows(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        params: LibraryParams?,
+    ): List<MediaItem> {
+        val device = devicePlaylists().map { it.carItem() }
+        val account = Innertube.identity ?: return device.ifEmpty {
+            listOf(createLoginPromptItem()).also { messages.promptSignIn() }
+        }
+        val snapshot = playlistSnapshot?.forAccount(account)
+        // Return device rows immediately, even when a signed-in account has no network.
+        val online = if (device.isNotEmpty() || snapshot != null) {
+            if (snapshot == null || !isFresh(snapshot.loadedAt, PLAYLISTS_CACHE_TTL_MS)) {
+                refreshFolderInBackground(session, browser, MEDIA_PLAYLISTS_ID, params) {
+                    val cards = cachedPlaylistCards() ?: return@refreshFolderInBackground 0
+                    // An empty library has one informational row.
+                    (devicePlaylists().size + cards.size).coerceAtLeast(1)
+                }
+            }
+            snapshot?.cards.orEmpty()
+        } else {
+            cachedPlaylistCards() ?: if (account != Innertube.identity) cachedPlaylistCards() else null
+        }
+        if (online == null) {
+            return if (Innertube.identity == null) {
+                listOf(createLoginPromptItem()).also { messages.promptSignIn() }
+            } else {
+                listOf(loadFailedItem(MEDIA_PLAYLISTS_ID))
+            }
+        }
+        return (device + online.map(::shelfToGridPlaylistItem)).ifEmpty {
+            listOf(createInfoItem("msg:empty_playlists", context.getString(R.string.auto_empty_playlists_title)))
+        }
+    }
+
+    private suspend fun availableTracks(playlist: OfflinePlaylist): List<Song> =
+        LocalMediaRepository.present(context, playlist.deviceTracks())
+
+    private suspend fun devicePlaylistRows(parentId: String): List<MediaItem> {
+        val playlist = OfflinePlaylists.get(parentId) ?: return listOf(unavailableItem(parentId))
+        val songs = availableTracks(playlist)
+        if (songs.isEmpty()) {
+            return listOf(createInfoItem("msg:empty|$parentId", context.getString(R.string.downloaded_playlist_empty)))
+        }
+        return localSongRows(songs, playlist.title, parentId, playlist)
+    }
+
+    private fun localSongRows(
+        songs: List<Song>,
+        title: String,
+        parentId: String,
+        playlist: OfflinePlaylist? = null,
+    ): List<MediaItem> {
+        songs.forEach { songCache[it.videoId] = it }
+        return autoBrowseItems(
+            songs, QueueSource(title, PlaybackSourceType.BROWSE, parentId),
+            cookie = null, withShuffle = true, devicePlaylist = playlist,
+        )
+    }
+
     fun onGetItem(
         mediaId: String,
     ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
@@ -824,6 +857,8 @@ internal class LibraryBrowser(
                     val cached = songCache[mediaId]
                     if (cached != null) {
                         cached.toMediaItem()
+                    } else if (OfflinePlaylists.isOfflinePlaylist(mediaId)) {
+                        OfflinePlaylists.get(mediaId)?.carItem() ?: unavailableItem(mediaId)
                     } else if (mediaId.startsWith("playlist:") || mediaId.startsWith("browse:")) {
                         // The folder's real name when this session has shown it, from search or the playlist grid.
                         val browseId = mediaId.substringAfter(':')
@@ -875,12 +910,20 @@ internal class LibraryBrowser(
         LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).withInlineCovers().map { it.forCar() }), params)
     }
 
+    private fun browseContext(token: String): AutoBrowseContext {
+        val list = synchronized(autoBrowseContexts) { autoBrowseContexts[token] }
+            ?: throw ExpiredBrowseContextException()
+        if (list.cookie != null && list.cookie != Innertube.identity) throw ExpiredBrowseContextException()
+        list.devicePlaylist?.let { original ->
+            if (OfflinePlaylists.get(original.browseId) != original) throw ExpiredBrowseContextException()
+        }
+        return list
+    }
+
     /** A tapped song row: the list it was browsed from, and where in it. */
     fun autoBrowseSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
         val row = requireNotNull(parseAutoBrowseRowId(mediaId)) { "Invalid browse id" }
-        val list = synchronized(autoBrowseContexts) { autoBrowseContexts[row.token] }
-            ?: throw ExpiredBrowseContextException()
-        if (list.cookie != null && list.cookie != Innertube.identity) throw ExpiredBrowseContextException()
+        val list = browseContext(row.token)
         val index = row.index
         require(index in list.page.songs.indices) { "Invalid browse index" }
         return list to index
@@ -889,9 +932,7 @@ internal class LibraryBrowser(
     /** A Shuffle row's list, and the random song it starts from. */
     fun autoShuffleSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
         val token = requireNotNull(parseAutoShuffleId(mediaId)) { "Invalid shuffle id" }.first
-        val list = synchronized(autoBrowseContexts) { autoBrowseContexts[token] }
-            ?: throw ExpiredBrowseContextException()
-        if (list.cookie != null && list.cookie != Innertube.identity) throw ExpiredBrowseContextException()
+        val list = browseContext(token)
         val index = shuffleStartIndex(list.page.songs) ?: throw NothingToPlayException()
         return list to index
     }
@@ -910,8 +951,42 @@ internal class LibraryBrowser(
         }.orEmpty()
         if (shuffle != null) return rows.firstOrNull { parseAutoShuffleId(it.mediaId) != null }
         val videoId = row?.videoId ?: return null
-        return row.findIn(rows) { it.mediaId }
-            ?: songCache[videoId]?.toMediaItem()
+        row.findIn(rows) { it.mediaId }?.let { return it }
+        // Don't resurrect a deleted file or a track explicitly removed from a device playlist.
+        if (OfflinePlaylists.isOfflinePlaylist(row.parentId)) return null
+        return songCache[videoId]?.toMediaItem()
+    }
+
+    /** Some clients request playback of a folder directly, without browsing its tracks first. */
+    private suspend fun folderSongs(id: String): List<Song> {
+        if (OfflinePlaylists.isOfflinePlaylist(id)) {
+            return OfflinePlaylists.get(id)?.let { availableTracks(it) }.orEmpty()
+        }
+        if (id == MEDIA_PLAYLISTS_ID) {
+            val local = devicePlaylists().firstPlayableTracks(::availableTracks)
+            if (local.isNotEmpty() || Innertube.identity == null) return local
+        }
+        val account = Innertube.identity
+        return try {
+            withTimeoutOrNull(3000L) {
+                val browseId = when {
+                    id == MEDIA_PLAYLISTS_ID -> {
+                        val first = cachedPlaylistCards()?.firstOrNull() ?: return@withTimeoutOrNull null
+                        first.browseId ?: first.videoId?.let { "VL$it" } ?: return@withTimeoutOrNull null
+                    }
+                    id.startsWith("playlist:") -> "VL" + id.removePrefix("playlist:")
+                    else -> id.removePrefix("browse:")
+                }
+                YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
+                    ?: if (browseId.startsWith("VL")) {
+                        YtMusicRepository.browseSongs(browseId.removePrefix("VL")).getOrNull()?.songs
+                    } else null
+            }?.takeIf { account == Innertube.identity }.orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     /**
@@ -936,28 +1011,9 @@ internal class LibraryBrowser(
                 !searchQuery.isNullOrBlank() -> {
                     resolved.addAll(voiceSongs(searchQuery).map { it.toMediaItem() })
                 }
-                id.startsWith("playlist:") -> {
-                    val playlistId = id.removePrefix("playlist:")
-                    val songs = try {
-                        withTimeoutOrNull(3000L) {
-                            YtMusicRepository.browseSongs("VL$playlistId").getOrNull()?.songs
-                                ?: YtMusicRepository.browseSongs(playlistId).getOrNull()?.songs
-                        } ?: emptyList()
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    songs.forEach { songCache[it.videoId] = it }
-                    resolved.addAll(songs.map { it.toMediaItem() })
-                }
-                id.startsWith("browse:") -> {
-                    val browseId = id.removePrefix("browse:")
-                    val songs = try {
-                        withTimeoutOrNull(3000L) {
-                            YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
-                        } ?: emptyList()
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
+                id == MEDIA_PLAYLISTS_ID || OfflinePlaylists.isOfflinePlaylist(id) ||
+                    id.startsWith("playlist:") || id.startsWith("browse:") -> {
+                    val songs = folderSongs(id)
                     songs.forEach { songCache[it.videoId] = it }
                     resolved.addAll(songs.map { it.toMediaItem() })
                 }
@@ -978,31 +1034,14 @@ internal class LibraryBrowser(
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
                 }
-                id == MEDIA_DOWNLOADS_ID -> {
-                    val downloaded = Downloads.getDownloadedSongs(context)
-                    downloaded.forEach { songCache[it.videoId] = it }
-                    resolved.addAll(downloaded.map { it.toMediaItem() })
-                }
-                id == MEDIA_PLAYLISTS_ID -> {
-                    val songs = try {
-                        withTimeoutOrNull(2500L) {
-                            val playlists = YtMusicRepository.userPlaylists().getOrNull() ?: emptyList()
-                            val first = playlists.firstOrNull()
-                            if (first != null) {
-                                YtMusicRepository.browseSongs("VL${first.playlistId}").getOrNull()?.songs
-                                    ?: YtMusicRepository.browseSongs(first.playlistId).getOrNull()?.songs
-                            } else null
-                        } ?: emptyList()
-                    } catch (_: Exception) {
-                        emptyList()
+                id == MEDIA_DOWNLOADS_ID || id == MEDIA_LOCAL_MUSIC_ID -> {
+                    val songs = if (id == MEDIA_DOWNLOADS_ID) {
+                        Downloads.getDownloadedSongs(context)
+                    } else {
+                        LocalMediaRepository.getLocalMusic(context)
                     }
                     songs.forEach { songCache[it.videoId] = it }
                     resolved.addAll(songs.map { it.toMediaItem() })
-                }
-                id == MEDIA_LOCAL_MUSIC_ID -> {
-                    val local = LocalMediaRepository.getLocalMusic(context)
-                    local.forEach { songCache[it.videoId] = it }
-                    resolved.addAll(local.map { it.toMediaItem() })
                 }
                 // A fully described queue item from the app itself: keep its tier, entry id
                 // and source instead of rebuilding it from what car browsing cached.
@@ -1141,8 +1180,6 @@ internal class LibraryBrowser(
             mediaMetadata.buildUpon().setDisplayTitle(song.title).setSubtitle(subtitle).build(),
         ).build()
     }
-
-    private fun ShelfItem.isLikedMusic(): Boolean = browseId == "VLLM" || browseId == "LM"
 
     private fun shelfToGridPlaylistItem(playlist: ShelfItem): MediaItem {
         val browseId = playlist.browseId ?: "VL${playlist.videoId}"
