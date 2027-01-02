@@ -1236,15 +1236,12 @@ internal class LibraryBrowser(
         ).build(),
     ).build()
 
-    /** Downloads and device files whose title and artist hold every word of [query]. */
+    /** Offline fallback for both typed and spoken searches, with the best playable result first. */
     private suspend fun offlineMatches(query: String): List<Song> {
         if (query.isBlank()) return emptyList()
-        return (Downloads.getDownloadedSongs(context) + LocalMediaRepository.getLocalMusic(context))
-            .filter { offlineQueryMatches(query, it.title, it.artist) }
-            // Best first: voice plays the top row, and "One by U2" should mean U2's One.
-            .sortedByDescending { offlineMatchScore(query, it.title, it.artist) }
-            .distinctBy { it.videoId }
-            .take(MAX_AUTO_PAGE_SIZE)
+        val songs = Downloads.getDownloadedSongs(context).asSequence() +
+            LocalMediaRepository.getLocalMusic(context).asSequence()
+        return OfflineSongQuery(query).results(songs, MAX_AUTO_PAGE_SIZE)
             .onEach { songCache[it.videoId] = it }
     }
 

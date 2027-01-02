@@ -1,10 +1,44 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.model.Song
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfflineQueryMatchesTest {
+    private fun offlineQueryMatches(query: String, title: String, artist: String) =
+        OfflineSongQuery(query).score(Song("track", title, artist, null)) != null
+
+    private fun offlineMatchScore(query: String, title: String, artist: String) =
+        OfflineSongQuery(query).score(Song("track", title, artist, null)) ?: -1
+
+    @Test
+    fun guestCreditsAndAlbumWordsCanBeCombinedAcrossFields() {
+        val song = Song("a", "Arc", "Solo", null, albumName = "First Light", artists = listOf(ArtistRef("Guest")))
+        val unrelated = song.copy(videoId = "b", artists = emptyList())
+        assertEquals(listOf(song), OfflineSongQuery("light guest").results(sequenceOf(unrelated, song), 10))
+    }
+
+    @Test
+    fun titleWinsOverAlbumAndBestCopySurvivesDeduplicationBeforeLimiting() {
+        val album = Song("a", "Intro", "Solo", null, albumName = "Arc")
+        val other = album.copy(videoId = "b")
+        val title = album.copy(title = "Arc", albumName = null)
+        val all = sequenceOf(album, other, title, other.copy(videoId = "c"))
+        assertEquals(listOf(title, other), OfflineSongQuery("arc").results(all, 2))
+        assertEquals(emptyList<Song>(), OfflineSongQuery("...").results(all, 2))
+    }
+
+    @Test
+    fun optionalApostrophesAndMeaningfulVowelMarks() {
+        assertTrue(offlineQueryMatches("dont", "Don’t", "Sample"))
+        assertTrue(offlineQueryMatches("don't", "Dont", "Sample"))
+        assertFalse(offlineQueryMatches("किताब", "कितब", "Sample"))
+        assertFalse(offlineQueryMatches("दिन", "दन", "Sample"))
+        assertFalse(offlineQueryMatches("हिंदी", "हिदी", "Sample"))
+    }
 
     @Test
     fun `a spoken title by artist finds the song`() {

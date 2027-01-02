@@ -1,12 +1,5 @@
 package com.music.bitchord.playback
 
-import java.util.Locale
-
-/*
- * The ids Android Auto's browse rows carry, and the matching a voice or typed
- * search falls back on with no signal. Pure, so unit tests reach all of it.
- */
-
 /** A car row from a list this run no longer holds, or holds for another account. */
 internal class ExpiredBrowseContextException :
     IllegalArgumentException("Browse context expired; reopen the folder")
@@ -100,52 +93,3 @@ internal fun parseMoodMediaId(id: String): Pair<String, String?>? {
     if (browseId.isEmpty()) return null
     return browseId to id.substringAfter('|').ifEmpty { null }
 }
-
-/**
- * Whether an offline song answers a spoken or typed [query]: every word of it
- * appears in the title or artist, so "Hello by Adele" finds Hello by Adele.
- * Words under three letters ("by") are skipped unless they are all there is.
- * Split on whitespace and Unicode punctuation, so non-Latin titles match too.
- */
-internal fun offlineQueryMatches(query: String, title: String, artist: String): Boolean {
-    val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
-    val needles = words.filter { it.length > 2 }.ifEmpty { words }
-    if (needles.isEmpty()) return false
-    val haystack = "$title $artist".foldForMatch()
-    val haystackWords = haystack.split(MATCH_SEPARATORS)
-    // A word must start a word ("one" is not "someone"); scripts written without
-    // spaces have no words to start, so there it is anywhere in the text.
-    return needles.all { needle ->
-        if (needle.writtenWithoutSpaces()) needle in haystack else haystackWords.any { it.startsWith(needle) }
-    }
-}
-
-/**
- * How well an offline song answers [query], for ordering matches: each query
- * word (short ones too) found at the start of a word scores one, and an exact
- * title scores one more. "One by U2" ranks U2's One over One Kiss.
- */
-internal fun offlineMatchScore(query: String, title: String, artist: String): Int {
-    val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
-    val haystackWords = "$title $artist".foldForMatch().split(MATCH_SEPARATORS)
-    val wordHits = words.count { word -> haystackWords.any { it.startsWith(word) } }
-    val titleWords = title.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }.joinToString(" ")
-    val asked = words.joinToString(" ")
-    val titleIsAsked = titleWords.isNotEmpty() && (asked == titleWords || asked.startsWith("$titleWords "))
-    return wordHits + if (titleIsAsked) 1 else 0
-}
-
-private val MATCH_SEPARATORS = Regex("[\\s\\p{P}]+")
-private val COMBINING_MARKS = Regex("\\p{Mn}+")
-private val UNSPACED_SCRIPTS = setOf(
-    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
-    Character.UnicodeScript.THAI, Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER,
-    Character.UnicodeScript.MYANMAR,
-)
-
-/** Lowercase with accents dropped, so "beyonce" finds "Beyoncé". */
-private fun String.foldForMatch(): String =
-    java.text.Normalizer.normalize(lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .replace(COMBINING_MARKS, "")
-
-private fun String.writtenWithoutSpaces(): Boolean = any { Character.UnicodeScript.of(it.code) in UNSPACED_SCRIPTS }
