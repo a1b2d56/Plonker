@@ -42,6 +42,15 @@ class LrcLibMatchTest {
         assertEquals("closest", lines?.first()?.text)
     }
 
+    @Test fun creditCleanupPreservesEditionsAndDropsOnlyRecognizedUploadLabels() {
+        assertEquals("Demo (Live)", "Demo feat. Guest (Live) | Official Video".forLyricsSearch())
+        assertEquals("Demo [Mix]", "Demo ft. Guest [Mix] — Official Music Video".forLyricsSearch())
+        assertEquals("Demo - Radio Edit", "Demo featuring Guest - Radio Edit".forLyricsSearch())
+        assertEquals("Demo | Acoustic", "Demo | Acoustic".forLyricsSearch())
+        assertEquals("Demo", "Demo | [Official Video]".forLyricsSearch())
+        assertEquals("Demo", "Demo (Lyrical)".forLyricsSearch())
+    }
+
     @Test fun mismatchesInEitherLookupDoNotWinByDefault() = runBlocking {
         for (candidate in listOf(row(artist = "Wrong"), row(title = "Demo (Remix)"),
             row(seconds = "128.01"), row(seconds = "0"), row(seconds = "null"), row(seconds = "\"NaN\""))) {
